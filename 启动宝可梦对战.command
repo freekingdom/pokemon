@@ -12,8 +12,20 @@ else
   exit 1
 fi
 cd -- "$game_directory" || exit 1
-python3 launcher.py
-if [[ $? -ne 0 ]]; then
+launcher_tty=''
+if [[ "$TERM_PROGRAM" == 'Apple_Terminal' && -t 0 ]]; then
+  launcher_tty="$(tty)"
+fi
+python3 launcher.py --reuse-exit-code 20
+launcher_status=$?
+if [[ $launcher_status -eq 20 ]]; then
+  if [[ "$launcher_tty" == /dev/tty* ]]; then
+    # Close only this duplicate's idle tab, after the command shell has exited.
+    /usr/bin/osascript "$game_directory/tools/close-duplicate-terminal.applescript" "$launcher_tty" </dev/null > /dev/null 2> "$game_directory/.runtime/duplicate-close.log" &!
+  fi
+  exit 0
+fi
+if [[ $launcher_status -ne 0 ]]; then
   print '启动未完成，按回车关闭此窗口。'
   read
 fi
