@@ -57,3 +57,5 @@
 
 .choice-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}
 @media(max-width:480px){.pending-choice-bar{align-items:flex-start;flex-wrap:wrap}.pending-choice-bar .choice-actions{width:100%}.dialog-footer .choice-actions{gap:6px}.dialog-footer .choice-actions button{padding:10px 12px;font-size:13px}}
+
+.attached-energy{margin:14px 0;padding:12px;border:1px solid #a8ecc644;border-radius:10px;background:#a8ecc60a;font-size:14px;line-height:1.7}.attached-energy b,.attached-energy span{display:block}.attached-energy b{color:var(--mint)}.attached-energy span{margin-top:4px;color:#b7c9d1;font-size:12px}.attached-energy.empty{border-color:#ff945c55}.attached-energy.empty b{color:var(--orange)}.attack-cost{display:flex;align-items:center;flex-wrap:wrap;gap:5px}.attack-cost-label{color:var(--muted);font-size:12px;margin-right:4px}

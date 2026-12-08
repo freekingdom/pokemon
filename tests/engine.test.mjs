@@ -137,3 +137,37 @@ test('a benched TM holder cannot attack; an active TM holder evolves benched Cha
  p.active.tool=card('tm');const offered=[];await g.act({type:'attack',id:p.active.id,index:99},async spec=>{offered.push(spec.options.map(o=>o.id));return spec.options.slice(0,spec.max).map(o=>o.id);});
  assert.equal(top(bench).name,'喷火龙ex');assert.equal(top(p.active).name,'米立龙');assert.ok(offered.every(ids=>!ids.includes(p.active.id)));
 });
+
+test('Counter Catcher preserves all attached Energy, including a Charizard evolved through TM',async()=>{
+ const g=battle(),p=g.p(),o=g.opp();
+ const user=g.makeMon(card('tatsugiri'));user.energies=[card('fire')];user.tool=card('tm');p.active=user;
+ const zard=g.makeMon(card('charmeleon'));zard.energies=[card('fire'),card('fire')];zard.tool=card('maxbelt');zard.damage=60;p.bench=[zard];
+ const attached=structuredClone(zard.energies);p.deck=[card('charizard'),...p.deck];o.prizes.pop();
+ const enemy=g.makeMon(card('fez'));enemy.energies=[card('fire'),card('dark')];o.bench=[enemy];
+ await g.act({type:'attack',id:user.id,index:99},full);
+ assert.equal(top(zard).name,'喷火龙ex');assert.deepEqual(zard.energies,attached);assert.equal(zard.tool.key,'maxbelt');assert.equal(zard.damage,60);
+ assert.equal(user.tool,null);assert.equal(user.energies.length,1);assert.ok(!g.s.logs.some(l=>l.text.includes('烈炎支配附着')));
+ await g.act({type:'end'},choose);
+ const kieran=card('kieran');p.hand.push(kieran);
+ await g.act({type:'play',id:kieran.id},async spec=>spec.title.includes('选择效果')?['switch']:[zard.id]);
+ assert.equal(p.active.id,zard.id);const before=inPlay(p).map(m=>({id:m.id,energies:structuredClone(m.energies)}));
+ const catcher=card('catcher');p.hand.push(catcher);await g.act({type:'play',id:catcher.id},async()=>[enemy.id]);
+ assert.equal(o.active.id,enemy.id);assert.deepEqual(inPlay(p).map(m=>({id:m.id,energies:m.energies})),before);
+ assert.deepEqual(zard.energies,attached);assert.equal(zard.damage,60);assert.equal(zard.tool.key,'maxbelt');assert.equal(o.active.energies.length,2);
+});
+test('Counter Catcher cancellation, retry and save restore preserve Energy on both sides',async()=>{
+ const g=battle(),p=g.p(),o=g.opp();p.active.energies=[card('fire'),card('fire')];o.active.energies=[card('grass')];
+ const target=g.makeMon(card('charizard'));target.energies=[card('fire'),card('fire')];o.bench=[target];o.prizes.pop();
+ const c=card('catcher');p.hand=[c];const snapshot=structuredClone(g.s);
+ await assert.rejects(g.act({type:'play',id:c.id},async()=>null),RuleError);assert.deepEqual(g.s,snapshot);
+ await g.act({type:'play',id:c.id},async()=>[target.id]);const restored=new Game(JSON.parse(JSON.stringify(g.s)));
+ assert.equal(restored.p().active.energies.length,2);assert.equal(restored.opp().active.energies.length,2);assert.equal(restored.opp().bench[0].energies.length,1);
+});
+
+test('TM evolution from a zero-Energy Charmeleon never supplies Infernal Reign Energy',async()=>{
+ const g=battle(),p=g.p();const user=g.makeMon(card('munkidori'));user.energies=[card('jet')];user.tool=card('tm');p.active=user;
+ const zard=g.makeMon(card('charmeleon'));p.bench=[zard];const fire=Array.from({length:5},()=>card('fire'));p.deck=[card('charizard'),...fire];
+ await g.act({type:'attack',id:user.id,index:99},full);
+ assert.equal(top(zard).name,'喷火龙ex');assert.equal(zard.energies.length,0);assert.deepEqual(p.deck.map(c=>c.id).sort(),fire.map(c=>c.id).sort());
+ assert.ok(g.s.logs.some(l=>l.text.includes('未触发烈炎支配')&&l.text.includes('附着能量0张')));assert.equal(user.energies[0].key,'jet');
+});

@@ -276,7 +276,7 @@ export class Game{
    const done=new Set();for(let n=0;n<2;n++){
     const candidates=p.bench.filter(m=>!done.has(m.id)&&p.deck.some(c=>def(c).kind==='pokemon'&&def(c).from===top(m).name));
     const ids=await this.pick(choose,`进化：选择第${n+1}只备战宝可梦（可不选）`,candidates.map(m=>({id:m.id,card:m.stack.at(-1),label:top(m).name})),0,1);if(!ids.length)break;
-    const mon=this.mon(ids[0]);const cards=await this.pickCards(choose,`进化：从牌库选择${top(mon).name}的进化`,p.deck.filter(c=>def(c).from===top(mon).name),0,1);if(cards.length){this.evolve(mon,remove(p.deck,cards[0].id));done.add(mon.id);}else break;
+    const mon=this.mon(ids[0]);const cards=await this.pickCards(choose,`进化：从牌库选择${top(mon).name}的进化`,p.deck.filter(c=>def(c).from===top(mon).name),0,1);if(cards.length){this.evolve(mon,remove(p.deck,cards[0].id));if(cards[0].key==='charizard')this.log(`喷火龙ex通过学习器从牌库进化：未触发烈炎支配（需要从手牌进化），保留原有附着能量${mon.energies.length}张。`);done.add(mon.id);}else break;
    }this.shuffle(p.deck);
   }else if(e==='family')await this.search(choose,'呼朋引伴：选择最多2只基础宝可梦',c=>def(c).kind==='pokemon'&&def(c).stage===0,2,true);
   else if(e==='friend')await this.search(choose,'找朋友：选择1张宝可梦',c=>def(c).kind==='pokemon');
