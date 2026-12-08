@@ -54,3 +54,6 @@
 .deck-hero.grass .hero-img.cn-hero{width:190px;height:266px;right:0;bottom:0;transform:rotate(12deg)}
 .deck-hero .hero-small.cn-hero{width:145px;height:203px;right:145px;bottom:-12px;object-fit:contain;transform:rotate(-9deg)}
 @media(max-width:680px){.inspect-card .card.scan{width:120px;height:168px}.deck-hero .hero-img.cn-hero{width:135px;height:189px;right:-15px;bottom:40px}.deck-hero.grass .hero-img.cn-hero{width:130px;height:182px;right:-12px;bottom:42px}.card.scan .damage-badge{font-size:10px}.bench .card.scan .damage-badge{font-size:9px;padding:2px}.bench .card.scan .attachments{bottom:4px}.bench .tool-badge{font-size:8px}.card.scan .hpbar{height:4px;bottom:0}}
+
+.choice-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+@media(max-width:480px){.pending-choice-bar{align-items:flex-start;flex-wrap:wrap}.pending-choice-bar .choice-actions{width:100%}.dialog-footer .choice-actions{gap:6px}.dialog-footer .choice-actions button{padding:10px 12px;font-size:13px}}

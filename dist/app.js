@@ -1,5 +1,5 @@
 import {CARDS,DECKS,TYPES,KIND} from './data.js';
-import {Game,RuleError,def,top,inPlay} from './engine.js';
+import {Game,RuleError,ActionCancelled,def,top,inPlay} from './engine.js';
 import {loadCollection,saveCollection,selectedDecks,validateDeck,deckStats} from './decks.js';
 import {createCollectionUI} from './collection.js';
 import {choiceGroups,choicePosition} from './choices.js';
@@ -35,7 +35,7 @@ function render(){
  app.innerHTML=header()+`<main class="game-shell"><aside class="side"><h2>对战控制台</h2><div class="turn-info"><span class="eyebrow">${setup?'PREPARATION':'YOUR TURN'}</span><div class="turn-number">${setup?'准备阶段':`第 ${p.turns} 回合`}</div><p>${me?'B':'A'} · ${esc(p.name)}</p></div><div class="rule-flags">${[['energy','本回合附能'],['supporter','支援者'],['retreated','撤退'],['stadium','竞技场出牌']].map(([k,n])=>`<div class="flag ${p.flags[k]?'used':''}"><span>${n}</span><b>${p.flags[k]?'已使用':'可使用'}</b></div>`).join('')}</div>${setup?'<button class="primary" data-cmd="ready">准备完成</button>':'<button class="primary" data-cmd="end">结束回合</button><button data-cmd="retreat">撤退并交换</button>'}<button class="secondary-side" data-cmd="logs">对战记录</button><div class="divider"></div><button class="quiet secondary-side" data-cmd="deck" data-player="${me}">查看我的卡表</button><button class="quiet secondary-side" data-cmd="hide">${handVisible?'暂时隐藏手牌':'显示我的手牌'}</button><p class="tips">${setup?'点击手牌中的基础宝可梦放入战斗场或备战区。首只会成为战斗宝可梦，可点场上的卡收回重选。':'点击手牌查看效果和使用条件；点击场上宝可梦使用特性或招式。<br><br>每次操作先检查规则，攻击后自动结算奖赏与回合。'}</p></aside><section class="board-main">${setup?'<div class="status-banner">准备：选择 1 只战斗宝可梦，可再放置最多 5 只备战宝可梦。</div>':p.flags.combo?'<div class="status-banner">祭典乐舞 · 连续攻击阶段。点击战斗宝可梦再次攻击，或结束回合。</div>':''}${p.itemLockTurn===s.turn?'<div class="status-banner item-lock-banner">痒痒花粉：本回合不能从手牌使用物品；支援者、道具与竞技场仍按各自规则使用。</div>':''}${s.stadium?.card.key==='jamming'?'<div class="status-banner">阻碍之塔：双方附着的宝可梦道具效果全部消除，包括学习器、腰带和气球。</div>':''}${playerBar(op)}<div class="table">${bench(other,op,hideOther)}${active(other,op,hideOther)}<div class="battle-divider"><button class="stadium-btn" data-cmd="stadiumInfo">${s.stadium?def(s.stadium.card).name:'竞技场 · 暂无'}</button></div>${active(p,me,false)}${bench(p,me,false)}</div>${playerBar(me)}<div class="hand-area"><div class="hand-header"><strong>我的手牌 <span class="muted">${p.hand.length}</span></strong><button class="quiet small" data-cmd="hide">${handVisible?'隐藏手牌':'显示手牌'}</button></div><div class="hand">${p.hand.length?p.hand.map(c=>handVisible?cardAction(c,me,'hand'):cardHTML(c,{hidden:true})).join(''):'<div class="empty-hand">手牌为空</div>'}</div></div></section><aside class="inspector" id="inspector"></aside></main>`;
  if(pendingChoice?.closed){
   const banner=document.createElement('div');banner.className='pending-choice-bar';
-  banner.innerHTML=`<span>查看牌桌 · ${esc(p.name)}<br><small>${esc(pendingChoice.title)}</small></span><button class="primary" data-cmd="reopenChoice">重新选择</button>`;
+  banner.innerHTML=`<span>查看牌桌 · ${esc(p.name)}<br><small>${esc(pendingChoice.title)}</small></span><div class="choice-actions">${pendingChoice.canCancel?'<button class="quiet" data-cmd="cancelChoice">取消本次操作</button>':''}<button class="primary" data-cmd="reopenChoice">重新选择</button></div>`;
   app.querySelector('header').after(banner);
   app.querySelectorAll('[data-cmd="end"],[data-cmd="retreat"],[data-cmd="ready"],[data-cmd="hide"],[data-cmd="menu"]').forEach(b=>b.disabled=true);
  }
@@ -86,6 +86,7 @@ async function choose(spec){
  document.body.dataset.private=String(spec.owner!==game.s.current);
  return new Promise(resolve=>{
   const chosen=new Set();let choiceScroll=0;
+  const cancelChoice=()=>{if(!spec.canCancel)return;pendingChoice=null;root.innerHTML='';document.body.dataset.private='false';resolve(null);};
   const closeChoice=()=>{
    choiceScroll=root.querySelector('.choice-grid')?.scrollTop||0;
    chosen.clear();pendingChoice.closed=true;selected=null;handVisible=true;
@@ -97,18 +98,23 @@ async function choose(spec){
   document.body.dataset.private=String(spec.owner!==game.s.current);render();
   root.innerHTML=`<div class="modal-shade"><section class="dialog" role="dialog" aria-modal="true" aria-label="${esc(spec.title)}"><div class="choice-titlebar"><span class="eyebrow">${spec.owner?'PLAYER B':'PLAYER A'} · 手动选择</span><button class="quiet small" id="close-choice">关闭</button></div><h2 style="margin-top:10px">${esc(spec.title)}</h2><p class="dialog-desc">${spec.min===spec.max?`请选择 ${spec.min} 项。`:`选择 ${spec.min} 至 ${spec.max} 项。${spec.min===0?'可不选，确认后继续。':''}`} 此操作已检查使用条件。</p><div class="choice-grid ${choiceGroups(spec.options,spec.owner)?'grouped':''}">${choiceOptionsHTML(spec,chosen)}</div>${spec.view?`<div class="choice-extra">本次看到的全部牌（不可选择的卡仅供查看）</div><div class="view-grid">${spec.view.map(c=>cardHTML(c)).join('')}</div>`:''}<div class="dialog-footer"><span id="chosen-count">已选 ${chosen.size} / ${spec.max}</span><button id="confirm-choice" class="primary" ${chosen.size<spec.min?'disabled':''}>${spec.max?'确认选择':'继续结算'}</button></div></section></div>`;
   root.querySelector('.choice-grid').scrollTop=choiceScroll;
+  const footer=root.querySelector('.dialog-footer');
+  const actions=document.createElement('div');actions.className='choice-actions';
+  if(spec.canCancel){const cancel=document.createElement('button');cancel.id='cancel-choice';cancel.className='quiet';cancel.textContent='取消本次操作';cancel.onclick=cancelChoice;actions.append(cancel);}
+  actions.append($('#confirm-choice'));footer.append(actions);
+  if(spec.canCancel){const help=document.createElement('p');help.className='dialog-desc';help.textContent='尚未结算，可取消本次操作，恢复卡牌与使用次数。';footer.before(help);}
   $('#close-choice').onclick=closeChoice;
   root.querySelectorAll('[data-option]').forEach(el=>el.onclick=()=>{const id=spec.options[+el.dataset.option].id;if(chosen.has(id))chosen.delete(id);else if(spec.max===1){chosen.clear();chosen.add(id);}else if(chosen.size<spec.max)chosen.add(id);else{toast(`最多选择${spec.max}项。`);return;}root.querySelectorAll('[data-option]').forEach(el=>el.classList.toggle('selected',chosen.has(spec.options[+el.dataset.option].id)));$('#chosen-count').textContent=`已选 ${chosen.size} / ${spec.max}`;$('#confirm-choice').disabled=chosen.size<spec.min;});
   $('#confirm-choice').onclick=()=>{pendingChoice=null;root.innerHTML='';resolve([...chosen]);};root.querySelector('button')?.focus();
   };
-  pendingChoice={owner:spec.owner,title:spec.title,closed:false,reopen:showChoice};
+  pendingChoice={owner:spec.owner,title:spec.title,closed:false,reopen:showChoice,canCancel:spec.canCancel,cancel:cancelChoice};
   showChoice();
  });
 }
 async function perform(a){
  if(actionRunning)return;actionRunning=true;const before=game.s.current;
  try{game.check(a);await game.act(a,choose);selected=null;handVisible=true;persist();root.innerHTML='';render();if(game.s.phase==='finished'){actionRunning=false;showWinner();return;}if(game.s.current!==before||viewOwner!==game.s.current)await handoff(game.s.current,game.s.phase==='setup'?'请手动选择开局宝可梦。':'回合交接已完成，抽牌已按规则结算。');render();}
- catch(e){pendingChoice=null;document.body.dataset.private='false';toast(e instanceof RuleError?e.message:'操作未完成：'+e.message);console.error(e);render();}finally{pendingChoice=null;actionRunning=false;}
+ catch(e){pendingChoice=null;root.innerHTML='';document.body.dataset.private='false';if(e instanceof ActionCancelled){selected=null;handVisible=true;persist();}else console.error(e);toast(e instanceof RuleError?e.message:'操作未完成：'+e.message);render();}finally{pendingChoice=null;actionRunning=false;}
 }
 async function start(){
  if(actionRunning)return;
@@ -120,13 +126,14 @@ async function start(){
 }
 function confirmDialog(title,text){return new Promise(resolve=>{dialog(title,`<p class="effect-text">${esc(text)}</p>`,'<button id="no">取消</button> <button class="primary" id="yes">确认</button>');$('#no').onclick=()=>{root.innerHTML='';resolve(false);};$('#yes').onclick=()=>{root.innerHTML='';resolve(true);};});}
 function showDeck(i){const p=game.s?.players[i],d=p?{name:p.name,list:p.deckList||DECKS[i].list}:selectedDecks(collection)[i],kinds=['pokemon','supporter','item','tool','stadium','energy'];dialog(`${esc(d.name)} · ${deckStats(d.list).total} 张卡表`,`<p class="dialog-desc">${p?'本局开始时使用的卡表。后续编辑不会影响本局。':'当前为这位训练家选用的卡表，可在「我的卡组」中编辑。'}</p><table class="deck-table">${kinds.map(k=>`<tr class="category"><td colspan="3">${KIND[k]}</td></tr>${Object.entries(d.list).filter(([key])=>CARDS[key].kind===k).map(([key,n])=>`<tr><td>${esc(CARDS[key].name)} ${CARDS[key].ace?'<span class="badge-ace">ACE</span>':''}</td><td class="muted">${CARDS[key].set||''}</td><td class="count">${n}</td></tr>`).join('')}`).join('')}</table>`);}
-function rules(){dialog('对战规则与操作方式',`<p class="dialog-desc">双方使用首页选定的卡组，在同一设备轮流操作。所有检索、弃牌、附着对象、攻击和奖赏卡选择均手动完成。</p><ol class="rules-list"><li>每副卡组60张，起手7张；没有基础宝可梦则重抽。对方可按重抽次数差选择额外抽牌。双方手动摆场后各放6张奖赏卡。</li><li>每回合开始自动抽1张。每回合通常可附能1次、使用支援者1张、撤退1次、打出竞技场1张。物品、道具与合法特性可按各自效果使用。</li><li>先攻玩家第1回合不能使用支援者或攻击。双方第1回合都不能通常进化；刚登场或本回合已进化的宝可梦不能再次通常进化。神奇糖果同样受此限制。</li><li>攻击前检查能量数量与属性，伤害计入道具、支援者、弱点与抗性。攻击后自动结束回合；祭典乐舞允许连续攻击2次，期间只能继续攻击或结束。</li><li>宝可梦昏厥后由对应训练家选择奖赏卡与补位。普通宝可梦通常给1张奖赏，ex给2张。拿完奖赏、对方没有场上宝可梦或对方回合开始无法抽牌即获胜。</li><li>从牌库检索特定种类的卡牌可选择不取卡，之后仍洗牌。已确认的操作没有撤销，以免利用已看到的隐藏信息。</li><li>交接界面会遮住手牌。当前对局在本浏览器自动保存，刷新后可继续；不提供异地联网房间。</li></ol><p class="effect-text">按卡面效果与通用实体卡对战规则实现，保留你给定的卡组，不做赛季轮换筛选。当前卡池的特殊状态仅会出现混乱；湿气、花之纱幔、球形护盾、太晶保护和薄雾能量自动生效。双方同时达成相同数量胜利条件时显示加赛提示。</p><p class="dialog-desc">规则参考：<a href="https://www.pokemon.com/static-assets/content-assets/cms2/pdf/trading-card-game/rulebook/par_rulebook_en.pdf" target="_blank" rel="noreferrer">官方规则书</a> · <a href="https://asia.pokemon-card.com/ph/card-search/" target="_blank" rel="noreferrer">官方卡牌数据库</a><br>卡图与原文按你提供的 ptcg-cn-db 仓库所列数据源匹配，并已下载保存在本地。<a href="https://github.com/Bingtuu/ptcg-cn-db" target="_blank" rel="noreferrer">来源仓库</a>。非官方同人游戏。</p>`);}
+function rules(){dialog('对战规则与操作方式',`<p class="dialog-desc">双方使用首页选定的卡组，在同一设备轮流操作。所有检索、弃牌、附着对象、攻击和奖赏卡选择均手动完成。</p><ol class="rules-list"><li>每副卡组60张，起手7张；没有基础宝可梦则重抽。对方可按重抽次数差选择额外抽牌。双方手动摆场后各放6张奖赏卡。</li><li>每回合开始自动抽1张。每回合通常可附能1次、使用支援者1张、撤退1次、打出竞技场1张。物品、道具与合法特性可按各自效果使用。</li><li>先攻玩家第1回合不能使用支援者或攻击。双方第1回合都不能通常进化；刚登场或本回合已进化的宝可梦不能再次通常进化。神奇糖果同样受此限制。</li><li>攻击前检查能量数量与属性，伤害计入道具、支援者、弱点与抗性。攻击后自动结束回合；祭典乐舞允许连续攻击2次，期间只能继续攻击或结束。</li><li>宝可梦昏厥后由对应训练家选择奖赏卡与补位。普通宝可梦通常给1张奖赏，ex给2张。拿完奖赏、对方没有场上宝可梦或对方回合开始无法抽牌即获胜。</li><li>从牌库检索特定种类的卡牌可选择不取卡，之后仍洗牌。尚在选择效果、目标或费用时，可用「取消本次操作」恢复卡牌与使用次数；「关闭」仅收起窗口查看牌桌。已查看牌库、抽牌、投币或结算效果后，须完成当前操作。</li><li>交接界面会遮住手牌。当前对局在本浏览器自动保存，刷新后可继续；不提供异地联网房间。</li></ol><p class="effect-text">按卡面效果与通用实体卡对战规则实现，保留你给定的卡组，不做赛季轮换筛选。当前卡池的特殊状态仅会出现混乱；湿气、花之纱幔、球形护盾、太晶保护和薄雾能量自动生效。双方同时达成相同数量胜利条件时显示加赛提示。</p><p class="dialog-desc">规则参考：<a href="https://www.pokemon.com/static-assets/content-assets/cms2/pdf/trading-card-game/rulebook/par_rulebook_en.pdf" target="_blank" rel="noreferrer">官方规则书</a> · <a href="https://asia.pokemon-card.com/ph/card-search/" target="_blank" rel="noreferrer">官方卡牌数据库</a><br>卡图与原文按你提供的 ptcg-cn-db 仓库所列数据源匹配，并已下载保存在本地。<a href="https://github.com/Bingtuu/ptcg-cn-db" target="_blank" rel="noreferrer">来源仓库</a>。非官方同人游戏。</p>`);}
 function showLogs(){dialog('对战记录',`<div class="log-list">${game.s.logs.map(l=>`<p><small>${l.turn?'回合 '+l.turn:'准备'}</small>${esc(l.text)}</p>`).reverse().join('')}</div>`,'<button data-export class="quiet">导出记录</button> <button data-close class="primary">关闭</button>');root.querySelector('[data-export]').onclick=()=>download('对战记录.txt',game.s.logs.map(l=>`[${l.turn?'回合'+l.turn:'准备'}] ${l.text}`).join('\n'),'text/plain');}
 function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function showWinner(){const s=game.s;dialog('对局结束',`<div class="winner">${s.winner==='tie'?'需要加赛':esc(game.p(s.winner).name)+' 获胜'}</div><p class="effect-text" style="text-align:center">${esc(s.reason)}</p>`,'<button data-review>查看记录</button> <button class="primary" data-new>再来一局</button>');root.querySelector('[data-review]').onclick=showLogs;root.querySelector('[data-new]').onclick=()=>{root.innerHTML='';start();};}
 async function handle(el){const cmd=el.dataset.cmd;
  if(['home','catalog','myDecks'].includes(cmd)&&!game.s){if(!await library.canLeave())return;if(cmd==='home'){library.open('catalog');landing();}else{screen=cmd;library.open(cmd==='catalog'?'catalog':'decks');}return;}
  if(cmd==='reopenChoice'&&pendingChoice?.closed){pendingChoice.reopen();return;}
+ if(cmd==='cancelChoice'&&pendingChoice?.closed&&pendingChoice.canCancel){pendingChoice.cancel();return;}
  if(actionRunning&&(!pendingChoice?.closed||!['inspect','zoom','rules','logs','discard','prizes','deck','deckCount','handCount','stadiumInfo'].includes(cmd)))return;
  if(cmd==='start'){screen='home';return start();}if(cmd==='resume'){game=new Game(structuredClone(saved));selected=null;render();await handoff(game.s.current,'继续上次保存的对局。');return;}
  if(cmd==='rules')return rules();if(cmd==='deck')return showDeck(+el.dataset.player);
