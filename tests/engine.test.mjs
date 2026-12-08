@@ -29,16 +29,16 @@ test('TM evolves newly played bench on second player first turn, no hand-play ab
 test('deck-out only at start of turn; drawing last deck with effect is allowed',async()=>{const g=battle(),p=g.p();p.deck=[];g.draw(p,3);assert.equal(g.s.phase,'play');g.s.current=1;await g.act({type:'end'},choose);assert.equal(g.s.phase,'finished');assert.equal(g.s.winner,1);});
 test('KO condition tracks previous opponent turn only, not an earlier own-turn KO',()=>{const g=battle(),p=g.p();p.koTurn=3;p.damageKoTurn=3;g.s.turn=6;g.beginTurn();assert.equal(p.lastKO,false);p.koTurn=7;g.s.turn=7;g.beginTurn();assert.equal(p.lastKO,true);assert.equal(p.lastDamageKO,false);});
 test('many complete setup and pass-turn games conserve 120 cards',async()=>{for(let seed=1;seed<35;seed++){const g=new Game(null,rng(seed));g.newGame(seed%2);for(let i=0;i<2;i++){const c=g.p().hand.find(c=>def(c).stage===0);await g.act({type:'play',id:c.id},choose);await g.act({type:'ready'},choose);}let n=0;while(g.s.phase==='play'&&n++<130){assert.equal(cardCount(g),120);await g.act({type:'end'},choose);}assert.equal(g.s.phase,'finished');assert.equal(cardCount(g),120);}});
-test('all 55 prints match retained Chinese source stats, attack text, and local PNGs',()=>{
+test('all 66 prints match retained Chinese source stats, attack text, and local PNGs',()=>{
  const source=JSON.parse(fs.readFileSync(new URL('../dist/card-source.json',import.meta.url),'utf8'));
- assert.equal(Object.keys(source.cards).length,55);
+ assert.equal(Object.keys(source.cards).length,66);
  for(const [key,c]of Object.entries(CARDS)){
   const r=source.cards[key],d=r.data,p=d.pokemonAttr;
   assert.equal(c.name,d.name,key);assert.equal(c.set,r.setCode,key);assert.equal(c.cardIndex,r.cardIndex,key);
   assert.ok(c.image.startsWith('./assets/cards/'),key);
   const png=fs.readFileSync(new URL('../dist/'+c.image.slice(2),import.meta.url));assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a',key);
   assert.ok(png.readUInt32BE(16)>=200&&png.readUInt32BE(20)>=280,key);
-  if(p){assert.equal(c.hp,p.hp,key);assert.equal(c.retreat,p.retreatCost,key);assert.equal(c.type,p.energyType,key);assert.equal(c.weak,p.weakness?.energy||null,key);assert.equal(c.resist,p.resistance?.energy||null,key);assert.equal(c.attacks.length,p.attack.length,key);for(let i=0;i<p.attack.length;i++){assert.equal(c.attacks[i].name,p.attack[i].name,key);assert.equal(c.attacks[i].cost,p.attack[i].cost,key);assert.equal(c.attacks[i].text,p.attack[i].text,key);}assert.equal(c.ability?.name,p.ability[0]?.name,key);}
+  if(p){assert.equal(c.hp,p.hp,key);assert.equal(c.retreat,p.retreatCost,key);assert.equal(c.type,p.energyType,key);assert.equal(c.weak,p.weakness?.energy||null,key);assert.equal(c.resist,p.resistance?.energy||null,key);assert.equal(c.attacks.length,p.attack.length,key);for(let i=0;i<p.attack.length;i++){assert.equal(c.attacks[i].name,p.attack[i].name,key);assert.equal(c.attacks[i].cost,p.attack[i].cost==='0'?'':p.attack[i].cost,key);assert.equal(c.attacks[i].text,p.attack[i].text,key);}assert.equal(c.ability?.name,p.ability[0]?.name,key);}
  }
 });
 test('anniversary Grookey is MEP52 equivalent, with only GG 40 attack',async()=>{const g=battle(),p=g.p();p.active=g.makeMon(card('grookey'));assert.equal(CARDS.grookey.set,'30thP');assert.equal(CARDS.grookey.cardIndex,'022');assert.equal(CARDS.grookey.attacks.length,1);assert.equal(CARDS.grookey.attacks[0].damage,40);p.active.energies=[card('grass')];assert.throws(()=>g.check({type:'attack',index:0}),/能量/);p.active.energies.push(card('grass'));await g.act({type:'attack',index:0},choose);assert.equal(g.p(1).active.damage,40);});
@@ -114,4 +114,26 @@ test('Spherical Shield does not block Adrena-Brain ability damage counters',asyn
  o.bench=[g.makeMon(card('rabsca')),g.makeMon(card('pidgeot'))];const target=o.bench[1];
  await g.act({type:'ability',id:p.active.id},async spec=>spec.title.includes('对方')?[target.id]:spec.title.includes('数量')?['3']:[p.active.id]);
  assert.equal(target.damage,30);assert.equal(p.active.damage,0);
+});
+
+test('Applin Find a Friend accepts any single available Energy and resolves search on a later turn',async()=>{
+ for(const energy of ['grass','fire','dark','jet','mist']){
+  const g=battle(),p=g.p(),o=g.opp();p.active=g.makeMon(card('applinDragon'));p.active.energies=[card(energy)];p.deck=[card('rabsca'),card('grass'),card('boss')];
+  const id=p.active.id,before=o.active.damage;assert.equal(g.energyOK(p.active,'C'),true);assert.doesNotThrow(()=>g.check({type:'attack',id,index:0}));
+  const seen=[];await g.act({type:'attack',id,index:0},async spec=>{seen.push(...spec.options.map(o=>o.card.key));return [spec.options[0].id];});
+  assert.deepEqual(seen,['rabsca']);assert.equal(p.hand[0].key,'rabsca');assert.equal(o.active.damage,before);assert.equal(g.s.current,1);assert.equal(p.active.energies[0].key,energy);
+ }
+});
+test('Find a Friend remains blocked on the starting first turn and Rollout still requires Grass plus Fire',()=>{
+ const g=battle(),p=g.p();p.active=g.makeMon(card('applinDragon'));p.active.energies=[card('grass')];
+ assert.throws(()=>g.check({type:'attack',id:p.active.id,index:1}),/能量/);p.turns=1;
+ assert.throws(()=>g.check({type:'attack',id:p.active.id,index:0}),/先攻/);
+ g.s.first=1;assert.doesNotThrow(()=>g.check({type:'attack',id:p.active.id,index:0}));
+});
+test('a benched TM holder cannot attack; an active TM holder evolves benched Charmeleon but never itself',async()=>{
+ const g=battle(),p=g.p();p.active=g.makeMon(card('tatsugiri'));p.active.energies=[card('fire')];
+ const bench=g.makeMon(card('charmeleon'));bench.energies=[card('fire')];bench.tool=card('tm');p.bench=[bench];p.deck=[card('charizard'),card('fire')];
+ assert.throws(()=>g.check({type:'attack',id:bench.id,index:99}),/备战区/);
+ p.active.tool=card('tm');const offered=[];await g.act({type:'attack',id:p.active.id,index:99},async spec=>{offered.push(spec.options.map(o=>o.id));return spec.options.slice(0,spec.max).map(o=>o.id);});
+ assert.equal(top(bench).name,'喷火龙ex');assert.equal(top(p.active).name,'米立龙');assert.ok(offered.every(ids=>!ids.includes(p.active.id)));
 });

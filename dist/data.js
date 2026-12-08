@@ -28,6 +28,15 @@ export const CARDS={
  seaking:P('金鱼王','CSV9.5C',119,'W',110,1,'角金鱼',1,[A('快速抽牌','C',60,'draw2','抽2张牌。')],B('祭典乐舞','festival','祭典会场在场时，可连续使用自身的招式2次。'),{weak:'L'}),
  rellor:P('虫滚泥','CSV9C',953,'G',40,0,null,1,[A('招来','C',0,'draw1','从自己牌库上方抽取1张卡牌。'),A('滚动','G',10)],null,{weak:'R'}),
  rabsca:P('虫甲圣','CSV9.5C',954,'G',70,1,'虫滚泥',1,[A('精神强念','G',10,'psychic','追加造成对手战斗宝可梦身上附着的能量数量×30伤害。')],B('球形护盾','sphere','只要这只宝可梦在场上，自己所有的备战宝可梦，不受到对手宝可梦的招式的伤害和效果影响。'),{weak:'R'}),
+ budew:P('含羞苞','CSV9.5C',406,'G',30,0,null,0,[A('痒痒花粉','',10,'itemlock','在下一个对手的回合，对手无法从手牌使出物品。')],null,{weak:'R'}),
+ hawlucha:P('摔角鹰人','CSV1C',701,'F',70,0,null,1,[A('翅膀攻击','FCC',70)],B('飞身入场','entry','从手牌放入备战区时，可向对手的2只备战宝可梦各放置1个伤害指示物。'),{weak:'P'}),
+ dreepy:P('多龙梅西亚','CSV8C',885,'N',70,0,null,1,[A('小哀怨','P',10),A('咬住','RP',40)]),
+ drakloak:P('多龙奇','CSV8C',886,'N',90,1,'多龙梅西亚',1,[A('龙之头击','RP',70)],B('侦察指令','recon','每回合1次，查看牌库顶2张，选1张加入手牌，其余放回牌库底。')),
+ dragapult:P('多龙巴鲁托ex','CSV9.5C',887,'N',320,2,'多龙奇',1,[A('喷射头击','C',70),A('幻影潜袭','RP',200,'phantom','将6个伤害指示物，以任意方式放置于对手的备战宝可梦身上。')],null,{ex:true,tera:true}),
+ crispin:T('赤松','supporter','从牌库选择属性各不相同的基本能量最多2张，展示后将其中1张加入手牌，剩余的附着给自己的宝可梦，之后洗牌。'),
+ jamming:T('阻碍之塔','stadium','双方所有宝可梦身上附着的宝可梦道具的效果全部消除。'),
+ hammer:T('粉碎之锤','item','投1次硬币，正面则弃掉对手场上1只宝可梦身上的1个能量。'),
+ psychic:T('基本超能量','energy','提供1个超能量。',{energy:'P',basic:true,type:'P'}),
  arven:T('派帕','supporter','从牌库选择最多1张物品与最多1张宝可梦道具，加入手牌后洗牌。'),
  iono:T('奇树','supporter','双方将手牌洗匀放在牌库底，然后各抽取自己剩余奖赏卡数量的牌。'),
  boss:T('老大的指令','supporter','选择对手的1只备战宝可梦，与其战斗宝可梦交换。'),
@@ -60,6 +69,9 @@ export const CARDS={
  jet:T('喷射能量','energy','提供1个无色能量。从手牌附到备战宝可梦时，将它与战斗宝可梦交换。',{energy:'C',type:'C'}),
  mist:T('薄雾能量','energy','提供1个无色能量，防止对手招式对所附宝可梦的所有效果（伤害除外）。',{energy:'C',type:'C'}),
 };
+// Exact print variants from the requested Dragapult deck, sharing effect implementations.
+CARDS.munkidoriCSV8=structuredClone(CARDS.munkidori);
+CARDS.fezCSV8=structuredClone(CARDS.fez);
 for(const [key,c] of Object.entries(CARDS)){
  const print=CARD_PRINTS[key];
  if(print){
@@ -70,8 +82,9 @@ for(const [key,c] of Object.entries(CARDS)){
  c.key=key;
 }
 export const DECKS=[
- {name:'炽焰喷火龙',subtitle:'烈炎支配 · 音速搜索',color:'fire',ace:'maxbelt',list:{charmander:3,chiyu:1,charmeleon151:1,charmeleon:1,psyduck:1,munkidori:1,fez:1,charizard:2,tatsugiri:1,pidgey:1,pidgey2:1,pidgeotto:2,pidgeot:2,arven:3,iono:2,boss:2,turo:1,lillie:4,artazon:2,candy:3,catcher:1,ultra:4,rod:2,energysearch:1,poffin:4,tm:2,maxbelt:1,dark:1,fire:6,jet:2,mist:1}},
- {name:'祭典乐舞',subtitle:'朋友环 · 咚咚大鼓',color:'grass',ace:'stamp',list:{applinDragon:2,applinGrass:2,shaymin:1,grookey:4,dipplin:3,thwackey:4,goldeen:2,psyduckPromo:1,seaking:1,iono:1,boss:2,lana:1,kieran:3,blackbelt:1,lillie:4,grounds:4,picnic:1,poffin:4,stamp:1,bug:3,stretcher:1,pad:4,balloon:1,vitality:1,brave:2,grass:5,jet:1}}
+ {id:'preset-fire',name:'炽焰喷火龙',subtitle:'烈炎支配 · 音速搜索',color:'fire',ace:'maxbelt',list:{charmander:3,chiyu:1,charmeleon151:1,charmeleon:1,psyduck:1,munkidori:1,fez:1,charizard:2,tatsugiri:1,pidgey:1,pidgey2:1,pidgeotto:2,pidgeot:2,arven:3,iono:2,boss:2,turo:1,lillie:4,artazon:2,candy:3,catcher:1,ultra:4,rod:2,energysearch:1,poffin:4,tm:2,maxbelt:1,dark:1,fire:6,jet:2,mist:1}},
+ {id:'preset-festival',name:'祭典乐舞',subtitle:'朋友环 · 咚咚大鼓',color:'grass',ace:'stamp',list:{applinDragon:2,applinGrass:2,shaymin:1,grookey:4,dipplin:3,thwackey:4,goldeen:2,psyduckPromo:1,seaking:1,iono:1,boss:2,lana:1,kieran:3,blackbelt:1,lillie:4,grounds:4,picnic:1,poffin:4,stamp:1,bug:3,stretcher:1,pad:4,balloon:1,vitality:1,brave:2,grass:5,jet:1}},
+ {id:'preset-dragapult',name:'多龙巴鲁托',subtitle:'幻影潜袭 · 侦察指令',color:'dragon',ace:'stamp',list:{budew:2,munkidoriCSV8:2,hawlucha:1,fezCSV8:1,dreepy:4,drakloak:4,dragapult:3,iono:3,boss:3,crispin:3,lillie:4,jamming:2,catcher:2,ultra:3,hammer:3,poffin:4,stamp:1,stretcher:2,pad:4,dark:3,fire:3,psychic:3}}
 ];
 export const TYPES={R:'火',G:'草',W:'水',D:'恶',P:'超',L:'雷',F:'斗',C:'无色',N:'龙'};
 export const KIND={pokemon:'宝可梦',supporter:'支援者',item:'物品',tool:'宝可梦道具',stadium:'竞技场',energy:'能量'};

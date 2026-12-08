@@ -7,10 +7,10 @@ import {COLLECTION_KEY,initialCollection,loadCollection,saveCollection,normalize
 const valid=()=>({id:'custom',name:'虫甲圣测试卡组',list:{rellor:4,rabsca:4,grass:52}});
 test('presets seed exactly once and saved edits, new decks and both selections survive reload',()=>{
  const values=new Map(),storage={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)};
- const original=JSON.stringify(DECKS),c=loadCollection(storage);assert.equal(c.decks.length,2);
+ const original=JSON.stringify(DECKS),c=loadCollection(storage);assert.equal(c.decks.length,DECKS.length);
  c.decks[1].list.applinDragon--;c.decks[1].list.rellor=1;c.decks.push(valid());c.selected=['custom','preset-festival'];
  saveCollection(storage,c);const loaded=loadCollection(storage);
- assert.deepEqual(loaded.decks.map(d=>d.list),c.decks.map(d=>d.list));assert.deepEqual(loaded.selected,c.selected);assert.equal(loaded.decks.length,3);
+ assert.deepEqual(loaded.decks.map(d=>d.list),c.decks.map(d=>d.list));assert.deepEqual(loaded.selected,c.selected);assert.equal(loaded.decks.length,DECKS.length+1);
  assert.equal(selectedDecks(loaded)[0].name,valid().name);assert.equal(JSON.stringify(DECKS),original);
  assert.ok(values.has(COLLECTION_KEY));
 });
@@ -19,7 +19,7 @@ test('corrupt or unavailable browser storage falls back without damaging startin
  assert.deepEqual(loadCollection({getItem:()=>{throw Error('blocked');}}),initialCollection());
  assert.throws(()=>saveCollection({setItem:()=>{throw Error('quota');}},initialCollection()),/quota/);
  const c=normalizeCollection({version:1,decks:[{id:'x',name:'draft',list:{rellor:1,unknown:8,grass:-2,fire:1.5}}],selected:['missing','x']});
- assert.equal(c.decks.length,3);assert.deepEqual(c.decks.find(d=>d.id==='x').list,{rellor:1});assert.deepEqual(c.selected,['preset-fire','x']);
+ assert.equal(c.decks.length,DECKS.length+1);assert.deepEqual(c.decks.find(d=>d.id==='x').list,{rellor:1});assert.deepEqual(c.selected,['preset-fire','x']);
 });
 test('deck validation counts the same name across printings, with a basic energy exception',()=>{
  const d=valid();assert.equal(validateDeck(d).valid,true);

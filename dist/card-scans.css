@@ -33,6 +33,11 @@
 .ko-label{color:#ffad8c}
 .damage-note,.attack-row .damage-note{font-size:12px;line-height:1.7;color:#a8bebf;margin:8px 0 0}
 .choice-hint{display:block;max-width:140px;font-size:12px;line-height:1.7;color:#bfe3cf;margin-top:5px;text-align:center}
+.attack-row .energy-help{color:#b9dbc9;font-size:12px;line-height:1.8;margin-top:9px}
+.attack-row .attack-rule{font-size:12px;line-height:1.8;padding:9px;white-space:normal}
+.attack-row button:disabled{opacity:.65;color:#b4c3ca;background:#263947}
+.zero-energy{font-size:12px;color:var(--mint)}
+.item-lock-banner{border-color:#f0b08755;background:#f0b0870b;color:#f0c6a8}
 @media(max-width:480px){.pending-choice-bar{padding:10px 12px;font-size:14px}.choice-titlebar .eyebrow{font-size:11px;letter-spacing:1px}.choice-titlebar button{font-size:12px}}
 .deck-hero .hero-img.cn-hero{width:210px;height:294px;right:16px;bottom:0;transform:rotate(12deg)}
 .deck-hero.grass .hero-img.cn-hero{width:190px;height:266px;right:0;bottom:0;transform:rotate(12deg)}

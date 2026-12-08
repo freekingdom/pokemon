@@ -34,17 +34,17 @@ export function cardAddError(list,key){
  if(c.ace&&deckStats(list).ace>=1)return '每副卡组最多1张ACE SPEC。';
  return '';
 }
-export function initialCollection(){return {version:1,decks:DECKS.map((d,i)=>({...structuredClone(d),id:i?'preset-festival':'preset-fire'})),selected:['preset-fire','preset-festival']};}
+export function initialCollection(){return {version:1,decks:DECKS.map((d,i)=>({...structuredClone(d),id:d.id})),selected:['preset-fire','preset-festival']};}
 export function normalizeCollection(raw){
  if(raw?.version!==1||!Array.isArray(raw.decks))return initialCollection();
  const ids=new Set(),decks=[];
  for(const d of raw.decks){
   if(!d||typeof d.id!=='string'||!d.id||ids.has(d.id)||typeof d.name!=='string'||!d.list||typeof d.list!=='object'||Array.isArray(d.list))continue;
   const list=Object.fromEntries(Object.entries(d.list).filter(([k,n])=>own(CARDS,k)&&Number.isInteger(n)&&n>0&&n<=60));
-  decks.push({id:d.id,name:d.name.slice(0,40),subtitle:typeof d.subtitle==='string'?d.subtitle.slice(0,80):'',color:d.color==='fire'?'fire':'grass',list});ids.add(d.id);
+  decks.push({id:d.id,name:d.name.slice(0,40),subtitle:typeof d.subtitle==='string'?d.subtitle.slice(0,80):'',color:['fire','dragon'].includes(d.color)?d.color:'grass',list});ids.add(d.id);
  }
- // Always keep the two starting decks available, without overwriting saved edits.
- for(const d of initialCollection().decks)if(!ids.has(d.id)){decks.unshift(d);ids.add(d.id);}
+ // Add newly shipped presets once, preserving all saved edits and selections.
+ for(const d of initialCollection().decks)if(!ids.has(d.id)){decks.push(d);ids.add(d.id);}
  const selected=[0,1].map(i=>ids.has(raw.selected?.[i])?raw.selected[i]:(i?'preset-festival':'preset-fire'));
  return {version:1,decks,selected};
 }

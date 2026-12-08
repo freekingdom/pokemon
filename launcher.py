@@ -10,6 +10,11 @@ import webbrowser
 GAME_DIR = Path(__file__).resolve().parent / 'dist'
 TITLE = '炽焰 × 祭典 · 宝可梦对战'
 
+class LocalGameHandler(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        self.send_header('Cache-Control', 'no-cache')
+        super().end_headers()
+
 def main():
     for port in range(4173, 4184):
         url = f'http://localhost:{port}'
@@ -23,7 +28,7 @@ def main():
         except Exception:
             pass
         try:
-            server = ThreadingHTTPServer(('127.0.0.1', port), partial(SimpleHTTPRequestHandler, directory=str(GAME_DIR)))
+            server = ThreadingHTTPServer(('127.0.0.1', port), partial(LocalGameHandler, directory=str(GAME_DIR)))
         except OSError:
             continue
         print(f'本地游戏已启动：{url}\n请保持此终端窗口打开。关闭窗口或按 Ctrl+C 可停止游戏。', flush=True)

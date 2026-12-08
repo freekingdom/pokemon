@@ -959,5 +959,241 @@ export const CARD_PRINTS = {
       "name": "球形护盾",
       "text": "只要这只宝可梦在场上，自己所有的备战宝可梦，不受到对手宝可梦的招式的伤害和效果影响。"
     }
+  },
+  "budew": {
+    "name": "含羞苞",
+    "set": "CSV9.5C",
+    "cardIndex": "004",
+    "image": "./assets/cards/budew.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/004",
+    "rawText": "【0】 痒痒花粉 10\n在下一个对手的回合，对手无法从手牌使出物品。\n\n",
+    "hp": 30,
+    "type": "G",
+    "stage": 0,
+    "from": null,
+    "retreat": 0,
+    "weak": "R",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "痒痒花粉",
+        "cost": "",
+        "damageText": "10",
+        "damageBase": 10,
+        "text": "在下一个对手的回合，对手无法从手牌使出物品。"
+      }
+    ],
+    "ability": null
+  },
+  "munkidoriCSV8": {
+    "name": "愿增猿",
+    "set": "CSV8C",
+    "cardIndex": "094",
+    "image": "./assets/cards/munkidoriCSV8.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV8C/094",
+    "rawText": "特性: 亢奋脑力\n如果这只宝可梦身上附着了【恶】能量的话，则在自己的回合可以使用1次。选择自己场上1只宝可梦身上放置的最多3个伤害指示物，转放于对手场上1只宝可梦身上。\n\n【超】【无】 精神幻觉 60\n令对手的战斗宝可梦陷入【混乱】状态。\n\n",
+    "hp": 110,
+    "type": "P",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "D",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "精神幻觉",
+        "cost": "PC",
+        "damageText": "60",
+        "damageBase": 60,
+        "text": "令对手的战斗宝可梦陷入【混乱】状态。"
+      }
+    ],
+    "ability": {
+      "name": "亢奋脑力",
+      "text": "如果这只宝可梦身上附着了【恶】能量的话，则在自己的回合可以使用1次。选择自己场上1只宝可梦身上放置的最多3个伤害指示物，转放于对手场上1只宝可梦身上。"
+    }
+  },
+  "hawlucha": {
+    "name": "摔角鹰人",
+    "set": "CSV1C",
+    "cardIndex": "079",
+    "image": "./assets/cards/hawlucha.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV1C/079",
+    "rawText": "特性: 飞身入场\n在自己的回合，当将这张卡牌从手牌使出放于备战区时，可使用1次。给对手的2只备战宝可梦身上，各放置1个伤害指示物。\n\n【斗】【无】【无】 翅膀攻击 70\n\n\n",
+    "hp": 70,
+    "type": "F",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "P",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "翅膀攻击",
+        "cost": "FCC",
+        "damageText": "70",
+        "damageBase": 70,
+        "text": ""
+      }
+    ],
+    "ability": {
+      "name": "飞身入场",
+      "text": "在自己的回合，当将这张卡牌从手牌使出放于备战区时，可使用1次。给对手的2只备战宝可梦身上，各放置1个伤害指示物。"
+    }
+  },
+  "fezCSV8": {
+    "name": "吉雉鸡ex",
+    "set": "CSV8C",
+    "cardIndex": "135",
+    "image": "./assets/cards/fezCSV8.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV8C/135",
+    "rawText": "特性: 化危为吉\n在上一个对手的回合，如果自己的宝可梦【昏厥】的话，则在自己的回合可以使用1次。从自己牌库上方抽取3张卡牌。在这个回合，如果已经使用了其他的「化危为吉」的话，则无法使用这个特性。\n\n【无】【无】【无】 残忍箭矢 \n给对手的1只宝可梦，造成100伤害。[备战宝可梦不计算弱点、抗性。]\n\n",
+    "hp": 210,
+    "type": "D",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "F",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "残忍箭矢",
+        "cost": "CCC",
+        "damageText": "",
+        "damageBase": null,
+        "text": "给对手的1只宝可梦，造成100伤害。[备战宝可梦不计算弱点、抗性。]"
+      }
+    ],
+    "ability": {
+      "name": "化危为吉",
+      "text": "在上一个对手的回合，如果自己的宝可梦【昏厥】的话，则在自己的回合可以使用1次。从自己牌库上方抽取3张卡牌。在这个回合，如果已经使用了其他的「化危为吉」的话，则无法使用这个特性。"
+    }
+  },
+  "dreepy": {
+    "name": "多龙梅西亚",
+    "set": "CSV8C",
+    "cardIndex": "157",
+    "image": "./assets/cards/dreepy.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV8C/157",
+    "rawText": "【超】 小哀怨 10\n\n\n【火】【超】 咬住 40\n\n\n",
+    "hp": 70,
+    "type": "N",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": null,
+    "resist": null,
+    "attacks": [
+      {
+        "name": "小哀怨",
+        "cost": "P",
+        "damageText": "10",
+        "damageBase": 10,
+        "text": ""
+      },
+      {
+        "name": "咬住",
+        "cost": "RP",
+        "damageText": "40",
+        "damageBase": 40,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "drakloak": {
+    "name": "多龙奇",
+    "set": "CSV8C",
+    "cardIndex": "158",
+    "image": "./assets/cards/drakloak.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV8C/158",
+    "rawText": "特性: 侦察指令\n在自己的回合可以使用1次。查看自己牌库上方2张卡牌，选择其中1张卡牌，加入手牌。将剩余的卡牌，放回牌库下方。\n\n【火】【超】 龙之头击 70\n\n\n",
+    "hp": 90,
+    "type": "N",
+    "stage": 1,
+    "from": "多龙梅西亚",
+    "retreat": 1,
+    "weak": null,
+    "resist": null,
+    "attacks": [
+      {
+        "name": "龙之头击",
+        "cost": "RP",
+        "damageText": "70",
+        "damageBase": 70,
+        "text": ""
+      }
+    ],
+    "ability": {
+      "name": "侦察指令",
+      "text": "在自己的回合可以使用1次。查看自己牌库上方2张卡牌，选择其中1张卡牌，加入手牌。将剩余的卡牌，放回牌库下方。"
+    }
+  },
+  "dragapult": {
+    "name": "多龙巴鲁托ex",
+    "set": "CSV9.5C",
+    "cardIndex": "134",
+    "image": "./assets/cards/dragapult.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/134",
+    "rawText": "【无】 喷射头击 70\n\n\n【火】【超】 幻影潜袭 200\n将6个伤害指示物，以任意方式放置于对手的备战宝可梦身上。\n\n",
+    "hp": 320,
+    "type": "N",
+    "stage": 2,
+    "from": "多龙奇",
+    "retreat": 1,
+    "weak": null,
+    "resist": null,
+    "attacks": [
+      {
+        "name": "喷射头击",
+        "cost": "C",
+        "damageText": "70",
+        "damageBase": 70,
+        "text": ""
+      },
+      {
+        "name": "幻影潜袭",
+        "cost": "RP",
+        "damageText": "200",
+        "damageBase": 200,
+        "text": "将6个伤害指示物，以任意方式放置于对手的备战宝可梦身上。"
+      }
+    ],
+    "ability": null
+  },
+  "crispin": {
+    "name": "赤松",
+    "set": "CSV9.5C",
+    "cardIndex": "183",
+    "image": "./assets/cards/crispin.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/183",
+    "rawText": "选择自己牌库中，属性各不相同的基本能量最多2张，在给对手看过之后，将其中1张加入手牌，将剩余的能量附着于自己的宝可梦身上。并重洗牌库。",
+    "text": "选择自己牌库中，属性各不相同的基本能量最多2张，在给对手看过之后，将其中1张加入手牌，将剩余的能量附着于自己的宝可梦身上。并重洗牌库。"
+  },
+  "jamming": {
+    "name": "阻碍之塔",
+    "set": "CSV9.5C",
+    "cardIndex": "202",
+    "image": "./assets/cards/jamming.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/202",
+    "rawText": "双方所有宝可梦身上放有的「宝可梦道具」的效果，全部消除。",
+    "text": "双方所有宝可梦身上放有的「宝可梦道具」的效果，全部消除。"
+  },
+  "hammer": {
+    "name": "粉碎之锤",
+    "set": "30thDC",
+    "cardIndex": "029",
+    "image": "./assets/cards/hammer.png",
+    "sourceUrl": "https://tcg.mik.moe/card/30thDC/029",
+    "rawText": "抛掷1次硬币，如果为正面，则选择对手场上的宝可梦身上附着的1个能量，放于弃牌区。",
+    "text": "抛掷1次硬币，如果为正面，则选择对手场上的宝可梦身上附着的1个能量，放于弃牌区。"
+  },
+  "psychic": {
+    "name": "基本超能量",
+    "set": "CSVH5C",
+    "cardIndex": "PSY",
+    "image": "./assets/cards/psychic.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVH5C/PSY",
+    "rawText": ""
   }
 };
