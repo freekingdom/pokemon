@@ -53,7 +53,7 @@ test('Budew attacks without Energy and locks only Items for exactly the next opp
 });
 test('Flying Entry triggers only when played from hand, can affect a lone bench and bypasses attack protections',async()=>{
  for(const n of [1,2]){const g=battle(),o=g.opp();o.bench=[g.makeMon(card('rabsca')),g.makeMon(card('charizard'))].slice(0,n);o.bench[0].energies=[card('mist')];await play(g,'hawlucha',full);assert.ok(o.bench.every(m=>m.damage===10));assert.equal(o.active.damage,0);}
- const g=battle(),o=g.opp();o.bench=[g.makeMon(card('grookey'))];g.p().deck=[card('hawlucha')];await play(g,'poffin',full);assert.equal(o.bench[0].damage,0);assert.equal(top(g.p().bench[0]).name,'摔角鹰人');
+ const g=battle(),o=g.opp();o.bench=[g.makeMon(card('grookey'))];g.p().deck=[card('hawlucha')];await play(g,'poffin',full);assert.equal(o.bench[0].damage,0);assert.equal(top(g.p().bench[0]).name,'摔角鹰人');assert.ok(g.s.logs.some(l=>l.text.includes('从牌库直接放入备战区')));assert.ok(g.s.logs.some(l=>l.text.includes('飞身入场未触发')));
 });
 function counterChooser(groups){let i=0;return async spec=>{if(spec.title.includes('选择放置伤害'))return [groups[i][0]];if(spec.title.includes('分配几个'))return [String(groups[i++][1])];return choose(spec);};}
 test('Phantom Dive deals ordinary active damage and manually divides exactly six counters over the bench',async()=>{
@@ -105,4 +105,13 @@ test('Phantom allocations may be reset before the last quantity is confirmed',as
   if(spec.title.includes('选择放置伤害')){targets++;if(targets===2){assert.equal(spec.backLabel,'重新分配全部');assert.equal(a.damage,0);return CHOICE_BACK;}if(targets===3){assert.ok(spec.title.includes('还剩6个'));assert.equal(spec.backLabel,undefined);assert.ok(spec.options.every(o=>o.hint.includes('已分配0个')));}return [(targets===1?a:b).id];}
   return [counts++===0?'3':'6'];
  });assert.equal(a.damage,0);assert.equal(b.damage,60);assert.equal(targets,3);
+});
+
+test('zero-Energy Budew is blocked only on the starting player first turn, regardless of A or B',async()=>{
+ for(const first of [0,1])for(const current of [0,1]){
+  const g=battle();Object.assign(g.s,{first,current,turn:current===first?1:2});const p=g.p(),o=g.opp();p.turns=1;p.active=g.makeMon(card('budew'));o.active=g.makeMon(card('applinDragon'));
+  assert.equal(p.active.energies.length,0);
+  if(current===first){await assert.rejects(g.act({type:'attack',index:0},choose),/先攻玩家的第一个回合不能攻击/);assert.equal(o.active.damage,0);}
+  else{await g.act({type:'attack',index:0},choose);assert.equal(o.active.damage,10);assert.equal(o.itemLockTurn,g.s.turn);assert.equal(g.s.current,first);}
+ }
 });
