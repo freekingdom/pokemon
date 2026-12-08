@@ -12740,6 +12740,1554 @@
         "nameEn": "Psychic Energy"
       },
       "image": "./assets/cards/psychic.png"
+    },
+    "maractus": {
+      "setCode": "CSV10C",
+      "cardIndex": "008",
+      "name": "沙铃仙人掌",
+      "effectId": "a5b32602f9c443a038fef288059aeb43",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "沙铃仙人掌",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "特性: 炸裂针刺\n当这只宝可梦在战斗场上受到对手宝可梦的招式的伤害而【昏厥】时，给使用了招式的宝可梦身上放置6个伤害指示物。\n\n【无】 穷追不舍 20\n在下一个对手的回合，受到这个招式影响的宝可梦无法撤退。\n\n",
+        "yorenCode": "P556",
+        "pokemonAttr": {
+          "energyType": "G",
+          "stage": "Basic",
+          "hp": 110,
+          "ability": [
+            {
+              "name": "炸裂针刺",
+              "text": "当这只宝可梦在战斗场上受到对手宝可梦的招式的伤害而【昏厥】时，给使用了招式的宝可梦身上放置6个伤害指示物。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "R",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 2,
+          "attack": [
+            {
+              "name": "穷追不舍",
+              "text": "在下一个对手的回合，受到这个招式影响的宝可梦无法撤退。",
+              "cost": "C",
+              "damage": "20",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV10C",
+        "cardIndex": "008",
+        "setCardsNum": "",
+        "artist": "Dsuke",
+        "rarity": "U",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "I",
+        "effectId": "a5b32602f9c443a038fef288059aeb43",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "008",
+            "cardName": "沙铃仙人掌",
+            "rarity": "U",
+            "effectId": "a5b32602f9c443a038fef288059aeb43",
+            "cardType": "Pokemon",
+            "yorenCode": "P556",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "JTG",
+            "cardIndexEn": "8",
+            "nameEn": "Maractus"
+          },
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "224",
+            "cardName": "沙铃仙人掌",
+            "rarity": "AR",
+            "effectId": "a5b32602f9c443a038fef288059aeb43",
+            "cardType": "Pokemon",
+            "yorenCode": "P556",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "JTG",
+            "cardIndexEn": "8",
+            "nameEn": "Maractus"
+          }
+        ],
+        "setCodeEn": "JTG",
+        "cardIndexEn": "8",
+        "nameEn": "Maractus"
+      },
+      "image": "./assets/cards/maractus.png"
+    },
+    "snorunt": {
+      "setCode": "CSV6C",
+      "cardIndex": "032",
+      "name": "雪童子",
+      "effectId": "5e06feeca2c0f59fc31f10534bce6844",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "雪童子",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "【水】 冰砾 10+\n如果对手的战斗宝可梦为【斗】宝可梦的话，则追加造成30伤害。\n\n",
+        "yorenCode": "P361",
+        "pokemonAttr": {
+          "energyType": "W",
+          "stage": "Basic",
+          "hp": 60,
+          "ability": [],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "M",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "冰砾",
+              "text": "如果对手的战斗宝可梦为【斗】宝可梦的话，则追加造成30伤害。",
+              "cost": "W",
+              "damage": "10+",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV6C",
+        "cardIndex": "032",
+        "setCardsNum": "",
+        "artist": "satoma",
+        "rarity": "C",
+        "releaseDate": "2025-11-06T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "5e06feeca2c0f59fc31f10534bce6844",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV6C",
+            "cardIndex": "032",
+            "cardName": "雪童子",
+            "rarity": "C",
+            "effectId": "5e06feeca2c0f59fc31f10534bce6844",
+            "cardType": "Pokemon",
+            "yorenCode": "P361",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "37",
+            "nameEn": "Snorunt"
+          },
+          {
+            "setCode": "CSVL2C",
+            "cardIndex": "097",
+            "cardName": "雪童子",
+            "rarity": "无标记",
+            "effectId": "5e06feeca2c0f59fc31f10534bce6844",
+            "cardType": "Pokemon",
+            "yorenCode": "P361",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "37",
+            "nameEn": "Snorunt"
+          }
+        ],
+        "setCodeEn": "PAR",
+        "cardIndexEn": "37",
+        "nameEn": "Snorunt"
+      },
+      "image": "./assets/cards/snorunt.png"
+    },
+    "froslass": {
+      "setCode": "CSV7C",
+      "cardIndex": "059",
+      "name": "雪妖女",
+      "effectId": "f27a2982c03f5b49a68ec0a77a2d6e48",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "雪妖女",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "特性: 冻结帷幕\n只要这只宝可梦在场上，每当宝可梦检查时，给双方所有拥有特性的宝可梦（除「雪妖女」外）身上，各放置1个伤害指示物。\n\n【水】【无】 冰霜粉碎 60\n\n\n",
+        "yorenCode": "P478",
+        "pokemonAttr": {
+          "energyType": "W",
+          "stage": "Stage 1",
+          "hp": 90,
+          "ability": [
+            {
+              "name": "冻结帷幕",
+              "text": "只要这只宝可梦在场上，每当宝可梦检查时，给双方所有拥有特性的宝可梦（除「雪妖女」外）身上，各放置1个伤害指示物。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "M",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "冰霜粉碎",
+              "text": "",
+              "cost": "WC",
+              "damage": "60",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": "雪童子"
+        },
+        "setCode": "CSV7C",
+        "cardIndex": "059",
+        "setCardsNum": "",
+        "artist": "Makura Tami",
+        "rarity": "R",
+        "releaseDate": "2026-01-15T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "f27a2982c03f5b49a68ec0a77a2d6e48",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "412",
+            "cardName": "雪妖女",
+            "rarity": "无标记",
+            "effectId": "f27a2982c03f5b49a68ec0a77a2d6e48",
+            "cardType": "Pokemon",
+            "yorenCode": "P478",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "53",
+            "nameEn": "Froslass"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "044",
+            "cardName": "雪妖女",
+            "rarity": "R",
+            "effectId": "f27a2982c03f5b49a68ec0a77a2d6e48",
+            "cardType": "Pokemon",
+            "yorenCode": "P478",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "53",
+            "nameEn": "Froslass"
+          },
+          {
+            "setCode": "CBB4C",
+            "cardIndex": "1201",
+            "cardName": "雪妖女",
+            "rarity": "●",
+            "effectId": "f27a2982c03f5b49a68ec0a77a2d6e48",
+            "cardType": "Pokemon",
+            "yorenCode": "P478",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "53",
+            "nameEn": "Froslass"
+          },
+          {
+            "setCode": "CBB4C",
+            "cardIndex": "1202",
+            "cardName": "雪妖女",
+            "rarity": "●",
+            "effectId": "f27a2982c03f5b49a68ec0a77a2d6e48",
+            "cardType": "Pokemon",
+            "yorenCode": "P478",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "53",
+            "nameEn": "Froslass"
+          },
+          {
+            "setCode": "CBB4C",
+            "cardIndex": "1203",
+            "cardName": "雪妖女",
+            "rarity": "◆",
+            "effectId": "f27a2982c03f5b49a68ec0a77a2d6e48",
+            "cardType": "Pokemon",
+            "yorenCode": "P478",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "53",
+            "nameEn": "Froslass"
+          },
+          {
+            "setCode": "CBB4C",
+            "cardIndex": "1204",
+            "cardName": "雪妖女",
+            "rarity": "◆",
+            "effectId": "f27a2982c03f5b49a68ec0a77a2d6e48",
+            "cardType": "Pokemon",
+            "yorenCode": "P478",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "53",
+            "nameEn": "Froslass"
+          },
+          {
+            "setCode": "CBB4C",
+            "cardIndex": "1205",
+            "cardName": "雪妖女",
+            "rarity": "★",
+            "effectId": "f27a2982c03f5b49a68ec0a77a2d6e48",
+            "cardType": "Pokemon",
+            "yorenCode": "P478",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "53",
+            "nameEn": "Froslass"
+          },
+          {
+            "setCode": "CBB4C",
+            "cardIndex": "1206",
+            "cardName": "雪妖女",
+            "rarity": "★★",
+            "effectId": "f27a2982c03f5b49a68ec0a77a2d6e48",
+            "cardType": "Pokemon",
+            "yorenCode": "P478",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "53",
+            "nameEn": "Froslass"
+          },
+          {
+            "setCode": "CBB4C",
+            "cardIndex": "1207",
+            "cardName": "雪妖女",
+            "rarity": "★★★",
+            "effectId": "f27a2982c03f5b49a68ec0a77a2d6e48",
+            "cardType": "Pokemon",
+            "yorenCode": "P478",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "53",
+            "nameEn": "Froslass"
+          },
+          {
+            "setCode": "CSV7C",
+            "cardIndex": "059",
+            "cardName": "雪妖女",
+            "rarity": "R",
+            "effectId": "f27a2982c03f5b49a68ec0a77a2d6e48",
+            "cardType": "Pokemon",
+            "yorenCode": "P478",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "53",
+            "nameEn": "Froslass"
+          }
+        ],
+        "setCodeEn": "TWM",
+        "cardIndexEn": "53",
+        "nameEn": "Froslass"
+      },
+      "image": "./assets/cards/froslass.png"
+    },
+    "marnieImpidimp": {
+      "setCode": "CSV10C",
+      "cardIndex": "146",
+      "name": "玛俐的捣蛋小妖",
+      "effectId": "cd9d3ec383aa409ff7930840c21d43b0",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "玛俐的捣蛋小妖",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "【无】 骗取 \n从自己牌库上方抽取1张卡牌。\n\n【恶】 推打 10\n\n\n",
+        "yorenCode": "P0859",
+        "pokemonAttr": {
+          "energyType": "D",
+          "stage": "Basic",
+          "hp": 70,
+          "ability": [],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "G",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "骗取",
+              "text": "从自己牌库上方抽取1张卡牌。",
+              "cost": "C",
+              "damage": "",
+              "isVStarPower": false
+            },
+            {
+              "name": "推打",
+              "text": "",
+              "cost": "D",
+              "damage": "10",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV10C",
+        "cardIndex": "146",
+        "setCardsNum": "",
+        "artist": "KEIICHIRO ITO",
+        "rarity": "C",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "I",
+        "effectId": "cd9d3ec383aa409ff7930840c21d43b0",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "395",
+            "cardName": "玛俐的捣蛋小妖",
+            "rarity": "无标记",
+            "effectId": "cd9d3ec383aa409ff7930840c21d43b0",
+            "cardType": "Pokemon",
+            "yorenCode": "P0859",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "DRI",
+            "cardIndexEn": "134",
+            "nameEn": "Marnie's Impidimp"
+          },
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "146",
+            "cardName": "玛俐的捣蛋小妖",
+            "rarity": "C",
+            "effectId": "cd9d3ec383aa409ff7930840c21d43b0",
+            "cardType": "Pokemon",
+            "yorenCode": "P0859",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "DRI",
+            "cardIndexEn": "134",
+            "nameEn": "Marnie's Impidimp"
+          }
+        ],
+        "setCodeEn": "DRI",
+        "cardIndexEn": "134",
+        "nameEn": "Marnie's Impidimp"
+      },
+      "image": "./assets/cards/marnieImpidimp.png"
+    },
+    "marnieMorgrem": {
+      "setCode": "CSV10C",
+      "cardIndex": "147",
+      "name": "玛俐的诈唬魔",
+      "effectId": "945c3caf74096499c2140de9f71d815e",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "玛俐的诈唬魔",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "【恶】【恶】 推打 60\n\n\n",
+        "yorenCode": "P0860",
+        "pokemonAttr": {
+          "energyType": "D",
+          "stage": "Stage 1",
+          "hp": 100,
+          "ability": [],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "G",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "推打",
+              "text": "",
+              "cost": "DD",
+              "damage": "60",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": "玛俐的捣蛋小妖"
+        },
+        "setCode": "CSV10C",
+        "cardIndex": "147",
+        "setCardsNum": "",
+        "artist": "NC Empire",
+        "rarity": "U",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "I",
+        "effectId": "945c3caf74096499c2140de9f71d815e",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "396",
+            "cardName": "玛俐的诈唬魔",
+            "rarity": "无标记",
+            "effectId": "945c3caf74096499c2140de9f71d815e",
+            "cardType": "Pokemon",
+            "yorenCode": "P0860",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "DRI",
+            "cardIndexEn": "135",
+            "nameEn": "Marnie's Morgrem"
+          },
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "147",
+            "cardName": "玛俐的诈唬魔",
+            "rarity": "U",
+            "effectId": "945c3caf74096499c2140de9f71d815e",
+            "cardType": "Pokemon",
+            "yorenCode": "P0860",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "DRI",
+            "cardIndexEn": "135",
+            "nameEn": "Marnie's Morgrem"
+          }
+        ],
+        "setCodeEn": "DRI",
+        "cardIndexEn": "135",
+        "nameEn": "Marnie's Morgrem"
+      },
+      "image": "./assets/cards/marnieMorgrem.png"
+    },
+    "marnieGrimmsnarl": {
+      "setCode": "CSV10C",
+      "cardIndex": "148",
+      "name": "玛俐的长毛巨魔ex",
+      "effectId": "863479acd128e1e5e2643a3a1e77ce26",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "玛俐的长毛巨魔ex",
+        "cardType": "Pokemon",
+        "mechanic": "ex",
+        "label": null,
+        "description": "特性: 庞克泵感\n在自己的回合，当将这张卡牌从手牌使出并进行进化时，可以使用1次。选择自己牌库中最多5张「基本【恶】能量」，以任意方式附着于自己的「玛俐的宝可梦」身上。并重洗牌库。\n\n【恶】【恶】 暗影子弹 180\n给对手的1只备战宝可梦也造成30伤害。[备战宝可梦不计算弱点、抗性。]\n\n",
+        "yorenCode": "Y1594",
+        "pokemonAttr": {
+          "energyType": "D",
+          "stage": "Stage 2",
+          "hp": 320,
+          "ability": [
+            {
+              "name": "庞克泵感",
+              "text": "在自己的回合，当将这张卡牌从手牌使出并进行进化时，可以使用1次。选择自己牌库中最多5张「基本【恶】能量」，以任意方式附着于自己的「玛俐的宝可梦」身上。并重洗牌库。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "G",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 2,
+          "attack": [
+            {
+              "name": "暗影子弹",
+              "text": "给对手的1只备战宝可梦也造成30伤害。[备战宝可梦不计算弱点、抗性。]",
+              "cost": "DD",
+              "damage": "180",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": "玛俐的诈唬魔"
+        },
+        "setCode": "CSV10C",
+        "cardIndex": "148",
+        "setCardsNum": "",
+        "artist": "PLANETA Mochizuki",
+        "rarity": "RR",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "I",
+        "effectId": "863479acd128e1e5e2643a3a1e77ce26",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "397",
+            "cardName": "玛俐的长毛巨魔ex",
+            "rarity": "无标记",
+            "effectId": "863479acd128e1e5e2643a3a1e77ce26",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1594",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "DRI",
+            "cardIndexEn": "136",
+            "nameEn": "Marnie's Grimmsnarl ex"
+          },
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "148",
+            "cardName": "玛俐的长毛巨魔ex",
+            "rarity": "RR",
+            "effectId": "863479acd128e1e5e2643a3a1e77ce26",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1594",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "DRI",
+            "cardIndexEn": "136",
+            "nameEn": "Marnie's Grimmsnarl ex"
+          }
+        ],
+        "setCodeEn": "DRI",
+        "cardIndexEn": "136",
+        "nameEn": "Marnie's Grimmsnarl ex"
+      },
+      "image": "./assets/cards/marnieGrimmsnarl.png"
+    },
+    "bloodmoon": {
+      "setCode": "CSV8C",
+      "cardIndex": "172",
+      "name": "月月熊 赫月ex",
+      "effectId": "f2afef80b13b8f6a071facbcade0251c",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "月月熊 赫月ex",
+        "cardType": "Pokemon",
+        "mechanic": "ex",
+        "label": null,
+        "description": "特性: 老练招式\n这只宝可梦使用「血月」所需能量会减少与对手已经获得的奖赏卡张数相同数量的【无】能量。\n\n【无】【无】【无】【无】【无】 血月 240\n在下一个自己的回合，这只宝可梦无法使用招式。\n\n",
+        "yorenCode": "Y1461",
+        "pokemonAttr": {
+          "energyType": "C",
+          "stage": "Basic",
+          "hp": 260,
+          "ability": [
+            {
+              "name": "老练招式",
+              "text": "这只宝可梦使用「血月」所需能量会减少与对手已经获得的奖赏卡张数相同数量的【无】能量。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "F",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 3,
+          "attack": [
+            {
+              "name": "血月",
+              "text": "在下一个自己的回合，这只宝可梦无法使用招式。",
+              "cost": "CCCCC",
+              "damage": "240",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV8C",
+        "cardIndex": "172",
+        "setCardsNum": "",
+        "artist": "aky CG Works",
+        "rarity": "RR",
+        "releaseDate": "2026-03-12T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "f2afef80b13b8f6a071facbcade0251c",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "445",
+            "cardName": "月月熊 赫月ex",
+            "rarity": "无标记",
+            "effectId": "f2afef80b13b8f6a071facbcade0251c",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1461",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SVP",
+            "cardIndexEn": "177",
+            "nameEn": "Bloodmoon Ursaluna ex"
+          },
+          {
+            "setCode": "CSVM2bC",
+            "cardIndex": "009",
+            "cardName": "月月熊 赫月ex",
+            "rarity": "无标记",
+            "effectId": "f2afef80b13b8f6a071facbcade0251c",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1461",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SVP",
+            "cardIndexEn": "177",
+            "nameEn": "Bloodmoon Ursaluna ex"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "154",
+            "cardName": "月月熊 赫月ex",
+            "rarity": "RR",
+            "effectId": "f2afef80b13b8f6a071facbcade0251c",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1461",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SVP",
+            "cardIndexEn": "177",
+            "nameEn": "Bloodmoon Ursaluna ex"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "247",
+            "cardName": "月月熊 赫月ex",
+            "rarity": "SAR",
+            "effectId": "f2afef80b13b8f6a071facbcade0251c",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1461",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SVP",
+            "cardIndexEn": "177",
+            "nameEn": "Bloodmoon Ursaluna ex"
+          },
+          {
+            "setCode": "CSVNC",
+            "cardIndex": "031",
+            "cardName": "月月熊 赫月ex",
+            "rarity": "无标记",
+            "effectId": "f2afef80b13b8f6a071facbcade0251c",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1461",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SVP",
+            "cardIndexEn": "177",
+            "nameEn": "Bloodmoon Ursaluna ex"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "172",
+            "cardName": "月月熊 赫月ex",
+            "rarity": "RR",
+            "effectId": "f2afef80b13b8f6a071facbcade0251c",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1461",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SVP",
+            "cardIndexEn": "177",
+            "nameEn": "Bloodmoon Ursaluna ex"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "231",
+            "cardName": "月月熊 赫月ex",
+            "rarity": "SR",
+            "effectId": "f2afef80b13b8f6a071facbcade0251c",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1461",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SVP",
+            "cardIndexEn": "177",
+            "nameEn": "Bloodmoon Ursaluna ex"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "251",
+            "cardName": "月月熊 赫月ex",
+            "rarity": "SAR",
+            "effectId": "f2afef80b13b8f6a071facbcade0251c",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1461",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SVP",
+            "cardIndexEn": "177",
+            "nameEn": "Bloodmoon Ursaluna ex"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "258",
+            "cardName": "月月熊 赫月ex",
+            "rarity": "UR",
+            "effectId": "f2afef80b13b8f6a071facbcade0251c",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1461",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SVP",
+            "cardIndexEn": "177",
+            "nameEn": "Bloodmoon Ursaluna ex"
+          }
+        ],
+        "setCodeEn": "SVP",
+        "cardIndexEn": "177",
+        "nameEn": "Bloodmoon Ursaluna ex"
+      },
+      "image": "./assets/cards/bloodmoon.png"
+    },
+    "spikemuth": {
+      "setCode": "CSV10C",
+      "cardIndex": "216",
+      "name": "尖钉镇道馆",
+      "effectId": "dc1d73740f5d6e98ad1491ca9067aac3",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "尖钉镇道馆",
+        "cardType": "Stadium",
+        "mechanic": null,
+        "label": null,
+        "description": "双方玩家每次在自己的回合有1次机会，可以选择自己牌库中的1张「玛俐的宝可梦」，在给对手看过之后加入手牌。并重洗牌库。",
+        "yorenCode": "Y1629",
+        "pokemonAttr": null,
+        "setCode": "CSV10C",
+        "cardIndex": "216",
+        "setCardsNum": "",
+        "artist": "AYUMI ODASHIMA",
+        "rarity": "U",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "I",
+        "effectId": "dc1d73740f5d6e98ad1491ca9067aac3",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "216",
+            "cardName": "尖钉镇道馆",
+            "rarity": "U",
+            "effectId": "dc1d73740f5d6e98ad1491ca9067aac3",
+            "cardType": "Stadium",
+            "yorenCode": "Y1629",
+            "is": [],
+            "setCodeEn": "DRI",
+            "cardIndexEn": "169",
+            "nameEn": "Spikemuth Gym"
+          }
+        ],
+        "setCodeEn": "DRI",
+        "cardIndexEn": "169",
+        "nameEn": "Spikemuth Gym"
+      },
+      "image": "./assets/cards/spikemuth.png"
+    },
+    "nest": {
+      "setCode": "CSVM1aC",
+      "cardIndex": "014",
+      "name": "巢穴球",
+      "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "巢穴球",
+        "cardType": "Item",
+        "mechanic": null,
+        "label": null,
+        "description": "选择自己牌库中的1张【基础】宝可梦，放于备战区。并重洗牌库。",
+        "yorenCode": "Y30",
+        "pokemonAttr": null,
+        "setCode": "CSVM1aC",
+        "cardIndex": "014",
+        "setCardsNum": "",
+        "artist": "Toyste Beach",
+        "rarity": "无标记",
+        "releaseDate": "2026-01-15T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVH6C",
+            "cardIndex": "034",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSVH5C",
+            "cardIndex": "041",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSVM2aC",
+            "cardIndex": "018",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSVM2bC",
+            "cardIndex": "014",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSVM2cC",
+            "cardIndex": "015",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSVH4C",
+            "cardIndex": "036",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "216",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "230",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSVM1aC",
+            "cardIndex": "014",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSVM1bC",
+            "cardIndex": "019",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSVM1cC",
+            "cardIndex": "012",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CBB3C",
+            "cardIndex": "1902",
+            "cardName": "巢穴球",
+            "rarity": "★★",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSVH3C",
+            "cardIndex": "042",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSV4C",
+            "cardIndex": "163",
+            "cardName": "巢穴球",
+            "rarity": "UR",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSVE2C",
+            "cardIndex": "153",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSVH2C",
+            "cardIndex": "043",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSVE1C",
+            "cardIndex": "117",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSVE1pC",
+            "cardIndex": "020",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSV2C",
+            "cardIndex": "110",
+            "cardName": "巢穴球",
+            "rarity": "U",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSVH1C",
+            "cardIndex": "043",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSM2.1C",
+            "cardIndex": "007",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSMPbC",
+            "cardIndex": "009",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSMPcC",
+            "cardIndex": "013",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSMPdC",
+            "cardIndex": "009",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSMPfC",
+            "cardIndex": "008",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSMPgC",
+            "cardIndex": "009",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSMPhC",
+            "cardIndex": "012",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSM2DC",
+            "cardIndex": "256",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSM1DC",
+            "cardIndex": "247",
+            "cardName": "巢穴球",
+            "rarity": "无标记",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSM1aC",
+            "cardIndex": "123",
+            "cardName": "巢穴球",
+            "rarity": "U",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          },
+          {
+            "setCode": "CSM1aC",
+            "cardIndex": "206",
+            "cardName": "巢穴球",
+            "rarity": "UR",
+            "effectId": "1af63a7e2cb7a79215474ad8db8fd8fd",
+            "cardType": "Item",
+            "yorenCode": "Y30",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "123",
+            "nameEn": "Nest Ball"
+          }
+        ],
+        "setCodeEn": "SUM",
+        "cardIndexEn": "123",
+        "nameEn": "Nest Ball"
+      },
+      "image": "./assets/cards/nest.png"
+    },
+    "secretbox": {
+      "setCode": "CSV8C",
+      "cardIndex": "176",
+      "name": "秘密箱",
+      "effectId": "e92a86246f44351d023bd4fa271089aa",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "秘密箱",
+        "cardType": "Item",
+        "mechanic": "ACE SPEC",
+        "label": null,
+        "description": "这张卡牌，只有将自己的3张手牌放于弃牌区后才可使用。\n \n选择自己牌库中「物品」「宝可梦道具」「支援者」「竞技场」各1张，在给对手看过之后，加入手牌。并重洗牌库。",
+        "yorenCode": "Y1465",
+        "pokemonAttr": null,
+        "setCode": "CSV8C",
+        "cardIndex": "176",
+        "setCardsNum": "",
+        "artist": "Toyste Beach",
+        "rarity": "ACE",
+        "releaseDate": "2026-03-12T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "e92a86246f44351d023bd4fa271089aa",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "176",
+            "cardName": "秘密箱",
+            "rarity": "ACE",
+            "effectId": "e92a86246f44351d023bd4fa271089aa",
+            "cardType": "Item",
+            "yorenCode": "Y1465",
+            "is": [
+              "ACE SPEC"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "163",
+            "nameEn": "Secret Box"
+          }
+        ],
+        "setCodeEn": "TWM",
+        "cardIndexEn": "163",
+        "nameEn": "Secret Box"
+      },
+      "image": "./assets/cards/secretbox.png"
+    },
+    "tmTurbo": {
+      "setCode": "CSV4C",
+      "cardIndex": "119",
+      "name": "招式学习器 能量涡轮",
+      "effectId": "2614722b9b28d9df8fd769b926ec82f2",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "招式学习器 能量涡轮",
+        "cardType": "Tool",
+        "mechanic": null,
+        "label": null,
+        "description": "身上放有这张卡牌的宝可梦，可以使用这张卡牌上的招式。[需要满足使用招式所需能量。]\n放于宝可梦身上的这张卡牌，将在自己的回合结束时被放于弃牌区。\n\n【无】 能量涡轮\n选择自己牌库中最多2张基本能量，以任意方式附着于备战宝可梦身上。并重洗牌库。",
+        "yorenCode": "Y1320",
+        "pokemonAttr": null,
+        "setCode": "CSV4C",
+        "cardIndex": "119",
+        "setCardsNum": "",
+        "artist": "Studio Bora Inc.",
+        "rarity": "U",
+        "releaseDate": "2025-07-17T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "2614722b9b28d9df8fd769b926ec82f2",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVH4aC",
+            "cardIndex": "016",
+            "cardName": "招式学习器 能量涡轮",
+            "rarity": "无标记",
+            "effectId": "2614722b9b28d9df8fd769b926ec82f2",
+            "cardType": "Tool",
+            "yorenCode": "Y1320",
+            "is": [],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "179",
+            "nameEn": "Technical Machine: Turbo Energize"
+          },
+          {
+            "setCode": "CSV4C",
+            "cardIndex": "119",
+            "cardName": "招式学习器 能量涡轮",
+            "rarity": "U",
+            "effectId": "2614722b9b28d9df8fd769b926ec82f2",
+            "cardType": "Tool",
+            "yorenCode": "Y1320",
+            "is": [],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "179",
+            "nameEn": "Technical Machine: Turbo Energize"
+          }
+        ],
+        "setCodeEn": "PAR",
+        "cardIndexEn": "179",
+        "nameEn": "Technical Machine: Turbo Energize"
+      },
+      "image": "./assets/cards/tmTurbo.png"
+    },
+    "tmDevo": {
+      "setCode": "CSV9.5C",
+      "cardIndex": "181",
+      "name": "招式学习器 退化",
+      "effectId": "e228e825c541ce80e2507c557cb506c3",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "招式学习器 退化",
+        "cardType": "Tool",
+        "mechanic": null,
+        "label": null,
+        "description": "身上放有这张卡牌的宝可梦，可以使用这张卡牌上的招式。[需要满足使用招式所需能量。]\n放于宝可梦身上的这张卡牌，将在自己的回合结束时被放于弃牌区。\n\n【无】 退化\n从对手所有已经进化的宝可梦身上，各移除1张「进化卡」使其退化。将被移除的卡牌，放回对手的手牌。",
+        "yorenCode": "Y1348",
+        "pokemonAttr": null,
+        "setCode": "CSV9.5C",
+        "cardIndex": "181",
+        "setCardsNum": "",
+        "artist": "Studio Bora Inc.",
+        "rarity": "U",
+        "releaseDate": "2026-06-11T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "e228e825c541ce80e2507c557cb506c3",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVM2bC",
+            "cardIndex": "023",
+            "cardName": "招式学习器 退化",
+            "rarity": "无标记",
+            "effectId": "e228e825c541ce80e2507c557cb506c3",
+            "cardType": "Tool",
+            "yorenCode": "Y1348",
+            "is": [],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "177",
+            "nameEn": "Technical Machine: Devolution"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "181",
+            "cardName": "招式学习器 退化",
+            "rarity": "U",
+            "effectId": "e228e825c541ce80e2507c557cb506c3",
+            "cardType": "Tool",
+            "yorenCode": "Y1348",
+            "is": [],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "177",
+            "nameEn": "Technical Machine: Devolution"
+          },
+          {
+            "setCode": "CSVM1aC",
+            "cardIndex": "024",
+            "cardName": "招式学习器 退化",
+            "rarity": "无标记",
+            "effectId": "e228e825c541ce80e2507c557cb506c3",
+            "cardType": "Tool",
+            "yorenCode": "Y1348",
+            "is": [],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "177",
+            "nameEn": "Technical Machine: Devolution"
+          },
+          {
+            "setCode": "CSV5C",
+            "cardIndex": "120",
+            "cardName": "招式学习器 退化",
+            "rarity": "U",
+            "effectId": "e228e825c541ce80e2507c557cb506c3",
+            "cardType": "Tool",
+            "yorenCode": "Y1348",
+            "is": [],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "177",
+            "nameEn": "Technical Machine: Devolution"
+          }
+        ],
+        "setCodeEn": "PAR",
+        "cardIndexEn": "177",
+        "nameEn": "Technical Machine: Devolution"
+      },
+      "image": "./assets/cards/tmDevo.png"
     }
   }
 }

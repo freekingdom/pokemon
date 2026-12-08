@@ -33,6 +33,18 @@ export const CARDS={
  dreepy:P('多龙梅西亚','CSV8C',885,'N',70,0,null,1,[A('小哀怨','P',10),A('咬住','RP',40)]),
  drakloak:P('多龙奇','CSV8C',886,'N',90,1,'多龙梅西亚',1,[A('龙之头击','RP',70)],B('侦察指令','recon','每回合1次，查看牌库顶2张，选1张加入手牌，其余放回牌库底。')),
  dragapult:P('多龙巴鲁托ex','CSV9.5C',887,'N',320,2,'多龙奇',1,[A('喷射头击','C',70),A('幻影潜袭','RP',200,'phantom','将6个伤害指示物，以任意方式放置于对手的备战宝可梦身上。')],null,{ex:true,tera:true}),
+ maractus:P('沙铃仙人掌','CSV10C',556,'G',110,0,null,2,[A('穷追不舍','C',20,'trap')],B('炸裂针刺','spikes','在战斗场受到招式伤害而昏厥时，给攻击者放置6个伤害指示物。'),{weak:'R'}),
+ snorunt:P('雪童子','CSV6C',361,'W',60,0,null,1,[A('冰砾','W',10,'iceshard')],null,{weak:'M'}),
+ froslass:P('雪妖女','CSV7C',478,'W',90,1,'雪童子',1,[A('冰霜粉碎','WC',60)],B('冻结帷幕','freezing','每次宝可梦检查，双方拥有特性的宝可梦（雪妖女除外）各放置1个伤害指示物。'),{weak:'M'}),
+ marnieImpidimp:P('玛俐的捣蛋小妖','CSV10C',859,'D',70,0,null,1,[A('骗取','C',0,'draw1'),A('推打','D',10)],null,{weak:'G',marnie:true}),
+ marnieMorgrem:P('玛俐的诈唬魔','CSV10C',860,'D',100,1,'玛俐的捣蛋小妖',1,[A('推打','DD',60)],null,{weak:'G',marnie:true}),
+ marnieGrimmsnarl:P('玛俐的长毛巨魔ex','CSV10C',861,'D',320,2,'玛俐的诈唬魔',2,[A('暗影子弹','DD',180,'shadowbullet')],B('庞克泵感','punk','从手牌进化时，从牌库将最多5张基本恶能量附给己方玛俐的宝可梦。'),{weak:'G',marnie:true,ex:true}),
+ bloodmoon:P('月月熊 赫月ex','CSV8C',901,'C',260,0,null,3,[A('血月','CCCCC',240,'bloodmoon')],B('老练招式','seasoned','对手每已获得1张奖赏，血月的无色能量费用减少1个。'),{weak:'F',ex:true}),
+ spikemuth:T('尖钉镇道馆','stadium','双方每回合各1次，从牌库选择1张玛俐的宝可梦，展示后加入手牌，并洗牌。'),
+ nest:T('巢穴球','item','从牌库选择1只基础宝可梦直接放入备战区，并洗牌。'),
+ secretbox:T('秘密箱','item','弃掉另外3张手牌，从牌库选择物品、宝可梦道具、支援者、竞技场各最多1张，展示后加入手牌并洗牌。',{ace:true}),
+ tmTurbo:T('招式学习器 能量涡轮','tool','1无色：从牌库选择最多2张基本能量，任意附给备战宝可梦，并洗牌。回合结束时弃掉此道具。'),
+ tmDevo:T('招式学习器 退化','tool','1无色：将对手所有已进化宝可梦最上方的进化卡各1张放回手牌。回合结束时弃掉此道具。'),
  crispin:T('赤松','supporter','从牌库选择属性各不相同的基本能量最多2张，展示后将其中1张加入手牌，剩余的附着给自己的宝可梦，之后洗牌。'),
  jamming:T('阻碍之塔','stadium','双方所有宝可梦身上附着的宝可梦道具的效果全部消除。'),
  hammer:T('粉碎之锤','item','投1次硬币，正面则弃掉对手场上1只宝可梦身上的1个能量。'),
@@ -84,7 +96,8 @@ for(const [key,c] of Object.entries(CARDS)){
 export const DECKS=[
  {id:'preset-fire',name:'炽焰喷火龙',subtitle:'烈炎支配 · 音速搜索',color:'fire',ace:'maxbelt',list:{charmander:3,chiyu:1,charmeleon151:1,charmeleon:1,psyduck:1,munkidori:1,fez:1,charizard:2,tatsugiri:1,pidgey:1,pidgey2:1,pidgeotto:2,pidgeot:2,arven:3,iono:2,boss:2,turo:1,lillie:4,artazon:2,candy:3,catcher:1,ultra:4,rod:2,energysearch:1,poffin:4,tm:2,maxbelt:1,dark:1,fire:6,jet:2,mist:1}},
  {id:'preset-festival',name:'祭典乐舞',subtitle:'朋友环 · 咚咚大鼓',color:'grass',ace:'stamp',list:{applinDragon:2,applinGrass:2,shaymin:1,grookey:4,dipplin:3,thwackey:4,goldeen:2,psyduckPromo:1,seaking:1,iono:1,boss:2,lana:1,kieran:3,blackbelt:1,lillie:4,grounds:4,picnic:1,poffin:4,stamp:1,bug:3,stretcher:1,pad:4,balloon:1,vitality:1,brave:2,grass:5,jet:1}},
- {id:'preset-dragapult',name:'多龙巴鲁托',subtitle:'幻影潜袭 · 侦察指令',color:'dragon',ace:'stamp',list:{budew:2,munkidoriCSV8:2,hawlucha:1,fezCSV8:1,dreepy:4,drakloak:4,dragapult:3,iono:3,boss:3,crispin:3,lillie:4,jamming:2,catcher:2,ultra:3,hammer:3,poffin:4,stamp:1,stretcher:2,pad:4,dark:3,fire:3,psychic:3}}
+ {id:'preset-dragapult',name:'多龙巴鲁托',subtitle:'幻影潜袭 · 侦察指令',color:'dragon',ace:'stamp',list:{budew:2,munkidoriCSV8:2,hawlucha:1,fezCSV8:1,dreepy:4,drakloak:4,dragapult:3,iono:3,boss:3,crispin:3,lillie:4,jamming:2,catcher:2,ultra:3,hammer:3,poffin:4,stamp:1,stretcher:2,pad:4,dark:3,fire:3,psychic:3}},
+ {id:'preset-froslass',name:'雪妖女',subtitle:'冻结帷幕 · 庞克泵感',color:'grass',ace:'secretbox',list:{budew:1,maractus:1,snorunt:3,froslass:2,munkidoriCSV8:4,marnieImpidimp:3,marnieMorgrem:2,marnieGrimmsnarl:2,bloodmoon:1,arven:4,iono:3,boss:3,lillie:4,spikemuth:3,nest:1,candy:1,catcher:2,rod:1,poffin:1,secretbox:1,stretcher:2,pad:2,balloon:1,tmTurbo:1,tm:1,tmDevo:1,dark:9}}
 ];
-export const TYPES={R:'火',G:'草',W:'水',D:'恶',P:'超',L:'雷',F:'斗',C:'无色',N:'龙'};
+export const TYPES={R:'火',G:'草',W:'水',D:'恶',P:'超',L:'雷',F:'斗',M:'钢',C:'无色',N:'龙'};
 export const KIND={pokemon:'宝可梦',supporter:'支援者',item:'物品',tool:'宝可梦道具',stadium:'竞技场',energy:'能量'};

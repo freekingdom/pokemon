@@ -35,14 +35,17 @@ export class Game{
  canEvolve(m,c){return this.p().turns>1&&m.born<this.s.turn&&m.evolved<this.s.turn&&def(c).from===top(m).name;}
  canCandy(m,c){return this.p().turns>1&&m.born<this.s.turn&&m.evolved<this.s.turn&&top(m).stage===0&&def(c).stage===2&&Object.values(C).some(mid=>mid.kind==='pokemon'&&mid.stage===1&&mid.from===top(m).name&&mid.name===def(c).from);}
  energyOK(m,cost){const pool=m.energies.map(e=>def(e).energy);for(const t of [...cost].filter(t=>t!=='C')){const i=pool.indexOf(t);if(i<0)return false;pool.splice(i,1);}return pool.length>=[...cost].filter(t=>t==='C').length;}
+ toolAttack(m){return {tm:{name:'进化',cost:'C',effect:'tm',damage:0},tmTurbo:{name:'能量涡轮',cost:'C',effect:'turbo',damage:0},tmDevo:{name:'退化',cost:'C',effect:'devo',damage:0}}[this.toolKey(m)]||null;}
+ attackCost(m,a){const owner=this.s.players.findIndex(p=>inPlay(p).includes(m));return a.effect==='bloodmoon'?'C'.repeat(Math.max(0,a.cost.length-(6-this.p(1-(owner<0?this.s.current:owner)).prizes.length))):a.cost;}
+ clearAttackEffects(m){delete m.attackBlockedTurn;delete m.retreatBlockedTurn;}
  toolKey(m){return this.s.stadium?.card.key==='jamming'?null:m.tool?.key;}
  retreatCost(m){return Math.max(0,top(m).retreat-(this.toolKey(m)==='balloon'?2:0));}
  sphereProtect(m){return this.s.players.some(p=>p.bench.includes(m)&&inPlay(p).some(x=>top(x).ability?.effect==='sphere'));}
  protectedEffect(m){return top(m).ability?.effect==='veil'||m.energies.some(e=>e.key==='mist')||this.sphereProtect(m);}
  stadiumProtect(m){return this.s.stadium?.card.key==='grounds'&&m.energies.length>0;}
  clearConditions(){for(const p of this.s.players)for(const m of inPlay(p))if(this.stadiumProtect(m))m.status=null;}
- switchTo(p,id){const m=remove(p.bench,id);if(p.active){p.active.status=null;p.bench.push(p.active);}p.active=m;this.log(`${p.name}的${top(m).name}进入战斗场。`);}
- evolve(m,card){this.commitAction();m.stack.push(card);m.evolved=this.s.turn;m.status=null;this.log(`${this.p().name}将${def(card).name}进化登场。`);}
+ switchTo(p,id){const m=remove(p.bench,id);if(p.active){p.active.status=null;this.clearAttackEffects(p.active);p.bench.push(p.active);}p.active=m;this.log(`${p.name}的${top(m).name}进入战斗场。`);}
+ evolve(m,card){this.commitAction();m.stack.push(card);m.evolved=this.s.turn;m.status=null;this.clearAttackEffects(m);this.log(`${this.p().name}将${def(card).name}进化登场。`);}
  options(cards){return cards.map(card=>({id:card.id,card,label:def(card).name}));}
  async pick(choose,title,options,min=1,max=1,owner=this.s.current,extra={}){
   // Locate actual field targets centrally, including custom attack/ability selectors.
@@ -72,8 +75,8 @@ export class Game{
   assert(s.phase==='play','当前无法执行这个操作。');assert(p.active,'请先补上战斗宝可梦。');
   if(p.flags.combo){assert(['attack','end'].includes(action.type),'已进入连续攻击结算，只能再次攻击或结束回合。');}
   if(action.type==='end')return;
-  if(action.type==='retreat'){assert(!p.flags.retreated,'每回合只能撤退1次。');assert(!['asleep','paralyzed'].includes(p.active.status),'睡眠或麻痹时不能撤退。');assert(p.bench.length,'备战区没有可交换的宝可梦。');assert(p.active.energies.length>=this.retreatCost(p.active),'附着能量不足以支付撤退费用。');return;}
-  if(action.type==='stadium'){assert(s.stadium?.card.key==='artazon','场上没有可使用的深钵镇。');assert(s.stadium.usedTurn!==s.turn,'本回合已经使用过这张深钵镇。');assert(p.bench.length<5&&p.deck.length,'备战区已满或牌库为空。');return;}
+  if(action.type==='retreat'){assert(!p.flags.retreated,'每回合只能撤退1次。');assert(p.active.retreatBlockedTurn!==s.turn,'受到穷追不舍影响，这只宝可梦本回合无法撤退。');assert(!['asleep','paralyzed'].includes(p.active.status),'睡眠或麻痹时不能撤退。');assert(p.bench.length,'备战区没有可交换的宝可梦。');assert(p.active.energies.length>=this.retreatCost(p.active),'附着能量不足以支付撤退费用。');return;}
+  if(action.type==='stadium'){assert(['artazon','spikemuth'].includes(s.stadium?.card.key),'场上没有可以主动使用的竞技场。');assert(s.stadium.usedTurn!==s.turn,'本回合已经使用过这张竞技场。');assert(p.deck.length,'牌库为空。');if(s.stadium.card.key==='artazon')assert(p.bench.length<5,'备战区已满。');return;}
   if(action.type==='ability'){
    const m=this.mon(action.id),e=top(m).ability?.effect;assert(e,'这只宝可梦没有特性。');assert(m.used!==s.turn,'这只宝可梦本回合已经使用过此特性。');
    assert(['quick','attract','adrena','flip','groove','recon'].includes(e),'这是自动生效或登场时使用的特性，无需在此手动发动。');
@@ -87,8 +90,9 @@ export class Game{
   if(action.type==='attack'){
    if(action.id)assert(p.active.id===action.id,'这只宝可梦在备战区，只有战斗场的宝可梦可以使用招式。');
    assert(!(p.turns===1&&s.current===s.first),'先攻玩家的第一个回合不能攻击。');assert(!['asleep','paralyzed'].includes(p.active.status),'睡眠或麻痹时无法攻击。');
-   if(action.index===99&&p.active.tool?.key==='tm')assert(this.toolKey(p.active)==='tm','阻碍之塔在场，招式学习器的效果被消除，无法使用进化招式。');
-   const a=action.index===99&&this.toolKey(p.active)==='tm'?{cost:'C'}:top(p.active).attacks[action.index];assert(a,'没有这个招式。');assert(!p.flags.combo||action.index!==99,'祭典乐舞只允许连续使用宝可梦自身的招式。');assert(this.energyOK(p.active,a.cost),'能量不足，或能量属性不符合招式需求。');return;
+   assert(p.active.attackBlockedTurn!==s.turn,'受到血月的效果影响，这只宝可梦本回合无法使用招式。');
+   if(action.index===99&&['tm','tmTurbo','tmDevo'].includes(p.active.tool?.key))assert(this.toolAttack(p.active),'阻碍之塔在场，招式学习器的效果被消除，无法使用招式。');
+   const a=action.index===99?this.toolAttack(p.active):top(p.active).attacks[action.index];assert(a,'没有这个招式。');assert(!p.flags.combo||action.index!==99,'祭典乐舞只允许连续使用宝可梦自身的招式。');assert(this.energyOK(p.active,this.attackCost(p.active,a)),'能量不足，或能量属性不符合招式需求。');if(a.effect==='turbo')assert(p.bench.length,'能量涡轮需要至少1只备战宝可梦。');if(a.effect==='devo')assert(inPlay(o).some(m=>m.stack.length>1),'对手场上没有已进化的宝可梦。');return;
   }
   assert(action.type==='play','不支持的操作。');const card=p.hand.find(c=>c.id===action.id);assert(card,'该卡不在当前玩家手牌中。');const c=def(card),key=c.key;
   if(c.kind==='item')assert(p.itemLockTurn!==s.turn,'受到痒痒花粉影响，本回合不能从手牌使用物品。');
@@ -97,8 +101,9 @@ export class Game{
   if(c.kind==='supporter'){assert(!p.flags.supporter,'每回合最多使用1张支援者。');assert(!(p.turns===1&&s.current===s.first),'先攻玩家第一个回合不能使用支援者。');}
   if(c.kind==='tool')assert(inPlay(p).some(m=>!m.tool),'每只宝可梦只能附着1张宝可梦道具。');
   if(c.kind==='stadium'){assert(!p.flags.stadium,'每回合最多从手牌使用1张竞技场。');assert(s.stadium?.card.key!==key,'不能打出与场上同名的竞技场。');}
-  if(['ultra'].includes(key))assert(p.hand.length>=3,'高级球需要弃掉另外2张手牌。');
-  if(['arven','ultra','pad','energysearch','bug','crispin'].includes(key))assert(p.deck.length,'牌库为空，无法使用此卡。');
+  if(key==='ultra')assert(p.hand.length>=3,'高级球需要弃掉另外2张手牌。');
+  if(key==='secretbox')assert(p.hand.length>=4,'秘密箱需要弃掉另外3张手牌。');
+  if(['arven','ultra','pad','energysearch','bug','crispin','secretbox'].includes(key))assert(p.deck.length,'牌库为空，无法使用此卡。');
   if(key==='hammer')assert(inPlay(o).some(m=>m.energies.length),'对手场上没有可弃掉的能量，无法使用粉碎之锤。');
   if(key==='lillie')assert(p.deck.length||p.hand.length>1,'没有可洗回或抽取的卡牌。');
   if(['iono','stamp'].includes(key))assert(p.deck.length||p.hand.length>1||o.deck.length||o.hand.length,'无法产生任何效果。');
@@ -106,7 +111,7 @@ export class Game{
   if(['catcher','boss'].includes(key))assert(o.bench.length,'对手没有备战宝可梦。');
   if(key==='catcher')assert(p.prizes.length>o.prizes.length,'只有自己剩余奖赏卡比对手多时才能使用反击捕捉器。');
   if(key==='stamp')assert(p.lastKO,'上个对手回合己方没有宝可梦昏厥，不能使用不公印章。');
-  if(key==='poffin')assert(p.bench.length<5&&p.deck.length,'备战区已满或牌库为空。');
+  if(['poffin','nest'].includes(key))assert(p.bench.length<5&&p.deck.length,'备战区已满或牌库为空。');
   if(['rod','lana','stretcher'].includes(key))assert(p.discard.some(c=>this.recoverable(c,key==='lana')),'弃牌区没有符合条件的宝可梦或基本能量。');
   if(key==='picnic')assert(this.s.players.some(p=>inPlay(p).some(m=>m.damage>0)),'场上没有可以恢复的伤害。');
  }
@@ -127,7 +132,7 @@ export class Game{
    const c=remove(p.hand,a.id);const m=this.makeMon(c);m.born=-1;if(!p.active)p.active=m;else p.bench.push(m);return;
   }
   if(a.type==='end'){await this.endTurn(choose);return;}
-  if(a.type==='stadium'){await this.search(choose,'深钵镇：选择1只没有规则框的基础宝可梦',c=>def(c).kind==='pokemon'&&def(c).stage===0&&!def(c).ex,1,true);s.stadium.usedTurn=s.turn;return;}
+  if(a.type==='stadium'){if(s.stadium.card.key==='spikemuth')await this.search(choose,'尖钉镇道馆：选择1张玛俐的宝可梦',c=>def(c).marnie);else await this.search(choose,'深钵镇：选择1只没有规则框的基础宝可梦',c=>def(c).kind==='pokemon'&&def(c).stage===0&&!def(c).ex,1,true);s.stadium.usedTurn=s.turn;return;}
   if(a.type==='retreat'){
    const id=await this.pickMon(choose,'选择新的战斗宝可梦',p.bench);const cost=this.retreatCost(p.active);const energies=await this.pickCards(choose,`撤退：弃掉${cost}张附着能量`,p.active.energies,cost,cost);for(const c of energies)p.discard.push(remove(p.active.energies,c.id));p.flags.retreated=true;this.switchTo(p,id);return;
   }
@@ -136,7 +141,7 @@ export class Game{
   const card=p.hand.find(c=>c.id===a.id),c=def(card),key=card.key;
   if(c.kind==='pokemon'){
    if(!c.stage){this.commitAction();p.bench.push(this.makeMon(remove(p.hand,card.id)));this.log(`${p.name}将${c.name}放入备战区。`);if(c.ability?.effect==='entry'){await this.flyingEntry(choose);await this.resolveKOs(choose,false);}}
-   else{const id=await this.pickMon(choose,`选择进化为${c.name}的宝可梦`,inPlay(p).filter(m=>this.canEvolve(m,card)));const m=this.mon(id);this.evolve(m,remove(p.hand,card.id));if(key==='charizard')await this.infernal(choose);}
+   else{const id=await this.pickMon(choose,`选择进化为${c.name}的宝可梦`,inPlay(p).filter(m=>this.canEvolve(m,card)));const m=this.mon(id);this.evolve(m,remove(p.hand,card.id));if(key==='charizard')await this.infernal(choose);if(key==='marnieGrimmsnarl')await this.punk(choose);}
    return;
   }
   if(c.kind==='energy'){
@@ -154,6 +159,9 @@ export class Game{
    const picked=[];for(const kind of ['item','tool'])picked.push(...await this.pickCards(choose,`派帕：选择最多1张${kind==='item'?'物品':'宝可梦道具'}`,p.deck.filter(c=>def(c).kind===kind),0,1));for(const c of picked)p.hand.push(remove(p.deck,c.id));this.shuffle(p.deck);this.log(`派帕找到${picked.map(c=>def(c).name).join('、')||'0张卡牌'}。`);
   }else if(key==='ultra'){
    const costs=await this.pickCards(choose,'高级球：选择必须弃掉的2张手牌',p.hand,2,2);for(const c of costs)p.discard.push(remove(p.hand,c.id));this.log(`高级球费用：弃掉${costs.map(c=>def(c).name).join('、')}。`);await this.search(choose,'高级球：选择1张宝可梦（可检索失败）',pok);
+  }else if(key==='secretbox'){
+   const costs=await this.pickCards(choose,'秘密箱：选择必须弃掉的3张手牌',p.hand,3,3);for(const c of costs)p.discard.push(remove(p.hand,c.id));this.log(`秘密箱费用：弃掉${costs.map(c=>def(c).name).join('、')}。`);this.commitAction();
+   const found=[];for(const kind of ['item','tool','supporter','stadium'])found.push(...await this.pickCards(choose,`秘密箱：选择最多1张${{item:'物品',tool:'宝可梦道具',supporter:'支援者',stadium:'竞技场'}[kind]}`,p.deck.filter(c=>def(c).kind===kind),0,1));for(const c of found)p.hand.push(remove(p.deck,c.id));this.shuffle(p.deck);this.log(`秘密箱展示并加入手牌：${found.map(c=>def(c).name).join('、')||'0张卡牌'}。`);
   }else if(key==='crispin'){
    this.commitAction();
    const picked=[];for(let n=0;n<2;n++){const cards=await this.pickCards(choose,`赤松：选择第${n+1}张不同属性的基本能量（可不选）`,p.deck.filter(c=>def(c).basic&&!picked.some(x=>def(x).energy===def(c).energy)),0,1);if(!cards.length)break;picked.push(cards[0]);}
@@ -164,10 +172,11 @@ export class Game{
   }else if(key==='pad')await this.search(choose,'宝可平板：选择没有规则框的宝可梦',c=>pok(c)&&!def(c).ex);
   else if(key==='energysearch')await this.search(choose,'能量输送：选择基本能量',c=>def(c).basic);
   else if(key==='poffin')await this.search(choose,'友好宝芬：选择最多2只HP不超过70的基础宝可梦',c=>basic(c)&&def(c).hp<=70,2,true);
+  else if(key==='nest')await this.search(choose,'巢穴球：选择1只基础宝可梦直接放入备战区',basic,1,true);
   else if(key==='bug'){
    const seen=p.deck.slice(0,7),cards=await this.pickCards(choose,'捕虫套装：从牌库顶7张中选择最多2张草宝可梦或基本草能量',seen.filter(c=>(pok(c)&&def(c).type==='G')||c.key==='grass'),0,2,this.s.current,{view:seen});for(const c of cards)p.hand.push(remove(p.deck,c.id));this.shuffle(p.deck);this.log(`捕虫套装找到${cards.map(c=>def(c).name).join('、')||'0张卡牌'}，其余洗回。`);
   }else if(key==='candy'){
-   const evo=(await this.pickCards(choose,'神奇糖果：选择手中的2阶宝可梦',p.hand.filter(c=>inPlay(p).some(m=>this.canCandy(m,c)))))[0];const id=await this.pickMon(choose,'神奇糖果：选择对应的基础宝可梦',inPlay(p).filter(m=>this.canCandy(m,evo)));this.evolve(this.mon(id),remove(p.hand,evo.id));if(evo.key==='charizard')await this.infernal(choose);
+   const evo=(await this.pickCards(choose,'神奇糖果：选择手中的2阶宝可梦',p.hand.filter(c=>inPlay(p).some(m=>this.canCandy(m,c)))))[0];const id=await this.pickMon(choose,'神奇糖果：选择对应的基础宝可梦',inPlay(p).filter(m=>this.canCandy(m,evo)));this.evolve(this.mon(id),remove(p.hand,evo.id));if(evo.key==='charizard')await this.infernal(choose);if(evo.key==='marnieGrimmsnarl')await this.punk(choose);
   }else if(key==='boss'||key==='catcher'){const id=await this.pickMon(choose,'选择要拉到战斗场的对方备战宝可梦',o.bench);this.switchTo(o,id);}
   else if(key==='rod'||key==='lana'||key==='stretcher'){
    const cards=await this.pickCards(choose,`${c.name}：选择弃牌区的卡牌`,p.discard.filter(c=>this.recoverable(c,key==='lana')),1,key==='stretcher'?1:3);for(const c of cards)(key==='rod'?p.deck:p.hand).push(remove(p.discard,c.id));if(key==='rod')this.shuffle(p.deck);this.log(`回收${cards.map(c=>def(c).name).join('、')}。`);
@@ -189,6 +198,7 @@ export class Game{
   for(const id of ids){const m=this.mon(id,1-this.s.current);m.damage+=10;this.log(`飞身入场为${top(m).name}放置1个伤害指示物（特性效果）。`);}
  }
  async infernal(choose){const p=this.p();const cards=await this.pickCards(choose,'烈炎支配（可选）：选择最多3张基本火能量',p.deck.filter(c=>c.key==='fire'),0,3);for(const c of cards){const id=await this.pickMon(choose,`烈炎支配：将第${cards.indexOf(c)+1}张火能量附着给谁？`,inPlay(p));this.mon(id).energies.push(remove(p.deck,c.id));}this.shuffle(p.deck);this.log(`烈炎支配附着${cards.length}张基本火能量，并洗牌。`);}
+ async punk(choose){this.commitAction();const p=this.p(),cards=await this.pickCards(choose,'庞克泵感（可选）：选择最多5张基本恶能量',p.deck.filter(c=>c.key==='dark'),0,5);for(const c of cards){const id=await this.pickMon(choose,'庞克泵感：将基本恶能量附着给哪只玛俐的宝可梦？',inPlay(p).filter(m=>top(m).marnie));this.mon(id).energies.push(remove(p.deck,c.id));}this.shuffle(p.deck);this.log(`庞克泵感附着${cards.length}张基本恶能量（不占通常附能次数），并洗牌。`);}
  async ability(m,choose){const p=this.p(),e=top(m).ability.effect;m.used=this.s.turn;this.log(`${p.name}发动${top(m).name}的${top(m).ability.name}。`);
   if(e==='quick'||e==='groove'){await this.search(choose,`${top(m).ability.name}：选择任意1张卡牌`,()=>true,1,false,true,false);if(e==='quick')p.flags.quick=true;}
   else if(e==='attract'){const seen=p.deck.slice(0,6);const cards=await this.pickCards(choose,'揽客：从牌库顶6张中选最多1张支援者',seen.filter(c=>def(c).kind==='supporter'),0,1,this.s.current,{view:seen});for(const c of cards)p.hand.push(remove(p.deck,c.id));this.shuffle(p.deck);this.log(`揽客找到${cards.map(c=>def(c).name).join('、')||'0张卡牌'}。`);}
@@ -210,6 +220,7 @@ export class Game{
   if(attack.effect==='wave')return {damage:p.bench.length*20,label:`朋友环：${p.bench.length}只备战宝可梦×20`};
   if(attack.effect==='revenge')return {damage:attack.damage+(p.lastDamageKO?90:0),label:p.lastDamageKO?'嫉妒业火：50＋上回合招式伤害昏厥加成90':'嫉妒业火：上回合未满足加成条件'};
   if(attack.effect==='psychic')return {damage:10+(o.active?.energies.length||0)*30,label:`精神强念：10＋对手战斗宝可梦的${o.active?.energies.length||0}个能量×30`};
+  if(attack.effect==='iceshard')return {damage:10+(top(o.active).type==='F'?30:0),label:top(o.active).type==='F'?'冰砾：10＋对手为斗属性30':'冰砾：对手不是斗属性，不追加伤害'};
   return {damage:attack.damage||0,label:'招式基础伤害'};
  }
  calculateDamage(attacker,target,base,bench=false){
@@ -239,9 +250,9 @@ export class Game{
  }
  previewAttack(index){
   const p=this.p(),o=this.opp(),m=p.active;if(!m)return null;
-  const a=index===99&&this.toolKey(m)==='tm'?{name:'进化',effect:'tm',damage:0}:top(m).attacks[index];if(!a)return null;
-  const noDamage=['tm','family','friend','flare','stadium','draw1'].includes(a.effect),base=noDamage?{damage:0,label:'此招式不造成直接伤害'}:this.attackBase(m,a);
-  const targets=(a.effect==='snipe'?inPlay(o):[o.active]).filter(Boolean).map(t=>({...this.calculateDamage(m,t,base.damage,t!==o.active),position:t===o.active?'对方战斗场':`对方备战区 ${o.bench.indexOf(t)+1}`}));
+  const a=index===99?this.toolAttack(m):top(m).attacks[index];if(!a)return null;
+  const noDamage=['tm','turbo','devo','family','friend','flare','stadium','draw1'].includes(a.effect),base=noDamage?{damage:0,label:'此招式不造成直接伤害'}:this.attackBase(m,a);
+  const targets=(['snipe','shadowbullet'].includes(a.effect)?inPlay(o):[o.active]).filter(Boolean).map(t=>({...this.calculateDamage(m,t,a.effect==='shadowbullet'&&t!==o.active?30:base.damage,t!==o.active),position:t===o.active?'对方战斗场':`对方备战区 ${o.bench.indexOf(t)+1}`}));
   const notes=[];
   if(noDamage)notes.push('该招式只结算卡面效果，不直接扣除对手HP。');
   if(a.effect==='phantom'){
@@ -249,6 +260,9 @@ export class Game{
    for(const target of o.bench)if(this.protectedEffect(target))notes.push(`${top(target).name}受到招式效果保护，向它放置的伤害指示物会被防止。`);
   }
   if(a.effect==='itemlock')notes.push('痒痒花粉还会令对手下个回合不能从手牌使用物品；支援者、道具、竞技场不受此限制。');
+  if(a.effect==='shadowbullet')notes.push('暗影子弹还会对手动选择的1只备战宝可梦造成30点伤害（只选1只），适用备战伤害保护。');
+  if(a.effect==='bloodmoon')notes.push(`老练招式：本次实际需要${this.attackCost(m,a).length}个无色能量。使用血月后，下一个自己的回合不能使用招式；离开战斗场或进化可解除该效果。`);
+  if(a.effect==='devo')notes.push('退化会移除对手所有已进化宝可梦最上方的1张卡；既有能量、道具和伤害保留。薄雾能量、闪焰之幕和球形护盾可阻止对应目标退化。');
   if(m.status==='confused')notes.push('当前处于混乱：以下为投币正面时的伤害；反面时攻击失败，自己放置3个伤害指示物。');
   if(top(m).ability?.effect==='festival'&&this.s.stadium?.card.key==='grounds'&&!noDamage)notes.push(p.flags.combo?'这是祭典乐舞的第二次攻击，以下仍是本次单独攻击的伤害。':'以下只计算一击；祭典乐舞可再攻击一次，若击倒后更换目标，第二击需重新计算。');
   return {name:a.name,baseLabel:base.label,noDamage,targets,notes};
@@ -268,7 +282,7 @@ export class Game{
   for(const [id,count] of assigned){const m=this.mon(id,1-this.s.current);if(this.protectedEffect(m))this.log(`${top(m).name}受到招式效果保护，防止放置${count}个伤害指示物。`);else{m.damage+=count*10;this.log(`幻影潜袭为${top(m).name}放置${count}个伤害指示物（${count*10}HP，不属于招式伤害）。`);}}
  }
  async attack(index,choose){
-  const p=this.p(),o=this.opp(),m=p.active,tm=index===99,a=tm?{name:'进化',cost:'C',effect:'tm',damage:0}:top(m).attacks[index];
+  const p=this.p(),o=this.opp(),m=p.active,tm=index===99,a=tm?this.toolAttack(m):top(m).attacks[index];
   if(m.status==='confused'){const heads=this.rng()<.5;this.log(`混乱判定：${heads?'正面，继续攻击':'反面，自身受到30伤害'}。`);if(!heads){m.damage+=30;await this.resolveKOs(choose,false);if(this.s.phase!=='finished')await this.endTurn(choose);return;}}
   this.log(`${p.name}的${top(m).name}使用「${a.name}」。`);
   const e=a.effect,directDamage=new Set();let target=o.active,base=a.damage;
@@ -278,6 +292,12 @@ export class Game{
     const ids=await this.pick(choose,`进化：选择第${n+1}只备战宝可梦（可不选）`,candidates.map(m=>({id:m.id,card:m.stack.at(-1),label:top(m).name})),0,1);if(!ids.length)break;
     const mon=this.mon(ids[0]);const cards=await this.pickCards(choose,`进化：从牌库选择${top(mon).name}的进化`,p.deck.filter(c=>def(c).from===top(mon).name),0,1);if(cards.length){this.evolve(mon,remove(p.deck,cards[0].id));if(cards[0].key==='charizard')this.log(`喷火龙ex通过学习器从牌库进化：未触发烈炎支配（需要从手牌进化），保留原有附着能量${mon.energies.length}张。`);done.add(mon.id);}else break;
    }this.shuffle(p.deck);
+  }else if(e==='turbo'){
+   this.commitAction();const cards=await this.pickCards(choose,'能量涡轮：选择最多2张基本能量',p.deck.filter(c=>def(c).basic),0,2);for(const c of cards){const id=await this.pickMon(choose,'能量涡轮：将基本能量附着给哪只备战宝可梦？',p.bench);this.mon(id).energies.push(remove(p.deck,c.id));}this.shuffle(p.deck);this.log(`能量涡轮为备战区附着${cards.length}张基本能量，并洗牌。`);
+  }else if(e==='devo'){
+   // All targets are affected simultaneously; an active Rabsca still protects the bench for this effect.
+   const targets=inPlay(o).filter(m=>m.stack.length>1).map(target=>({target,prevented:this.protectedEffect(target)}));
+   for(const {target,prevented} of targets){if(prevented){this.log(`${top(target).name}受到招式效果保护，退化被防止。`);continue;}const name=top(target).name;o.hand.push(target.stack.pop());target.status=null;this.clearAttackEffects(target);this.log(`${name}退化为${top(target).name}，移除的进化卡加入手牌；能量、道具和伤害保留。`);}
   }else if(e==='family')await this.search(choose,'呼朋引伴：选择最多2只基础宝可梦',c=>def(c).kind==='pokemon'&&def(c).stage===0,2,true);
   else if(e==='friend')await this.search(choose,'找朋友：选择1张宝可梦',c=>def(c).kind==='pokemon');
   else if(e==='draw1'){const n=this.draw(p,1);this.log(`${p.name}通过招来抽${n}张。`);}
@@ -291,7 +311,10 @@ export class Game{
    }
    base=this.attackBase(m,a).damage;
    if(this.damage(m,target,base,target!==o.active)>0)directDamage.add(target.id);
+   if(e==='shadowbullet'&&o.bench.length){const id=await this.pickMon(choose,'暗影子弹：选择受到30点伤害的1只对方备战宝可梦',o.bench);const bench=this.mon(id,1-this.s.current);if(this.damage(m,bench,30,true)>0)directDamage.add(bench.id);}
    if(e==='phantom')await this.phantomCounters(choose);
+   if(e==='trap'&&!this.protectedEffect(target)){target.retreatBlockedTurn=this.s.turn+1;this.log(`${top(target).name}下个回合无法撤退。`);}
+   if(e==='bloodmoon'){m.attackBlockedTurn=this.s.turn+2;this.log('血月：下一个自己的回合，这只宝可梦不能使用招式。');}
    if(e==='itemlock'){o.itemLockTurn=this.s.turn+1;this.log('痒痒花粉：对手下个回合不能从手牌使用物品。');}
    if(e==='confuse'&&!this.protectedEffect(target)&&!this.stadiumProtect(target)){target.status='confused';this.log(`${top(target).name}陷入混乱。`);}
    if(e==='whirlpool'){
@@ -301,14 +324,15 @@ export class Game{
    if(e==='draw2'){const n=this.draw(p,2);this.log(`${p.name}抽${n}张。`);}
    if(e==='guststadium'&&this.s.stadium){const ids=await this.pick(choose,'狂风呼啸：是否弃掉竞技场？',[{id:'yes',label:'弃掉竞技场'},{id:'no',label:'保留竞技场'}]);if(ids[0]==='yes')this.discardStadium();}
   }
+  if(target===o.active&&top(target).ability?.effect==='spikes'&&directDamage.has(target.id)&&target.damage>=top(target).hp){m.damage+=60;this.log(`炸裂针刺给${top(m).name}放置6个伤害指示物（特性效果）。`);}
   await this.resolveKOs(choose,directDamage);if(this.s.phase==='finished')return;
   if(!tm&&p.active===m&&top(m).ability?.effect==='festival'&&this.s.stadium?.card.key==='grounds'&&!p.flags.combo){p.flags.combo=true;this.log('祭典乐舞：可再次攻击。不能在两次攻击之间出牌、使用特性或撤退。');return;}
   await this.endTurn(choose);
  }
  async promote(p,choose){if(p.active||!p.bench.length)return;const owner=this.s.players.indexOf(p);this.switchTo(p,await this.pickMon(choose,`${p.name}：请选择新的战斗宝可梦`,p.bench,owner));}
- async resolveKOs(choose,attackDamage){
+ async resolveKOs(choose,attackDamage,checkup=false){
   const s=this.s,taken=[0,0];let ko=[false,false];
-  for(let i=0;i<2;i++){const p=this.p(i);for(const m of [...inPlay(p)])if(m.damage>=top(m).hp){taken[1-i]+=top(m).ex?2:1;ko[i]=true;p.koTurn=s.turn;if(attackDamage===true||(attackDamage instanceof Set&&attackDamage.has(m.id)))p.damageKoTurn=s.turn;p.discard.push(...m.stack,...m.energies,...(m.tool?[m.tool]:[]));if(p.active===m)p.active=null;else remove(p.bench,m.id);this.log(`${p.name}的${top(m).name}昏厥。`);}}
+  for(let i=0;i<2;i++){const p=this.p(i);for(const m of [...inPlay(p)])if(m.damage>=top(m).hp){taken[1-i]+=top(m).ex?2:1;ko[i]=true;if(!checkup)p.koTurn=s.turn;if(attackDamage===true||(attackDamage instanceof Set&&attackDamage.has(m.id)))p.damageKoTurn=s.turn;p.discard.push(...m.stack,...m.energies,...(m.tool?[m.tool]:[]));if(p.active===m)p.active=null;else remove(p.bench,m.id);this.log(`${p.name}的${top(m).name}昏厥${checkup?'（宝可梦检查）':''}。`);}}
   const scores=[0,1].map(i=>Number(taken[i]>0&&taken[i]>=this.p(i).prizes.length)+Number(ko[1-i]&&!inPlay(this.p(1-i)).length));
   const high=Math.max(...scores),wins=high?[0,1].filter(i=>scores[i]===high):[];
   if(wins.length===2){s.phase='finished';s.winner='tie';s.reason='双方同时达成胜利条件，按规则需进行加赛';this.log(s.reason);return;}
@@ -317,5 +341,6 @@ export class Game{
   for(const p of s.players)await this.promote(p,choose);
  }
  beginTurn(){const s=this.s,p=this.p();s.turn++;p.turns++;p.flags={};p.lastKO=p.koTurn===s.turn-1;p.lastDamageKO=p.damageKoTurn===s.turn-1;this.log(`${p.name}的第${p.turns}回合。`);this.draw(p,1,true);if(s.phase!=='finished')this.log(`${p.name}回合开始，抽1张牌。`);}
- async endTurn(choose){const p=this.p();for(const m of inPlay(p))if(this.toolKey(m)==='tm'){p.discard.push(m.tool);m.tool=null;this.log('回合结束，弃掉招式学习器 进化。');}this.s.current=1-this.s.current;this.beginTurn();}
+ async checkup(choose){const mons=this.s.players.flatMap(p=>inPlay(p)),n=mons.filter(m=>top(m).ability?.effect==='freezing').length;if(!n)return;this.log(`宝可梦检查：${n}只雪妖女的冻结帷幕生效。`);for(const m of mons)if(top(m).ability&&top(m).name!=='雪妖女'){m.damage+=n*10;this.log(`冻结帷幕给${top(m).name}放置${n}个伤害指示物（特性效果）。`);}await this.resolveKOs(choose,false,true);}
+ async endTurn(choose){const p=this.p();for(const m of inPlay(p))if(['tm','tmTurbo','tmDevo'].includes(this.toolKey(m))){this.log(`回合结束，弃掉${def(m.tool).name}。`);p.discard.push(m.tool);m.tool=null;}await this.checkup(choose);if(this.s.phase==='finished')return;this.s.current=1-this.s.current;this.beginTurn();}
 }

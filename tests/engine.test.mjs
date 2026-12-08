@@ -29,9 +29,9 @@ test('TM evolves newly played bench on second player first turn, no hand-play ab
 test('deck-out only at start of turn; drawing last deck with effect is allowed',async()=>{const g=battle(),p=g.p();p.deck=[];g.draw(p,3);assert.equal(g.s.phase,'play');g.s.current=1;await g.act({type:'end'},choose);assert.equal(g.s.phase,'finished');assert.equal(g.s.winner,1);});
 test('KO condition tracks previous opponent turn only, not an earlier own-turn KO',()=>{const g=battle(),p=g.p();p.koTurn=3;p.damageKoTurn=3;g.s.turn=6;g.beginTurn();assert.equal(p.lastKO,false);p.koTurn=7;g.s.turn=7;g.beginTurn();assert.equal(p.lastKO,true);assert.equal(p.lastDamageKO,false);});
 test('many complete setup and pass-turn games conserve 120 cards',async()=>{for(let seed=1;seed<35;seed++){const g=new Game(null,rng(seed));g.newGame(seed%2);for(let i=0;i<2;i++){const c=g.p().hand.find(c=>def(c).stage===0);await g.act({type:'play',id:c.id},choose);await g.act({type:'ready'},choose);}let n=0;while(g.s.phase==='play'&&n++<130){assert.equal(cardCount(g),120);await g.act({type:'end'},choose);}assert.equal(g.s.phase,'finished');assert.equal(cardCount(g),120);}});
-test('all 66 prints match retained Chinese source stats, attack text, and local PNGs',()=>{
+test('all collected prints match retained Chinese source stats, attack text, and local PNGs',()=>{
  const source=JSON.parse(fs.readFileSync(new URL('../dist/card-source.json',import.meta.url),'utf8'));
- assert.equal(Object.keys(source.cards).length,66);
+ assert.equal(Object.keys(source.cards).length,78);
  for(const [key,c]of Object.entries(CARDS)){
   const r=source.cards[key],d=r.data,p=d.pokemonAttr;
   assert.equal(c.name,d.name,key);assert.equal(c.set,r.setCode,key);assert.equal(c.cardIndex,r.cardIndex,key);

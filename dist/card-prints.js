@@ -1195,5 +1195,244 @@ export const CARD_PRINTS = {
     "image": "./assets/cards/psychic.png",
     "sourceUrl": "https://tcg.mik.moe/card/CSVH5C/PSY",
     "rawText": ""
+  },
+  "maractus": {
+    "name": "沙铃仙人掌",
+    "set": "CSV10C",
+    "cardIndex": "008",
+    "image": "./assets/cards/maractus.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10C/008",
+    "rawText": "特性: 炸裂针刺\n当这只宝可梦在战斗场上受到对手宝可梦的招式的伤害而【昏厥】时，给使用了招式的宝可梦身上放置6个伤害指示物。\n\n【无】 穷追不舍 20\n在下一个对手的回合，受到这个招式影响的宝可梦无法撤退。\n\n",
+    "hp": 110,
+    "type": "G",
+    "stage": 0,
+    "from": null,
+    "retreat": 2,
+    "weak": "R",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "穷追不舍",
+        "cost": "C",
+        "damageText": "20",
+        "damageBase": 20,
+        "text": "在下一个对手的回合，受到这个招式影响的宝可梦无法撤退。"
+      }
+    ],
+    "ability": {
+      "name": "炸裂针刺",
+      "text": "当这只宝可梦在战斗场上受到对手宝可梦的招式的伤害而【昏厥】时，给使用了招式的宝可梦身上放置6个伤害指示物。"
+    }
+  },
+  "snorunt": {
+    "name": "雪童子",
+    "set": "CSV6C",
+    "cardIndex": "032",
+    "image": "./assets/cards/snorunt.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV6C/032",
+    "rawText": "【水】 冰砾 10+\n如果对手的战斗宝可梦为【斗】宝可梦的话，则追加造成30伤害。\n\n",
+    "hp": 60,
+    "type": "W",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "M",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "冰砾",
+        "cost": "W",
+        "damageText": "10+",
+        "damageBase": 10,
+        "text": "如果对手的战斗宝可梦为【斗】宝可梦的话，则追加造成30伤害。"
+      }
+    ],
+    "ability": null
+  },
+  "froslass": {
+    "name": "雪妖女",
+    "set": "CSV7C",
+    "cardIndex": "059",
+    "image": "./assets/cards/froslass.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV7C/059",
+    "rawText": "特性: 冻结帷幕\n只要这只宝可梦在场上，每当宝可梦检查时，给双方所有拥有特性的宝可梦（除「雪妖女」外）身上，各放置1个伤害指示物。\n\n【水】【无】 冰霜粉碎 60\n\n\n",
+    "hp": 90,
+    "type": "W",
+    "stage": 1,
+    "from": "雪童子",
+    "retreat": 1,
+    "weak": "M",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "冰霜粉碎",
+        "cost": "WC",
+        "damageText": "60",
+        "damageBase": 60,
+        "text": ""
+      }
+    ],
+    "ability": {
+      "name": "冻结帷幕",
+      "text": "只要这只宝可梦在场上，每当宝可梦检查时，给双方所有拥有特性的宝可梦（除「雪妖女」外）身上，各放置1个伤害指示物。"
+    }
+  },
+  "marnieImpidimp": {
+    "name": "玛俐的捣蛋小妖",
+    "set": "CSV10C",
+    "cardIndex": "146",
+    "image": "./assets/cards/marnieImpidimp.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10C/146",
+    "rawText": "【无】 骗取 \n从自己牌库上方抽取1张卡牌。\n\n【恶】 推打 10\n\n\n",
+    "hp": 70,
+    "type": "D",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "G",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "骗取",
+        "cost": "C",
+        "damageText": "",
+        "damageBase": null,
+        "text": "从自己牌库上方抽取1张卡牌。"
+      },
+      {
+        "name": "推打",
+        "cost": "D",
+        "damageText": "10",
+        "damageBase": 10,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "marnieMorgrem": {
+    "name": "玛俐的诈唬魔",
+    "set": "CSV10C",
+    "cardIndex": "147",
+    "image": "./assets/cards/marnieMorgrem.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10C/147",
+    "rawText": "【恶】【恶】 推打 60\n\n\n",
+    "hp": 100,
+    "type": "D",
+    "stage": 1,
+    "from": "玛俐的捣蛋小妖",
+    "retreat": 1,
+    "weak": "G",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "推打",
+        "cost": "DD",
+        "damageText": "60",
+        "damageBase": 60,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "marnieGrimmsnarl": {
+    "name": "玛俐的长毛巨魔ex",
+    "set": "CSV10C",
+    "cardIndex": "148",
+    "image": "./assets/cards/marnieGrimmsnarl.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10C/148",
+    "rawText": "特性: 庞克泵感\n在自己的回合，当将这张卡牌从手牌使出并进行进化时，可以使用1次。选择自己牌库中最多5张「基本【恶】能量」，以任意方式附着于自己的「玛俐的宝可梦」身上。并重洗牌库。\n\n【恶】【恶】 暗影子弹 180\n给对手的1只备战宝可梦也造成30伤害。[备战宝可梦不计算弱点、抗性。]\n\n",
+    "hp": 320,
+    "type": "D",
+    "stage": 2,
+    "from": "玛俐的诈唬魔",
+    "retreat": 2,
+    "weak": "G",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "暗影子弹",
+        "cost": "DD",
+        "damageText": "180",
+        "damageBase": 180,
+        "text": "给对手的1只备战宝可梦也造成30伤害。[备战宝可梦不计算弱点、抗性。]"
+      }
+    ],
+    "ability": {
+      "name": "庞克泵感",
+      "text": "在自己的回合，当将这张卡牌从手牌使出并进行进化时，可以使用1次。选择自己牌库中最多5张「基本【恶】能量」，以任意方式附着于自己的「玛俐的宝可梦」身上。并重洗牌库。"
+    }
+  },
+  "bloodmoon": {
+    "name": "月月熊 赫月ex",
+    "set": "CSV8C",
+    "cardIndex": "172",
+    "image": "./assets/cards/bloodmoon.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV8C/172",
+    "rawText": "特性: 老练招式\n这只宝可梦使用「血月」所需能量会减少与对手已经获得的奖赏卡张数相同数量的【无】能量。\n\n【无】【无】【无】【无】【无】 血月 240\n在下一个自己的回合，这只宝可梦无法使用招式。\n\n",
+    "hp": 260,
+    "type": "C",
+    "stage": 0,
+    "from": null,
+    "retreat": 3,
+    "weak": "F",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "血月",
+        "cost": "CCCCC",
+        "damageText": "240",
+        "damageBase": 240,
+        "text": "在下一个自己的回合，这只宝可梦无法使用招式。"
+      }
+    ],
+    "ability": {
+      "name": "老练招式",
+      "text": "这只宝可梦使用「血月」所需能量会减少与对手已经获得的奖赏卡张数相同数量的【无】能量。"
+    }
+  },
+  "spikemuth": {
+    "name": "尖钉镇道馆",
+    "set": "CSV10C",
+    "cardIndex": "216",
+    "image": "./assets/cards/spikemuth.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10C/216",
+    "rawText": "双方玩家每次在自己的回合有1次机会，可以选择自己牌库中的1张「玛俐的宝可梦」，在给对手看过之后加入手牌。并重洗牌库。",
+    "text": "双方玩家每次在自己的回合有1次机会，可以选择自己牌库中的1张「玛俐的宝可梦」，在给对手看过之后加入手牌。并重洗牌库。"
+  },
+  "nest": {
+    "name": "巢穴球",
+    "set": "CSVM1aC",
+    "cardIndex": "014",
+    "image": "./assets/cards/nest.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM1aC/014",
+    "rawText": "选择自己牌库中的1张【基础】宝可梦，放于备战区。并重洗牌库。",
+    "text": "选择自己牌库中的1张【基础】宝可梦，放于备战区。并重洗牌库。"
+  },
+  "secretbox": {
+    "name": "秘密箱",
+    "set": "CSV8C",
+    "cardIndex": "176",
+    "image": "./assets/cards/secretbox.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV8C/176",
+    "rawText": "这张卡牌，只有将自己的3张手牌放于弃牌区后才可使用。\n \n选择自己牌库中「物品」「宝可梦道具」「支援者」「竞技场」各1张，在给对手看过之后，加入手牌。并重洗牌库。",
+    "text": "这张卡牌，只有将自己的3张手牌放于弃牌区后才可使用。\n \n选择自己牌库中「物品」「宝可梦道具」「支援者」「竞技场」各1张，在给对手看过之后，加入手牌。并重洗牌库。"
+  },
+  "tmTurbo": {
+    "name": "招式学习器 能量涡轮",
+    "set": "CSV4C",
+    "cardIndex": "119",
+    "image": "./assets/cards/tmTurbo.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV4C/119",
+    "rawText": "身上放有这张卡牌的宝可梦，可以使用这张卡牌上的招式。[需要满足使用招式所需能量。]\n放于宝可梦身上的这张卡牌，将在自己的回合结束时被放于弃牌区。\n\n【无】 能量涡轮\n选择自己牌库中最多2张基本能量，以任意方式附着于备战宝可梦身上。并重洗牌库。",
+    "text": "身上放有这张卡牌的宝可梦，可以使用这张卡牌上的招式。[需要满足使用招式所需能量。]\n放于宝可梦身上的这张卡牌，将在自己的回合结束时被放于弃牌区。\n\n【无】 能量涡轮\n选择自己牌库中最多2张基本能量，以任意方式附着于备战宝可梦身上。并重洗牌库。"
+  },
+  "tmDevo": {
+    "name": "招式学习器 退化",
+    "set": "CSV9.5C",
+    "cardIndex": "181",
+    "image": "./assets/cards/tmDevo.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/181",
+    "rawText": "身上放有这张卡牌的宝可梦，可以使用这张卡牌上的招式。[需要满足使用招式所需能量。]\n放于宝可梦身上的这张卡牌，将在自己的回合结束时被放于弃牌区。\n\n【无】 退化\n从对手所有已经进化的宝可梦身上，各移除1张「进化卡」使其退化。将被移除的卡牌，放回对手的手牌。",
+    "text": "身上放有这张卡牌的宝可梦，可以使用这张卡牌上的招式。[需要满足使用招式所需能量。]\n放于宝可梦身上的这张卡牌，将在自己的回合结束时被放于弃牌区。\n\n【无】 退化\n从对手所有已经进化的宝可梦身上，各移除1张「进化卡」使其退化。将被移除的卡牌，放回对手的手牌。"
   }
 };

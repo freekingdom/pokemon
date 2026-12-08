@@ -21,10 +21,10 @@ test('Dragapult preset matches all screenshot quantities, exact prints and 17/34
 });
 test('new preset migrates into existing saved collections once and never overwrites edits or choices',()=>{
  const old=initialCollection();old.decks=old.decks.slice(0,2);old.decks[0].name='我修改的喷火龙';old.decks[0].list.fire=5;old.selected=['preset-festival','preset-fire'];
- const next=normalizeCollection(old);assert.equal(next.decks.length,3);assert.deepEqual(next.decks[0].list,old.decks[0].list);assert.equal(next.decks[0].name,old.decks[0].name);assert.deepEqual(next.selected,old.selected);
- assert.equal(normalizeCollection(next).decks.length,3);assert.equal(next.decks.at(-1).id,'preset-dragapult');
+ const next=normalizeCollection(old);assert.equal(next.decks.length,DECKS.length);assert.deepEqual(next.decks[0].list,old.decks[0].list);assert.equal(next.decks[0].name,old.decks[0].name);assert.deepEqual(next.selected,old.selected);
+ assert.equal(normalizeCollection(next).decks.length,DECKS.length);assert.ok(next.decks.some(d=>d.id==='preset-dragapult'));
 });
-test('every ordered pair of the three presets supports setup, turn cycling, snapshots and 120-card conservation',async()=>{
+test('every ordered pair of all presets supports setup, turn cycling, snapshots and 120-card conservation',async()=>{
  for(const a of DECKS)for(const b of DECKS){const g=new Game(null,rng(73));g.newGame(0,[a,b]);for(let n=0;n<2;n++){const c=g.p().hand.find(c=>CARDS[c.key].kind==='pokemon'&&CARDS[c.key].stage===0);await g.act({type:'play',id:c.id},choose);await g.act({type:'ready'},choose);}assert.equal(count(g),120);for(let n=0;n<4;n++)await g.act({type:'end'},choose);assert.equal(count(g),120);assert.equal(g.p(0).name,a.name);assert.equal(g.p(1).name,b.name);assert.deepEqual(new Game(JSON.parse(JSON.stringify(g.s))).p(0).deckList,a.list);}
 });
 test('Drakloak Recon Directive keeps the chosen top card private, bottoms the other without shuffling and is per Pokemon',async()=>{
