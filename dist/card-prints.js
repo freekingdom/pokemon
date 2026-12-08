@@ -1,0 +1,903 @@
+// Simplified Chinese prints. Source and full raw records: card-source.json
+export const CARD_PRINTS = {
+  "charmander": {
+    "name": "小火龙",
+    "set": "CSVM1aC",
+    "cardIndex": "001",
+    "image": "./assets/cards/charmander.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM1aC/001",
+    "rawText": "【火】 烧光 \n将场上的竞技场放于弃牌区。\n\n【火】【火】 吐火 30\n\n\n",
+    "hp": 70,
+    "type": "R",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "W",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "烧光",
+        "cost": "R",
+        "damageText": "",
+        "damageBase": null,
+        "text": "将场上的竞技场放于弃牌区。"
+      },
+      {
+        "name": "吐火",
+        "cost": "RR",
+        "damageText": "30",
+        "damageBase": 30,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "chiyu": {
+    "name": "古玉鱼",
+    "set": "CSVH5C",
+    "cardIndex": "009",
+    "image": "./assets/cards/chiyu.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVH5C/009",
+    "rawText": "【火】 闪焰生成 \n选择自己弃牌区中最多2张「基本【火】能量」，附着于自己的1只宝可梦身上。\n\n【火】【火】 嫉妒业火 50+\n在上一个对手的回合，如果因为招式的伤害，而导致自己的宝可梦【昏厥】的话，则追加造成90伤害。\n\n",
+    "hp": 110,
+    "type": "R",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "W",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "闪焰生成",
+        "cost": "R",
+        "damageText": "",
+        "damageBase": null,
+        "text": "选择自己弃牌区中最多2张「基本【火】能量」，附着于自己的1只宝可梦身上。"
+      },
+      {
+        "name": "嫉妒业火",
+        "cost": "RR",
+        "damageText": "50+",
+        "damageBase": 50,
+        "text": "在上一个对手的回合，如果因为招式的伤害，而导致自己的宝可梦【昏厥】的话，则追加造成90伤害。"
+      }
+    ],
+    "ability": null
+  },
+  "charmeleon151": {
+    "name": "火恐龙",
+    "set": "151C",
+    "cardIndex": "005",
+    "image": "./assets/cards/charmeleon151.png",
+    "sourceUrl": "https://tcg.mik.moe/card/151C/005",
+    "rawText": "【火】 烈焰 20\n\n\n【火】【火】【火】 大字爆炎 90\n选择这只宝可梦身上附着的1个能量，放于弃牌区。\n\n",
+    "hp": 100,
+    "type": "R",
+    "stage": 1,
+    "from": "小火龙",
+    "retreat": 2,
+    "weak": "W",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "烈焰",
+        "cost": "R",
+        "damageText": "20",
+        "damageBase": 20,
+        "text": ""
+      },
+      {
+        "name": "大字爆炎",
+        "cost": "RRR",
+        "damageText": "90",
+        "damageBase": 90,
+        "text": "选择这只宝可梦身上附着的1个能量，放于弃牌区。"
+      }
+    ],
+    "ability": null
+  },
+  "charmeleon": {
+    "name": "火恐龙",
+    "set": "CSVM1aC",
+    "cardIndex": "002",
+    "image": "./assets/cards/charmeleon.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM1aC/002",
+    "rawText": "特性: 闪焰之幕\n这只宝可梦，不受到对手宝可梦所使用招式的效果影响。\n\n【火】【火】 烈焰 50\n\n\n",
+    "hp": 90,
+    "type": "R",
+    "stage": 1,
+    "from": "小火龙",
+    "retreat": 2,
+    "weak": "W",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "烈焰",
+        "cost": "RR",
+        "damageText": "50",
+        "damageBase": 50,
+        "text": ""
+      }
+    ],
+    "ability": {
+      "name": "闪焰之幕",
+      "text": "这只宝可梦，不受到对手宝可梦所使用招式的效果影响。"
+    }
+  },
+  "psyduck": {
+    "name": "可达鸭",
+    "set": "CSV10C",
+    "cardIndex": "043",
+    "image": "./assets/cards/psyduck.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10C/043",
+    "rawText": "特性: 湿气\n只要这只宝可梦在场上，就将双方所有宝可梦的令自身【昏厥】的效果的特性全部消除。\n\n【无】【无】 冲撞 20\n\n\n",
+    "hp": 70,
+    "type": "W",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "L",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "冲撞",
+        "cost": "CC",
+        "damageText": "20",
+        "damageBase": 20,
+        "text": ""
+      }
+    ],
+    "ability": {
+      "name": "湿气",
+      "text": "只要这只宝可梦在场上，就将双方所有宝可梦的令自身【昏厥】的效果的特性全部消除。"
+    }
+  },
+  "psyduckPromo": {
+    "name": "可达鸭",
+    "set": "SVP",
+    "cardIndex": "479",
+    "image": "./assets/cards/psyduckPromo.png",
+    "sourceUrl": "https://tcg.mik.moe/card/SVP/479",
+    "rawText": "特性: 湿气\n只要这只宝可梦在场上，就将双方所有宝可梦的令自身【昏厥】的效果的特性全部消除。\n\n【无】【无】 冲撞 20\n\n\n",
+    "hp": 70,
+    "type": "W",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "L",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "冲撞",
+        "cost": "CC",
+        "damageText": "20",
+        "damageBase": 20,
+        "text": ""
+      }
+    ],
+    "ability": {
+      "name": "湿气",
+      "text": "只要这只宝可梦在场上，就将双方所有宝可梦的令自身【昏厥】的效果的特性全部消除。"
+    }
+  },
+  "munkidori": {
+    "name": "愿增猿",
+    "set": "SVP",
+    "cardIndex": "414",
+    "image": "./assets/cards/munkidori.png",
+    "sourceUrl": "https://tcg.mik.moe/card/SVP/414",
+    "rawText": "特性: 亢奋脑力\n如果这只宝可梦身上附着了【恶】能量的话，则在自己的回合可以使用1次。选择自己场上1只宝可梦身上放置的最多3个伤害指示物，转放于对手场上1只宝可梦身上。\n\n【超】【无】 精神幻觉 60\n令对手的战斗宝可梦陷入【混乱】状态。\n\n",
+    "hp": 110,
+    "type": "P",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "D",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "精神幻觉",
+        "cost": "PC",
+        "damageText": "60",
+        "damageBase": 60,
+        "text": "令对手的战斗宝可梦陷入【混乱】状态。"
+      }
+    ],
+    "ability": {
+      "name": "亢奋脑力",
+      "text": "如果这只宝可梦身上附着了【恶】能量的话，则在自己的回合可以使用1次。选择自己场上1只宝可梦身上放置的最多3个伤害指示物，转放于对手场上1只宝可梦身上。"
+    }
+  },
+  "fez": {
+    "name": "吉雉鸡ex",
+    "set": "CSVM2aC",
+    "cardIndex": "006",
+    "image": "./assets/cards/fez.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM2aC/006",
+    "rawText": "特性: 化危为吉\n在上一个对手的回合，如果自己的宝可梦【昏厥】的话，则在自己的回合可以使用1次。从自己牌库上方抽取3张卡牌。在这个回合，如果已经使用了其他的「化危为吉」的话，则无法使用这个特性。\n\n【无】【无】【无】 残忍箭矢 \n给对手的1只宝可梦，造成100伤害。[备战宝可梦不计算弱点、抗性。]\n\n",
+    "hp": 210,
+    "type": "D",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "F",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "残忍箭矢",
+        "cost": "CCC",
+        "damageText": "",
+        "damageBase": null,
+        "text": "给对手的1只宝可梦，造成100伤害。[备战宝可梦不计算弱点、抗性。]"
+      }
+    ],
+    "ability": {
+      "name": "化危为吉",
+      "text": "在上一个对手的回合，如果自己的宝可梦【昏厥】的话，则在自己的回合可以使用1次。从自己牌库上方抽取3张卡牌。在这个回合，如果已经使用了其他的「化危为吉」的话，则无法使用这个特性。"
+    }
+  },
+  "charizard": {
+    "name": "喷火龙ex",
+    "set": "CSV5C",
+    "cardIndex": "075",
+    "image": "./assets/cards/charizard.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV5C/075",
+    "rawText": "特性: 烈炎支配\n在自己的回合，当将这张卡牌从手牌使出并进行进化时，可使用1次。选择自己牌库中最多3张「基本【火】能量」，以任意方式附着于自己的宝可梦身上。并重洗牌库。\n\n【火】【火】 燃烧黑暗 180+\n追加造成对手已经获得的奖赏卡张数×30伤害。\n\n",
+    "hp": 330,
+    "type": "D",
+    "stage": 2,
+    "from": "火恐龙",
+    "retreat": 2,
+    "weak": "G",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "燃烧黑暗",
+        "cost": "RR",
+        "damageText": "180+",
+        "damageBase": 180,
+        "text": "追加造成对手已经获得的奖赏卡张数×30伤害。"
+      }
+    ],
+    "ability": {
+      "name": "烈炎支配",
+      "text": "在自己的回合，当将这张卡牌从手牌使出并进行进化时，可使用1次。选择自己牌库中最多3张「基本【火】能量」，以任意方式附着于自己的宝可梦身上。并重洗牌库。"
+    }
+  },
+  "tatsugiri": {
+    "name": "米立龙",
+    "set": "CBB5C",
+    "cardIndex": "2801",
+    "image": "./assets/cards/tatsugiri.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CBB5C/2801",
+    "rawText": "特性: 揽客\n如果这只宝可梦在战斗场上的话，则在自己的回合可以使用1次。查看自己牌库上方6张卡牌，选择其中1张支援者，在给对手看过之后，加入手牌。将剩余的卡牌放回牌库并重洗牌库。\n\n【火】【水】 冲浪 50\n\n\n",
+    "hp": 70,
+    "type": "N",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": null,
+    "resist": null,
+    "attacks": [
+      {
+        "name": "冲浪",
+        "cost": "RW",
+        "damageText": "50",
+        "damageBase": 50,
+        "text": ""
+      }
+    ],
+    "ability": {
+      "name": "揽客",
+      "text": "如果这只宝可梦在战斗场上的话，则在自己的回合可以使用1次。查看自己牌库上方6张卡牌，选择其中1张支援者，在给对手看过之后，加入手牌。将剩余的卡牌放回牌库并重洗牌库。"
+    }
+  },
+  "pidgey": {
+    "name": "波波",
+    "set": "CSVM1aC",
+    "cardIndex": "008",
+    "image": "./assets/cards/pidgey.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM1aC/008",
+    "rawText": "【无】 呼朋引伴 \n选择自己牌库中最多2张【基础】宝可梦，放于备战区。并重洗牌库。\n\n【无】【无】 撞击 20\n\n\n",
+    "hp": 50,
+    "type": "C",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "L",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "呼朋引伴",
+        "cost": "C",
+        "damageText": "",
+        "damageBase": null,
+        "text": "选择自己牌库中最多2张【基础】宝可梦，放于备战区。并重洗牌库。"
+      },
+      {
+        "name": "撞击",
+        "cost": "CC",
+        "damageText": "20",
+        "damageBase": 20,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "pidgey2": {
+    "name": "波波",
+    "set": "CSV4C",
+    "cardIndex": "099",
+    "image": "./assets/cards/pidgey2.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV4C/099",
+    "rawText": "【无】 起风 20\n\n\n",
+    "hp": 60,
+    "type": "C",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "L",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "起风",
+        "cost": "C",
+        "damageText": "20",
+        "damageBase": 20,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "pidgeotto": {
+    "name": "比比鸟",
+    "set": "CSVM1aC",
+    "cardIndex": "009",
+    "image": "./assets/cards/pidgeotto.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM1aC/009",
+    "rawText": "【无】 振翅 20\n\n\n",
+    "hp": 80,
+    "type": "C",
+    "stage": 1,
+    "from": "波波",
+    "retreat": 0,
+    "weak": "L",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "振翅",
+        "cost": "C",
+        "damageText": "20",
+        "damageBase": 20,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "pidgeot": {
+    "name": "大比鸟ex",
+    "set": "CSVM1aC",
+    "cardIndex": "010",
+    "image": "./assets/cards/pidgeot.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM1aC/010",
+    "rawText": "特性: 音速搜索\n在自己的回合可以使用1次。选择自己牌库中任意1张卡牌，加入手牌。并重洗牌库。在这个回合，如果已经使用了其他的「音速搜索」的话，则无法使用这个特性。\n\n【无】【无】 狂风呼啸 120\n若希望，可将场上的竞技场放于弃牌区。\n\n",
+    "hp": 280,
+    "type": "C",
+    "stage": 2,
+    "from": "比比鸟",
+    "retreat": 0,
+    "weak": "L",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "狂风呼啸",
+        "cost": "CC",
+        "damageText": "120",
+        "damageBase": 120,
+        "text": "若希望，可将场上的竞技场放于弃牌区。"
+      }
+    ],
+    "ability": {
+      "name": "音速搜索",
+      "text": "在自己的回合可以使用1次。选择自己牌库中任意1张卡牌，加入手牌。并重洗牌库。在这个回合，如果已经使用了其他的「音速搜索」的话，则无法使用这个特性。"
+    }
+  },
+  "applinDragon": {
+    "name": "啃果虫",
+    "set": "CSV8C",
+    "cardIndex": "155",
+    "image": "./assets/cards/applinDragon.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV8C/155",
+    "rawText": "【无】 找朋友 \n选择自己牌库中的1张宝可梦，在给对手看过之后，加入手牌。并重洗牌库。\n\n【草】【火】 滚动冲撞 30\n\n\n",
+    "hp": 40,
+    "type": "N",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": null,
+    "resist": null,
+    "attacks": [
+      {
+        "name": "找朋友",
+        "cost": "C",
+        "damageText": "",
+        "damageBase": null,
+        "text": "选择自己牌库中的1张宝可梦，在给对手看过之后，加入手牌。并重洗牌库。"
+      },
+      {
+        "name": "滚动冲撞",
+        "cost": "GR",
+        "damageText": "30",
+        "damageBase": 30,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "applinGrass": {
+    "name": "啃果虫",
+    "set": "CSV9.5C",
+    "cardIndex": "011",
+    "image": "./assets/cards/applinGrass.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/011",
+    "rawText": "【草】 汁液喷吐 20\n\n\n",
+    "hp": 40,
+    "type": "G",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "R",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "汁液喷吐",
+        "cost": "G",
+        "damageText": "20",
+        "damageBase": 20,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "shaymin": {
+    "name": "谢米",
+    "set": "CSV10C",
+    "cardIndex": "007",
+    "image": "./assets/cards/shaymin.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10C/007",
+    "rawText": "特性: 花之纱幔\n只要这只宝可梦在场上，自己所有备战宝可梦（除「拥有规则的宝可梦」外）不会受到对手招式的伤害。\n\n【无】【无】 踢飞 30\n\n\n",
+    "hp": 80,
+    "type": "G",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "R",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "踢飞",
+        "cost": "CC",
+        "damageText": "30",
+        "damageBase": 30,
+        "text": ""
+      }
+    ],
+    "ability": {
+      "name": "花之纱幔",
+      "text": "只要这只宝可梦在场上，自己所有备战宝可梦（除「拥有规则的宝可梦」外）不会受到对手招式的伤害。"
+    }
+  },
+  "grookey": {
+    "name": "敲音猴",
+    "set": "30thP",
+    "cardIndex": "022",
+    "image": "./assets/cards/grookey.png",
+    "sourceUrl": "https://tcg.mik.moe/card/30thP/022",
+    "rawText": "【草】【草】 木枝突刺 40\n\n\n",
+    "hp": 70,
+    "type": "G",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "R",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "木枝突刺",
+        "cost": "GG",
+        "damageText": "40",
+        "damageBase": 40,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "dipplin": {
+    "name": "裹蜜虫",
+    "set": "CSV9.5C",
+    "cardIndex": "012",
+    "image": "./assets/cards/dipplin.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/012",
+    "rawText": "特性: 祭典乐舞\n如果场上有「祭典会场」的话，则这只宝可梦，可以连续使用2次拥有的招式。（如果第1次的招式令对手的战斗宝可梦【昏厥】的话，则在下一只对手的宝可梦被放于战斗场后，继续使用第2次招式。）\n\n【草】 朋友环 20×\n造成自己备战宝可梦数量×20伤害。\n\n",
+    "hp": 80,
+    "type": "G",
+    "stage": 1,
+    "from": "啃果虫",
+    "retreat": 2,
+    "weak": "R",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "朋友环",
+        "cost": "G",
+        "damageText": "20×",
+        "damageBase": 20,
+        "text": "造成自己备战宝可梦数量×20伤害。"
+      }
+    ],
+    "ability": {
+      "name": "祭典乐舞",
+      "text": "如果场上有「祭典会场」的话，则这只宝可梦，可以连续使用2次拥有的招式。（如果第1次的招式令对手的战斗宝可梦【昏厥】的话，则在下一只对手的宝可梦被放于战斗场后，继续使用第2次招式。）"
+    }
+  },
+  "thwackey": {
+    "name": "啪咚猴",
+    "set": "CSV9.5C",
+    "cardIndex": "010",
+    "image": "./assets/cards/thwackey.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/010",
+    "rawText": "特性: 咚咚大鼓\n如果自己的战斗宝可梦是拥有特性「祭典乐舞」的宝可梦的话，则在自己的回合可以使用1次。选择自己牌库中任意1张卡牌，加入手牌。并重洗牌库。\n\n【草】【草】 敲打 50\n\n\n",
+    "hp": 100,
+    "type": "G",
+    "stage": 1,
+    "from": "敲音猴",
+    "retreat": 2,
+    "weak": "R",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "敲打",
+        "cost": "GG",
+        "damageText": "50",
+        "damageBase": 50,
+        "text": ""
+      }
+    ],
+    "ability": {
+      "name": "咚咚大鼓",
+      "text": "如果自己的战斗宝可梦是拥有特性「祭典乐舞」的宝可梦的话，则在自己的回合可以使用1次。选择自己牌库中任意1张卡牌，加入手牌。并重洗牌库。"
+    }
+  },
+  "goldeen": {
+    "name": "角金鱼",
+    "set": "CSV9.5C",
+    "cardIndex": "033",
+    "image": "./assets/cards/goldeen.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/033",
+    "rawText": "特性: 祭典乐舞\n如果场上有「祭典会场」的话，则这只宝可梦，可以连续使用2次拥有的招式。（如果第1次的招式令对手的战斗宝可梦【昏厥】的话，则在下一只对手的宝可梦被放于战斗场后，继续使用第2次招式。）\n\n【无】【无】 潮旋 10\n抛掷1次硬币如果为正面，则选择对手战斗宝可梦身上附着的1个能量，放于弃牌区。\n\n",
+    "hp": 50,
+    "type": "W",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "L",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "潮旋",
+        "cost": "CC",
+        "damageText": "10",
+        "damageBase": 10,
+        "text": "抛掷1次硬币如果为正面，则选择对手战斗宝可梦身上附着的1个能量，放于弃牌区。"
+      }
+    ],
+    "ability": {
+      "name": "祭典乐舞",
+      "text": "如果场上有「祭典会场」的话，则这只宝可梦，可以连续使用2次拥有的招式。（如果第1次的招式令对手的战斗宝可梦【昏厥】的话，则在下一只对手的宝可梦被放于战斗场后，继续使用第2次招式。）"
+    }
+  },
+  "seaking": {
+    "name": "金鱼王",
+    "set": "CSV9.5C",
+    "cardIndex": "034",
+    "image": "./assets/cards/seaking.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/034",
+    "rawText": "特性: 祭典乐舞\n如果场上有「祭典会场」的话，则这只宝可梦，可以连续使用2次拥有的招式。（如果第1次的招式令对手的战斗宝可梦【昏厥】的话，则在下一只对手的宝可梦被放于战斗场后，继续使用第2次招式。）\n\n【无】 快速抽取 60\n从自己牌库上方抽取2张卡牌。\n\n",
+    "hp": 110,
+    "type": "W",
+    "stage": 1,
+    "from": "角金鱼",
+    "retreat": 1,
+    "weak": "L",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "快速抽取",
+        "cost": "C",
+        "damageText": "60",
+        "damageBase": 60,
+        "text": "从自己牌库上方抽取2张卡牌。"
+      }
+    ],
+    "ability": {
+      "name": "祭典乐舞",
+      "text": "如果场上有「祭典会场」的话，则这只宝可梦，可以连续使用2次拥有的招式。（如果第1次的招式令对手的战斗宝可梦【昏厥】的话，则在下一只对手的宝可梦被放于战斗场后，继续使用第2次招式。）"
+    }
+  },
+  "arven": {
+    "name": "派帕",
+    "set": "CSVM1aC",
+    "cardIndex": "028",
+    "image": "./assets/cards/arven.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM1aC/028",
+    "rawText": "选择自己牌库中「物品」和「宝可梦道具」各1张，在给对手看过之后，加入手牌。并重洗牌库。",
+    "text": "选择自己牌库中「物品」和「宝可梦道具」各1张，在给对手看过之后，加入手牌。并重洗牌库。"
+  },
+  "iono": {
+    "name": "奇树",
+    "set": "CSVM1aC",
+    "cardIndex": "025",
+    "image": "./assets/cards/iono.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM1aC/025",
+    "rawText": "双方玩家，各将自己所有的手牌反面朝上重洗，放回牌库下方。然后，各从牌库上方抽取与自己剩余奖赏卡张数相同数量的卡牌。",
+    "text": "双方玩家，各将自己所有的手牌反面朝上重洗，放回牌库下方。然后，各从牌库上方抽取与自己剩余奖赏卡张数相同数量的卡牌。"
+  },
+  "boss": {
+    "name": "老大的指令",
+    "set": "CSVM1aC",
+    "cardIndex": "029",
+    "image": "./assets/cards/boss.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM1aC/029",
+    "rawText": "选择对手的1只备战宝可梦，将其与战斗宝可梦互换。",
+    "text": "选择对手的1只备战宝可梦，将其与战斗宝可梦互换。"
+  },
+  "turo": {
+    "name": "弗图博士的剧本",
+    "set": "CSVM1aC",
+    "cardIndex": "027",
+    "image": "./assets/cards/turo.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM1aC/027",
+    "rawText": "选择自己场上的1只宝可梦，放回手牌。（除宝可梦以外的卡牌，全部放于弃牌区。）",
+    "text": "选择自己场上的1只宝可梦，放回手牌。（除宝可梦以外的卡牌，全部放于弃牌区。）"
+  },
+  "lillie": {
+    "name": "莉莉艾的决心",
+    "set": "30thDC",
+    "cardIndex": "040",
+    "image": "./assets/cards/lillie.png",
+    "sourceUrl": "https://tcg.mik.moe/card/30thDC/040",
+    "rawText": "将自己的手牌全部放回牌库并重洗牌库。然后，从牌库上方抽取6张卡牌。如果自己的剩余奖赏卡张数为6张的话，则抽取的张数变为8张。",
+    "text": "将自己的手牌全部放回牌库并重洗牌库。然后，从牌库上方抽取6张卡牌。如果自己的剩余奖赏卡张数为6张的话，则抽取的张数变为8张。"
+  },
+  "lana": {
+    "name": "水莲的照顾",
+    "set": "CSV9.5C",
+    "cardIndex": "189",
+    "image": "./assets/cards/lana.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/189",
+    "rawText": "选择自己弃牌区中的宝可梦（除「拥有规则的宝可梦」外）和基本能量合计最多3张，在给对手看过之后，加入手牌。",
+    "text": "选择自己弃牌区中的宝可梦（除「拥有规则的宝可梦」外）和基本能量合计最多3张，在给对手看过之后，加入手牌。"
+  },
+  "kieran": {
+    "name": "乌栗",
+    "set": "CSV9.5C",
+    "cardIndex": "190",
+    "image": "./assets/cards/kieran.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/190",
+    "rawText": "这张卡牌，从2个效果中选择1个使用。\n\n◆将自己的战斗宝可梦与备战宝可梦互换。\n\n◆在这个回合，自己宝可梦所使用的招式，给对手战斗场上的「宝可梦【ex】・V」造成的伤害「+30」。",
+    "text": "这张卡牌，从2个效果中选择1个使用。\n\n◆将自己的战斗宝可梦与备战宝可梦互换。\n\n◆在这个回合，自己宝可梦所使用的招式，给对手战斗场上的「宝可梦【ex】・V」造成的伤害「+30」。"
+  },
+  "blackbelt": {
+    "name": "空手道王的修炼",
+    "set": "CSV9.5C",
+    "cardIndex": "188",
+    "image": "./assets/cards/blackbelt.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/188",
+    "rawText": "在这个回合，自己宝可梦所使用的招式，给对手战斗场上的「宝可梦【ex】」造成的伤害「+40」。",
+    "text": "在这个回合，自己宝可梦所使用的招式，给对手战斗场上的「宝可梦【ex】」造成的伤害「+40」。"
+  },
+  "artazon": {
+    "name": "深钵镇",
+    "set": "CSVM1aC",
+    "cardIndex": "032",
+    "image": "./assets/cards/artazon.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM1aC/032",
+    "rawText": "双方玩家，每次在自己的回合有1次机会，可选择自己牌库中的1张【基础】宝可梦（除「拥有规则的宝可梦」外），放于备战区。并重洗牌库。",
+    "text": "双方玩家，每次在自己的回合有1次机会，可选择自己牌库中的1张【基础】宝可梦（除「拥有规则的宝可梦」外），放于备战区。并重洗牌库。"
+  },
+  "grounds": {
+    "name": "祭典会场",
+    "set": "CSV9.5C",
+    "cardIndex": "201",
+    "image": "./assets/cards/grounds.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/201",
+    "rawText": "双方所有身上附着了能量的宝可梦，不会陷入特殊状态，已经处于的特殊状态，也全部恢复。",
+    "text": "双方所有身上附着了能量的宝可梦，不会陷入特殊状态，已经处于的特殊状态，也全部恢复。"
+  },
+  "candy": {
+    "name": "神奇糖果",
+    "set": "CSVM1aC",
+    "cardIndex": "016",
+    "image": "./assets/cards/candy.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM1aC/016",
+    "rawText": "选择自己手牌中的1张【2阶进化】宝可梦，放于自己场上能够进化成该宝可梦的【基础】宝可梦身上，跳过【1阶进化】进行进化。（在自己最初的回合，以及对这个回合刚出场的宝可梦无法使用。）",
+    "text": "选择自己手牌中的1张【2阶进化】宝可梦，放于自己场上能够进化成该宝可梦的【基础】宝可梦身上，跳过【1阶进化】进行进化。（在自己最初的回合，以及对这个回合刚出场的宝可梦无法使用。）"
+  },
+  "catcher": {
+    "name": "反击捕捉器",
+    "set": "CSVM1aC",
+    "cardIndex": "011",
+    "image": "./assets/cards/catcher.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM1aC/011",
+    "rawText": "这张卡牌，只有在自己的剩余奖赏卡张数，比对手的剩余奖赏卡张数多时才可使用。\n\n选择对手的1只备战宝可梦，将其与战斗宝可梦互换。",
+    "text": "这张卡牌，只有在自己的剩余奖赏卡张数，比对手的剩余奖赏卡张数多时才可使用。\n\n选择对手的1只备战宝可梦，将其与战斗宝可梦互换。"
+  },
+  "ultra": {
+    "name": "高级球",
+    "set": "CSVM1aC",
+    "cardIndex": "015",
+    "image": "./assets/cards/ultra.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM1aC/015",
+    "rawText": "这张卡牌，只有将自己的2张手牌放于弃牌区后才可使用。\n\n选择自己牌库中的1张宝可梦，在给对手看过之后，加入手牌。并重洗牌库。",
+    "text": "这张卡牌，只有将自己的2张手牌放于弃牌区后才可使用。\n\n选择自己牌库中的1张宝可梦，在给对手看过之后，加入手牌。并重洗牌库。"
+  },
+  "rod": {
+    "name": "厉害钓竿",
+    "set": "CSVM1aC",
+    "cardIndex": "012",
+    "image": "./assets/cards/rod.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM1aC/012",
+    "rawText": "选择自己弃牌区中的宝可梦和基本能量合计最多3张，在给对手看过之后，放回牌库并重洗牌库。",
+    "text": "选择自己弃牌区中的宝可梦和基本能量合计最多3张，在给对手看过之后，放回牌库并重洗牌库。"
+  },
+  "energysearch": {
+    "name": "能量输送",
+    "set": "CSVH5C",
+    "cardIndex": "036",
+    "image": "./assets/cards/energysearch.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVH5C/036",
+    "rawText": "选择自己牌库中的1张基本能量，在给对手看过之后，加入手牌。并重洗牌库。",
+    "text": "选择自己牌库中的1张基本能量，在给对手看过之后，加入手牌。并重洗牌库。"
+  },
+  "poffin": {
+    "name": "友好宝芬",
+    "set": "CSVM1aC",
+    "cardIndex": "013",
+    "image": "./assets/cards/poffin.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM1aC/013",
+    "rawText": "选择自己牌库中，最多2张HP在「70」及以下的【基础】宝可梦，放于备战区。并重洗牌库。",
+    "text": "选择自己牌库中，最多2张HP在「70」及以下的【基础】宝可梦，放于备战区。并重洗牌库。"
+  },
+  "picnic": {
+    "name": "野餐篮",
+    "set": "CSVM2aC",
+    "cardIndex": "020",
+    "image": "./assets/cards/picnic.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM2aC/020",
+    "rawText": "将双方所有宝可梦的HP，各回复「30」。",
+    "text": "将双方所有宝可梦的HP，各回复「30」。"
+  },
+  "stamp": {
+    "name": "不公印章",
+    "set": "CSV8C",
+    "cardIndex": "173",
+    "image": "./assets/cards/stamp.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV8C/173",
+    "rawText": "这张卡牌，只有在上一个对手的回合，自己的宝可梦【昏厥】时才可使用。\n\n双方玩家，各将所有手牌放回牌库并重洗牌库。然后，自己从牌库上方抽取5张卡牌，对手从牌库上方抽取2张卡牌。",
+    "text": "这张卡牌，只有在上一个对手的回合，自己的宝可梦【昏厥】时才可使用。\n\n双方玩家，各将所有手牌放回牌库并重洗牌库。然后，自己从牌库上方抽取5张卡牌，对手从牌库上方抽取2张卡牌。"
+  },
+  "bug": {
+    "name": "捕虫套装",
+    "set": "CSV9.5C",
+    "cardIndex": "170",
+    "image": "./assets/cards/bug.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/170",
+    "rawText": "查看自己牌库上方7张卡牌，选择其中的【草】宝可梦和「基本【草】能量」合计最多2张，在给对手看过之后，加入手牌。将剩余的卡牌放回牌库并重洗牌库。",
+    "text": "查看自己牌库上方7张卡牌，选择其中的【草】宝可梦和「基本【草】能量」合计最多2张，在给对手看过之后，加入手牌。将剩余的卡牌放回牌库并重洗牌库。"
+  },
+  "stretcher": {
+    "name": "夜间担架",
+    "set": "CSV9.5C",
+    "cardIndex": "171",
+    "image": "./assets/cards/stretcher.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/171",
+    "rawText": "选择自己弃牌区中的1张宝可梦或1张基本能量，在给对手看过之后，加入手牌。",
+    "text": "选择自己弃牌区中的1张宝可梦或1张基本能量，在给对手看过之后，加入手牌。"
+  },
+  "pad": {
+    "name": "宝可平板",
+    "set": "30thDC",
+    "cardIndex": "031",
+    "image": "./assets/cards/pad.png",
+    "sourceUrl": "https://tcg.mik.moe/card/30thDC/031",
+    "rawText": "选择自己牌库中的1张宝可梦（除「拥有规则的宝可梦」外），在给对手看过之后加入手牌。并重洗牌库。",
+    "text": "选择自己牌库中的1张宝可梦（除「拥有规则的宝可梦」外），在给对手看过之后加入手牌。并重洗牌库。"
+  },
+  "tm": {
+    "name": "招式学习器 进化",
+    "set": "CSV9.5C",
+    "cardIndex": "180",
+    "image": "./assets/cards/tm.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/180",
+    "rawText": "身上放有这张卡牌的宝可梦，可以使用这张卡牌上的招式。[需要满足使用招式所需能量。]\n放于宝可梦身上的这张卡牌，将在自己的回合结束时被放于弃牌区。\n\n【无】 进化\n选择自己最多2只备战宝可梦，从自己牌库中选择从该宝可梦进化而来的卡牌各1张，各放于其身上进行进化。并重洗牌库。",
+    "text": "身上放有这张卡牌的宝可梦，可以使用这张卡牌上的招式。[需要满足使用招式所需能量。]\n放于宝可梦身上的这张卡牌，将在自己的回合结束时被放于弃牌区。\n\n【无】 进化\n选择自己最多2只备战宝可梦，从自己牌库中选择从该宝可梦进化而来的卡牌各1张，各放于其身上进行进化。并重洗牌库。"
+  },
+  "maxbelt": {
+    "name": "极限腰带",
+    "set": "CSV9.5C",
+    "cardIndex": "179",
+    "image": "./assets/cards/maxbelt.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/179",
+    "rawText": "身上放有这张卡牌的宝可梦所使用的招式，给对手战斗场上的「宝可梦【ex】」造成的伤害「+50」。",
+    "text": "身上放有这张卡牌的宝可梦所使用的招式，给对手战斗场上的「宝可梦【ex】」造成的伤害「+50」。"
+  },
+  "brave": {
+    "name": "英勇手镯",
+    "set": "CSV10.6C",
+    "cardIndex": "082",
+    "image": "./assets/cards/brave.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10.6C/082",
+    "rawText": "身上放有这张卡牌的宝可梦（除「拥有规则的宝可梦」外）所使用的招式给对手战斗场上的「宝可梦【ex】」造成的伤害「+30」。",
+    "text": "身上放有这张卡牌的宝可梦（除「拥有规则的宝可梦」外）所使用的招式给对手战斗场上的「宝可梦【ex】」造成的伤害「+30」。"
+  },
+  "vitality": {
+    "name": "活力头带",
+    "set": "CSVM1aC",
+    "cardIndex": "019",
+    "image": "./assets/cards/vitality.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM1aC/019",
+    "rawText": "身上放有这张卡牌的宝可梦所使用的招式，给对手的战斗宝可梦造成的伤害「+10」。",
+    "text": "身上放有这张卡牌的宝可梦所使用的招式，给对手的战斗宝可梦造成的伤害「+10」。"
+  },
+  "balloon": {
+    "name": "气球",
+    "set": "CSV10.5C",
+    "cardIndex": "082",
+    "image": "./assets/cards/balloon.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10.5C/082",
+    "rawText": "身上放有这张卡牌的宝可梦【撤退】所需能量减少2个。",
+    "text": "身上放有这张卡牌的宝可梦【撤退】所需能量减少2个。"
+  },
+  "fire": {
+    "name": "基本火能量",
+    "set": "CSVH5C",
+    "cardIndex": "FIR",
+    "image": "./assets/cards/fire.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVH5C/FIR",
+    "rawText": ""
+  },
+  "dark": {
+    "name": "基本恶能量",
+    "set": "30thDC",
+    "cardIndex": "DAR",
+    "image": "./assets/cards/dark.png",
+    "sourceUrl": "https://tcg.mik.moe/card/30thDC/DAR",
+    "rawText": ""
+  },
+  "grass": {
+    "name": "基本草能量",
+    "set": "CSVH5C",
+    "cardIndex": "GRA",
+    "image": "./assets/cards/grass.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVH5C/GRA",
+    "rawText": ""
+  },
+  "jet": {
+    "name": "喷射能量",
+    "set": "CSV9.5C",
+    "cardIndex": "206",
+    "image": "./assets/cards/jet.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/206",
+    "rawText": "只要这张卡牌，被附着于宝可梦身上，就被视作1个【无】能量。\n\n当将这张卡牌从手牌附着于备战宝可梦身上时，将该宝可梦与战斗宝可梦互换。",
+    "text": "只要这张卡牌，被附着于宝可梦身上，就被视作1个【无】能量。\n\n当将这张卡牌从手牌附着于备战宝可梦身上时，将该宝可梦与战斗宝可梦互换。"
+  },
+  "mist": {
+    "name": "薄雾能量",
+    "set": "CSVM1aC",
+    "cardIndex": "033",
+    "image": "./assets/cards/mist.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM1aC/033",
+    "rawText": "只要这张卡牌，被附着于宝可梦身上，就被视作1个【无】能量。\n\n身上附着了这张卡牌的宝可梦，不受到对手宝可梦所使用的招式的效果影响。（已经受到的效果，不会消失。）",
+    "text": "只要这张卡牌，被附着于宝可梦身上，就被视作1个【无】能量。\n\n身上附着了这张卡牌的宝可梦，不受到对手宝可梦所使用的招式的效果影响。（已经受到的效果，不会消失。）"
+  }
+};

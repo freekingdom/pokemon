@@ -1,0 +1,40 @@
+/* Local, complete Simplified Chinese card faces. Keep printed text uncropped. */
+.card.scan{padding:0;border:0;background:transparent;box-shadow:none;overflow:visible;align-items:center;justify-content:center}
+.card.scan:hover{background:transparent;filter:drop-shadow(0 0 4px #b9f2d970)}
+.scan-image{display:block;width:100%;height:100%;object-fit:contain;border-radius:7px;filter:drop-shadow(0 3px 5px #0005)}
+.card.scan .damage-badge{top:21px;right:4px;font-size:12px;padding:4px 6px;box-shadow:0 2px 5px #0005}
+.card.scan .attachments{bottom:9px;left:5px;right:5px;justify-content:center;gap:2px;z-index:2}
+.card.scan .hpbar{position:absolute;bottom:2px;left:8px;right:8px;height:5px;background:#18342c88}
+.card.scan .chip{top:41px;left:4px;z-index:2;background:#ecd892;color:#3d2f19}
+.tool-badge{display:inline-block;background:#eee6c8;color:#3d341e;padding:2px 4px;font-size:10px;border-radius:4px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bench .card.scan .damage-badge{font-size:10px;top:17px;padding:2px 4px}
+.bench .card.scan .attachments{bottom:6px}
+.bench .tool-badge{font-size:9px;padding:1px 3px}
+.inspect-card .card.scan{width:178px;height:249px}
+.inspect-card .card.scan .attachments{bottom:14px}
+.zoom-card{display:flex;justify-content:center;margin:20px 0}
+.zoom-card img{display:block;width:100%;max-width:390px;height:auto;border-radius:13px}
+.choice-titlebar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.choice-titlebar button{flex-shrink:0}
+.pending-choice-bar{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 24px;background:#203d3c;border-bottom:1px solid #a8ecc659;font-size:15px}
+.pending-choice-bar small{display:block;color:#b2ccc6;font-size:13px;margin-top:4px}
+.pending-choice-bar button{flex-shrink:0}
+.damage-preview{margin-top:12px;padding:12px;border:1px solid #a8ecc638;border-radius:10px;background:#a8ecc608}
+.damage-preview-label{color:var(--mint);font-size:13px;font-weight:600;margin-bottom:9px}
+.damage-target+.damage-target{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+.damage-target-title{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px;color:#d5e6e3}
+.damage-target-title>span{line-height:1.6}
+.damage-target-title>strong{font-size:30px;color:var(--orange);white-space:nowrap;line-height:1.2}
+.damage-target-title small{font-size:12px;margin-left:5px;font-weight:500;color:#c0c9c9}
+.damage-breakdown{display:grid;gap:6px;margin:12px 0;font-size:13px;color:#b6c9ce}
+.damage-breakdown>div{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.damage-breakdown b{white-space:nowrap;font-weight:600;color:#d6ece5}
+.damage-hp{font-size:14px;line-height:1.8;color:#c7d7da}
+.ko-label{color:#ffad8c}
+.damage-note,.attack-row .damage-note{font-size:12px;line-height:1.7;color:#a8bebf;margin:8px 0 0}
+.choice-hint{display:block;max-width:140px;font-size:12px;line-height:1.7;color:#bfe3cf;margin-top:5px;text-align:center}
+@media(max-width:480px){.pending-choice-bar{padding:10px 12px;font-size:14px}.choice-titlebar .eyebrow{font-size:11px;letter-spacing:1px}.choice-titlebar button{font-size:12px}}
+.deck-hero .hero-img.cn-hero{width:210px;height:294px;right:16px;bottom:0;transform:rotate(12deg)}
+.deck-hero.grass .hero-img.cn-hero{width:190px;height:266px;right:0;bottom:0;transform:rotate(12deg)}
+.deck-hero .hero-small.cn-hero{width:145px;height:203px;right:145px;bottom:-12px;object-fit:contain;transform:rotate(-9deg)}
+@media(max-width:680px){.inspect-card .card.scan{width:120px;height:168px}.deck-hero .hero-img.cn-hero{width:135px;height:189px;right:-15px;bottom:40px}.deck-hero.grass .hero-img.cn-hero{width:130px;height:182px;right:-12px;bottom:42px}.card.scan .damage-badge{font-size:10px}.bench .card.scan .damage-badge{font-size:9px;padding:2px}.bench .card.scan .attachments{bottom:4px}.bench .tool-badge{font-size:8px}.card.scan .hpbar{height:4px;bottom:0}}

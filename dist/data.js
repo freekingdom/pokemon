@@ -1,0 +1,75 @@
+import {CARD_PRINTS} from './card-prints.js';
+const P=(name,set,num,type,hp,stage,from,retreat,attacks,ability=null,extra={})=>({name,set,num,type,hp,stage,from,retreat,attacks,ability,kind:'pokemon',...extra});
+const A=(name,cost,damage=0,effect='',text='')=>({name,cost,damage,effect,text});
+const B=(name,effect,text)=>({name,effect,text});
+const T=(name,kind,text,extra={})=>({name,kind,text,...extra});
+export const CARDS={
+ charmander:P('小火龙','CSVM1aC',4,'R',70,0,null,1,[A('烧光','R',0,'stadium','将场上的竞技场弃掉。'),A('吐火','RR',30)],null,{weak:'W'}),
+ chiyu:P('古玉鱼','CSVH5C',1004,'R',110,0,null,1,[A('闪焰生成','R',0,'flare','从弃牌区选最多2张基本火能量，附于自己的1只宝可梦。'),A('嫉妒的业火','RR',50,'revenge','若上个对手回合自己的宝可梦被招式伤害击倒，追加90伤害。')],null,{weak:'W'}),
+ charmeleon151:P('火恐龙','151C',5,'R',100,1,'小火龙',2,[A('火焰','R',20),A('大字爆炎','RRR',90,'discard1','弃掉这只宝可梦的1个能量。')],null,{weak:'W'}),
+ charmeleon:P('火恐龙','CSVM1aC',5,'R',90,1,'小火龙',2,[A('火焰','RR',50)],B('火焰之幕','veil','防止对手招式对这只宝可梦的所有效果（伤害除外）。'),{weak:'W'}),
+ psyduck:P('可达鸭','CSV10C',54,'W',70,0,null,1,[A('冲撞','CC',20)],B('湿气','damp','场上双方会使自身昏厥的特性全部消失。'),{weak:'L'}),
+ psyduckPromo:P('可达鸭','SV-P',54,'W',70,0,null,1,[A('冲撞','CC',20)],B('湿气','damp','场上双方会使自身昏厥的特性全部消失。'),{weak:'L'}),
+ munkidori:P('愿增猿','SV-P',1014,'P',110,0,null,1,[A('念力扭曲','PC',60,'confuse','使对手战斗宝可梦混乱。')],B('亢奋脑力','adrena','每回合1次，附有恶能量时，将己方1只宝可梦的最多3个伤害指示物移至对手1只宝可梦。'),{weak:'D',resist:'F'}),
+ fez:P('吉雉鸡ex','CSVM2aC',1016,'D',210,0,null,1,[A('残忍箭矢','CCC',100,'snipe','对手的1只宝可梦受到100伤害，备战不计算弱点与抗性。')],B('化危为吉','flip','上个对手回合己方有宝可梦昏厥时，抽3张。每回合双方各最多使用1次此同名特性。'),{weak:'F',ex:true}),
+ charizard:P('喷火龙ex','CSV5C',6,'D',330,2,'火恐龙',2,[A('燃烧黑暗','RR',180,'darkness','对手每已拿取1张奖赏卡，追加30伤害。')],B('烈炎支配','infernal','从手牌进化时可从牌库选择最多3张基本火能量，任意附给己方宝可梦。'),{weak:'G',ex:true,tera:true}),
+ tatsugiri:P('米立龙','CBB5C',978,'N',70,0,null,1,[A('冲浪','RW',50)],B('揽客','attract','每回合1次，在战斗场时查看牌库顶6张，选1张支援者加入手牌，其余洗回牌库。')),
+ pidgey:P('波波','CSVM1aC',16,'C',50,0,null,1,[A('呼朋引伴','C',0,'family','从牌库选择最多2只基础宝可梦放入备战区。'),A('撞击','CC',20)],null,{weak:'L',resist:'F'}),
+ pidgey2:P('波波','CSV4C',16,'C',60,0,null,1,[A('起风','C',20)],null,{weak:'L',resist:'F'}),
+ pidgeotto:P('比比鸟','CSVM1aC',17,'C',80,1,'波波',0,[A('拍落','C',20)],null,{weak:'L',resist:'F'}),
+ pidgeot:P('大比鸟ex','CSVM1aC',18,'C',280,2,'比比鸟',0,[A('狂风呼啸','CC',120,'guststadium','可以弃掉场上的竞技场。')],B('音速搜索','quick','每回合1次，从牌库选任意1张加入手牌后洗牌。同名特性每回合最多1次。'),{weak:'L',resist:'F',ex:true}),
+ applinDragon:P('啃果虫','CSV8C',840,'N',40,0,null,1,[A('找朋友','C',0,'friend','从牌库选择1张宝可梦加入手牌。'),A('滚动冲撞','GR',30)]),
+ applinGrass:P('啃果虫','CSV9.5C',840,'G',40,0,null,1,[A('喷射液','G',20)],null,{weak:'R'}),
+ shaymin:P('谢米','CSV10C',492,'G',80,0,null,1,[A('踢倒','CC',30)],B('花之纱幔','flower','防止对手招式对己方备战区没有规则框的宝可梦造成的所有伤害。'),{weak:'R'}),
+ grookey:P('敲音猴','30thP',810,'G',70,0,null,1,[A('木枝突刺','GG',40)],null,{weak:'R'}),
+ dipplin:P('裹蜜虫','CSV9.5C',1011,'G',80,1,'啃果虫',2,[A('朋友环','G',0,'wave','造成己方备战宝可梦数量×20的伤害。')],B('祭典乐舞','festival','祭典会场在场时，可连续使出这只宝可梦自身的招式2次。首次击倒对手时，等对方补位后再攻击。'),{weak:'R'}),
+ thwackey:P('啪咚猴','CSV9.5C',811,'G',100,1,'敲音猴',2,[A('拍打','GG',50)],B('咚咚大鼓','groove','每回合1次，战斗宝可梦拥有祭典乐舞特性时，从牌库选任意1张加入手牌后洗牌。'),{weak:'R'}),
+ goldeen:P('角金鱼','CSV9.5C',118,'W',50,0,null,1,[A('潮旋','CC',10,'whirlpool','投币，正面则弃掉对手战斗宝可梦的1个能量。')],B('祭典乐舞','festival','祭典会场在场时，可连续使用自身的招式2次。'),{weak:'L'}),
+ seaking:P('金鱼王','CSV9.5C',119,'W',110,1,'角金鱼',1,[A('快速抽牌','C',60,'draw2','抽2张牌。')],B('祭典乐舞','festival','祭典会场在场时，可连续使用自身的招式2次。'),{weak:'L'}),
+ arven:T('派帕','supporter','从牌库选择最多1张物品与最多1张宝可梦道具，加入手牌后洗牌。'),
+ iono:T('奇树','supporter','双方将手牌洗匀放在牌库底，然后各抽取自己剩余奖赏卡数量的牌。'),
+ boss:T('老大的指令','supporter','选择对手的1只备战宝可梦，与其战斗宝可梦交换。'),
+ turo:T('弗图博士的剧本','supporter','将己方1只宝可梦及其进化前的宝可梦放回手牌，附着的能量和道具弃掉。'),
+ lillie:T('莉莉艾的决心','supporter','将手牌洗回牌库，抽6张牌。自己的奖赏卡正好剩6张时，改为抽8张。'),
+ lana:T('水莲的照顾','supporter','从弃牌区选择合计最多3张没有规则框的宝可梦与基本能量，加入手牌。'),
+ kieran:T('乌栗','supporter','选择1项：交换己方战斗宝可梦；或本回合对对手战斗宝可梦ex／V造成的招式伤害增加30。'),
+ blackbelt:T('空手道王的修炼','supporter','本回合己方招式对对手战斗宝可梦ex的伤害增加40（计算弱点与抗性前）。'),
+ artazon:T('深钵镇','stadium','双方每回合各1次，从牌库选择1只没有规则框的基础宝可梦，放入备战区。'),
+ grounds:T('祭典会场','stadium','双方附有能量的宝可梦恢复所有特殊状态，并不会陷入特殊状态。'),
+ candy:T('神奇糖果','item','从手牌将2阶进化宝可梦直接放到对应的基础宝可梦上。首回合或本回合刚登场的基础宝可梦不能使用。'),
+ catcher:T('反击捕捉器','item','仅己方剩余奖赏卡比对方多时可用。将对方1只备战宝可梦与其战斗宝可梦交换。'),
+ ultra:T('高级球','item','先弃掉其他2张手牌，再从牌库检索1张宝可梦加入手牌，之后洗牌。'),
+ rod:T('厉害钓竿','item','从弃牌区选合计最多3张宝可梦与基本能量，洗回牌库。'),
+ energysearch:T('能量输送','item','从牌库选择1张基本能量加入手牌后洗牌。'),
+ poffin:T('友好宝芬','item','从牌库选择最多2只HP不超过70的基础宝可梦，放入备战区。'),
+ picnic:T('野餐篮','item','双方所有宝可梦各恢复30HP。'),
+ stamp:T('不公印章','item','仅上个对手回合己方有宝可梦昏厥时可用。双方手牌各洗回牌库，自己抽5张，对手抽2张。',{ace:true}),
+ bug:T('捕虫套装','item','查看牌库顶7张，选合计最多2张草属性宝可梦与基本草能量，加入手牌，其余洗回牌库。'),
+ stretcher:T('夜间担架','item','从弃牌区选1张宝可梦或基本能量，加入手牌。'),
+ pad:T('宝可平板','item','从牌库选1张没有规则框的宝可梦加入手牌，之后洗牌。'),
+ tm:T('招式学习器 进化','tool','获得招式「进化」：1无色能量，从牌库选择最多2张能分别进化己方备战宝可梦的卡，使其进化。回合结束时弃掉此道具。'),
+ maxbelt:T('极限腰带','tool','对对手战斗宝可梦ex造成的招式伤害增加50（计算弱点与抗性前）。',{ace:true}),
+ brave:T('英勇手镯','tool','附着于没有规则框的宝可梦时，对对手战斗宝可梦ex造成的招式伤害增加30。'),
+ vitality:T('活力头带','tool','对对手战斗宝可梦造成的招式伤害增加10。'),
+ balloon:T('气球','tool','撤退费用减少2。'),
+ fire:T('基本火能量','energy','提供1个火能量。',{energy:'R',basic:true,type:'R'}),
+ dark:T('基本恶能量','energy','提供1个恶能量。',{energy:'D',basic:true,type:'D'}),
+ grass:T('基本草能量','energy','提供1个草能量。',{energy:'G',basic:true,type:'G'}),
+ jet:T('喷射能量','energy','提供1个无色能量。从手牌附到备战宝可梦时，将它与战斗宝可梦交换。',{energy:'C',type:'C'}),
+ mist:T('薄雾能量','energy','提供1个无色能量，防止对手招式对所附宝可梦的所有效果（伤害除外）。',{energy:'C',type:'C'}),
+};
+for(const [key,c] of Object.entries(CARDS)){
+ const print=CARD_PRINTS[key];
+ if(print){
+  const {attacks,ability,...metadata}=print;Object.assign(c,metadata);
+  if(attacks)c.attacks=attacks.map((a,i)=>{const original=c.attacks[i]||{}, {damageBase,...rest}=a;return {...original,...rest,damage:damageBase??original.damage??0};});
+  if(c.kind==='pokemon')c.ability=ability?{...c.ability,...ability}:null;
+ }
+ c.key=key;
+}
+export const DECKS=[
+ {name:'炽焰喷火龙',subtitle:'烈炎支配 · 音速搜索',color:'fire',ace:'maxbelt',list:{charmander:3,chiyu:1,charmeleon151:1,charmeleon:1,psyduck:1,munkidori:1,fez:1,charizard:2,tatsugiri:1,pidgey:1,pidgey2:1,pidgeotto:2,pidgeot:2,arven:3,iono:2,boss:2,turo:1,lillie:4,artazon:2,candy:3,catcher:1,ultra:4,rod:2,energysearch:1,poffin:4,tm:2,maxbelt:1,dark:1,fire:6,jet:2,mist:1}},
+ {name:'祭典乐舞',subtitle:'朋友环 · 咚咚大鼓',color:'grass',ace:'stamp',list:{applinDragon:2,applinGrass:2,shaymin:1,grookey:4,dipplin:3,thwackey:4,goldeen:2,psyduckPromo:1,seaking:1,iono:1,boss:2,lana:1,kieran:3,blackbelt:1,lillie:4,grounds:4,picnic:1,poffin:4,stamp:1,bug:3,stretcher:1,pad:4,balloon:1,vitality:1,brave:2,grass:5,jet:1}}
+];
+export const TYPES={R:'火',G:'草',W:'水',D:'恶',P:'超',L:'雷',F:'斗',C:'无色',N:'龙'};
+export const KIND={pokemon:'宝可梦',supporter:'支援者',item:'物品',tool:'宝可梦道具',stadium:'竞技场',energy:'能量'};
