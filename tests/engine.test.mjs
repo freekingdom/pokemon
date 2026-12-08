@@ -29,9 +29,9 @@ test('TM evolves newly played bench on second player first turn, no hand-play ab
 test('deck-out only at start of turn; drawing last deck with effect is allowed',async()=>{const g=battle(),p=g.p();p.deck=[];g.draw(p,3);assert.equal(g.s.phase,'play');g.s.current=1;await g.act({type:'end'},choose);assert.equal(g.s.phase,'finished');assert.equal(g.s.winner,1);});
 test('KO condition tracks previous opponent turn only, not an earlier own-turn KO',()=>{const g=battle(),p=g.p();p.koTurn=3;p.damageKoTurn=3;g.s.turn=6;g.beginTurn();assert.equal(p.lastKO,false);p.koTurn=7;g.s.turn=7;g.beginTurn();assert.equal(p.lastKO,true);assert.equal(p.lastDamageKO,false);});
 test('many complete setup and pass-turn games conserve 120 cards',async()=>{for(let seed=1;seed<35;seed++){const g=new Game(null,rng(seed));g.newGame(seed%2);for(let i=0;i<2;i++){const c=g.p().hand.find(c=>def(c).stage===0);await g.act({type:'play',id:c.id},choose);await g.act({type:'ready'},choose);}let n=0;while(g.s.phase==='play'&&n++<130){assert.equal(cardCount(g),120);await g.act({type:'end'},choose);}assert.equal(g.s.phase,'finished');assert.equal(cardCount(g),120);}});
-test('all 53 prints match retained Chinese source stats, attack text, and local PNGs',()=>{
+test('all 55 prints match retained Chinese source stats, attack text, and local PNGs',()=>{
  const source=JSON.parse(fs.readFileSync(new URL('../dist/card-source.json',import.meta.url),'utf8'));
- assert.equal(Object.keys(source.cards).length,53);
+ assert.equal(Object.keys(source.cards).length,55);
  for(const [key,c]of Object.entries(CARDS)){
   const r=source.cards[key],d=r.data,p=d.pokemonAttr;
   assert.equal(c.name,d.name,key);assert.equal(c.set,r.setCode,key);assert.equal(c.cardIndex,r.cardIndex,key);
@@ -85,3 +85,33 @@ test('snipe preview covers every target and the target selector carries matching
 test('dynamic damage and Festival second attack are previewed per hit',()=>{const g=battle(),p=g.p(),o=g.opp();p.active=g.makeMon(card('charizard'));o.prizes.splice(0,4);assert.equal(g.previewAttack(0).targets[0].base,300);p.active=g.makeMon(card('chiyu'));p.lastDamageKO=false;assert.equal(g.previewAttack(1).targets[0].base,50);p.lastDamageKO=true;assert.equal(g.previewAttack(1).targets[0].base,140);p.active=g.makeMon(card('dipplin'));p.bench=[g.makeMon(card('grookey'))];g.s.stadium={card:card('grounds'),owner:0};const first=g.previewAttack(0);p.flags.combo=true;const second=g.previewAttack(0);assert.equal(first.targets[0].damage,second.targets[0].damage);assert.ok(first.notes.some(n=>n.includes('只计算一击')));assert.ok(second.notes.some(n=>n.includes('第二次攻击')));});
 test('non-damage and confusion previews do not imply guaranteed damage',()=>{const g=battle(),p=g.p();p.active=g.makeMon(card('pidgey'));p.active.tool=card('maxbelt');p.flags.bonus=40;const family=g.previewAttack(0);assert.equal(family.targets[0].damage,0);assert.equal(family.noDamage,true);p.active=g.makeMon(card('charizard'));p.active.status='confused';assert.ok(g.previewAttack(0).notes.some(n=>n.includes('反面时攻击失败')));});
 test('resistance in the shared damage calculation cannot turn damage into healing',()=>{const g=battle(),p=g.p(),o=g.opp();const original=CARDS.tatsugiri.type;try{CARDS.tatsugiri.type='F';p.active=g.makeMon(card('tatsugiri'));o.active=g.makeMon(card('pidgeot'));const hit=g.calculateDamage(p.active,o.active,20);assert.equal(hit.damage,0);assert.equal(hit.hpLoss,0);assert.equal(hit.hpAfter,280);assert.ok(hit.steps.some(s=>s.operation==='subtract'&&s.amount===30));}finally{CARDS.tatsugiri.type=original;}});
+
+test('Rellor matches the requested CSV9C 016 print and Collect draws only available cards',async()=>{
+ assert.equal(CARDS.rellor.set,'CSV9C');assert.equal(CARDS.rellor.cardIndex,'016');assert.equal(CARDS.rellor.hp,40);
+ assert.deepEqual(CARDS.rellor.attacks.map(a=>[a.name,a.cost,a.damage]),[['招来','C',0],['滚动','G',10]]);
+ const g=battle(),p=g.p(),o=g.opp();p.active=g.makeMon(card('rellor'));p.active.energies=[card('grass')];p.deck=[card('rabsca')];
+ const before=o.active.damage;assert.equal(g.previewAttack(0).noDamage,true);await g.act({type:'attack',index:0},choose);
+ assert.equal(p.hand.at(-1).key,'rabsca');assert.equal(p.deck.length,0);assert.equal(o.active.damage,before);assert.equal(g.s.current,1);assert.equal(g.s.phase,'play');
+});
+test('Rabsca evolves from Rellor and Psychic preview matches attached-energy scaling and weakness',async()=>{
+ const g=battle(),p=g.p(),o=g.opp();p.active=g.makeMon(card('rellor'));p.active.born=1;p.active.energies=[card('grass')];
+ await play(g,'rabsca',choose);assert.equal(top(p.active).name,'虫甲圣');assert.equal(top(p.active).hp,70);
+ o.active=g.makeMon(card('charizard'));o.active.energies=[card('fire'),card('fire'),card('jet')];p.active.tool=card('brave');
+ const preview=g.previewAttack(0);assert.equal(preview.targets[0].damage,(10+3*30+30)*2);assert.ok(preview.baseLabel.includes('3个能量'));
+ await g.act({type:'attack',index:0},choose);assert.equal(o.active.damage,preview.targets[0].damage);
+});
+test('Spherical Shield protects all benched Pokemon including ex and itself, but not the Active',async()=>{
+ const g=battle(),p=g.p(),o=g.opp();p.active=g.makeMon(card('fez'));p.active.energies=[card('grass'),card('grass'),card('grass')];
+ const shield=g.makeMon(card('rabsca')),ex=g.makeMon(card('pidgeot'));o.bench=[shield,ex];
+ const preview=g.previewAttack(0);assert.equal(preview.targets.find(t=>t.targetId===ex.id).damage,0);assert.equal(preview.targets.find(t=>t.targetId===shield.id).damage,0);assert.equal(preview.targets[0].damage,100);
+ assert.ok(preview.targets.find(t=>t.targetId===ex.id).steps.some(s=>s.label.includes('球形护盾')));assert.equal(g.protectedEffect(ex),true);assert.equal(g.protectedEffect(o.active),false);
+ await g.act({type:'attack',index:0},async spec=>spec.options.filter(x=>x.id===ex.id).map(x=>x.id));assert.equal(ex.damage,0);
+ o.bench=[ex];o.active=shield;assert.equal(g.calculateDamage(p.active,ex,100,true).damage,0);assert.equal(g.calculateDamage(p.active,shield,100).damage,100);
+ o.active=g.makeMon(card('dipplin'));assert.equal(g.calculateDamage(p.active,ex,100,true).damage,100);assert.equal(g.protectedEffect(ex),false);
+});
+test('Spherical Shield does not block Adrena-Brain ability damage counters',async()=>{
+ const g=battle(),p=g.p(),o=g.opp();p.active=g.makeMon(card('munkidori'));p.active.energies=[card('dark')];p.active.damage=30;
+ o.bench=[g.makeMon(card('rabsca')),g.makeMon(card('pidgeot'))];const target=o.bench[1];
+ await g.act({type:'ability',id:p.active.id},async spec=>spec.title.includes('对方')?[target.id]:spec.title.includes('数量')?['3']:[p.active.id]);
+ assert.equal(target.damage,30);assert.equal(p.active.damage,0);
+});

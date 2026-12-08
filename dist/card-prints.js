@@ -899,5 +899,65 @@ export const CARD_PRINTS = {
     "sourceUrl": "https://tcg.mik.moe/card/CSVM1aC/033",
     "rawText": "只要这张卡牌，被附着于宝可梦身上，就被视作1个【无】能量。\n\n身上附着了这张卡牌的宝可梦，不受到对手宝可梦所使用的招式的效果影响。（已经受到的效果，不会消失。）",
     "text": "只要这张卡牌，被附着于宝可梦身上，就被视作1个【无】能量。\n\n身上附着了这张卡牌的宝可梦，不受到对手宝可梦所使用的招式的效果影响。（已经受到的效果，不会消失。）"
+  },
+  "rellor": {
+    "name": "虫滚泥",
+    "set": "CSV9C",
+    "cardIndex": "016",
+    "image": "./assets/cards/rellor.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9C/016",
+    "rawText": "【无】 招来 \n从自己牌库上方抽取1张卡牌。\n\n【草】 滚动 10\n\n\n",
+    "hp": 40,
+    "type": "G",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "R",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "招来",
+        "cost": "C",
+        "damageText": "",
+        "damageBase": null,
+        "text": "从自己牌库上方抽取1张卡牌。"
+      },
+      {
+        "name": "滚动",
+        "cost": "G",
+        "damageText": "10",
+        "damageBase": 10,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "rabsca": {
+    "name": "虫甲圣",
+    "set": "CSV9.5C",
+    "cardIndex": "016",
+    "image": "./assets/cards/rabsca.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/016",
+    "rawText": "特性: 球形护盾\n只要这只宝可梦在场上，自己所有的备战宝可梦，不受到对手宝可梦的招式的伤害和效果影响。\n\n【草】 精神强念 10+\n追加造成对手战斗宝可梦身上附着的能量数量×30伤害。\n\n",
+    "hp": 70,
+    "type": "G",
+    "stage": 1,
+    "from": "虫滚泥",
+    "retreat": 1,
+    "weak": "R",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "精神强念",
+        "cost": "G",
+        "damageText": "10+",
+        "damageBase": 10,
+        "text": "追加造成对手战斗宝可梦身上附着的能量数量×30伤害。"
+      }
+    ],
+    "ability": {
+      "name": "球形护盾",
+      "text": "只要这只宝可梦在场上，自己所有的备战宝可梦，不受到对手宝可梦的招式的伤害和效果影响。"
+    }
   }
 };
