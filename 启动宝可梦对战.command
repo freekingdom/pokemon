@@ -15,13 +15,16 @@ cd -- "$game_directory" || exit 1
 launcher_tty=''
 if [[ "$TERM_PROGRAM" == 'Apple_Terminal' && -t 0 ]]; then
   launcher_tty="$(tty)"
+  mkdir -p -- "$game_directory/.runtime"
+  # Terminal may restore old, idle game windows when it first opens.
+  /usr/bin/osascript "$game_directory/tools/close-duplicate-terminal.applescript" "$launcher_tty" restored </dev/null > /dev/null 2>> "$game_directory/.runtime/duplicate-close.log" &!
 fi
 python3 launcher.py --reuse-exit-code 20
 launcher_status=$?
 if [[ $launcher_status -eq 20 ]]; then
   if [[ "$launcher_tty" == /dev/tty* ]]; then
     # Close only this duplicate's idle tab, after the command shell has exited.
-    /usr/bin/osascript "$game_directory/tools/close-duplicate-terminal.applescript" "$launcher_tty" </dev/null > /dev/null 2> "$game_directory/.runtime/duplicate-close.log" &!
+    /usr/bin/osascript "$game_directory/tools/close-duplicate-terminal.applescript" "$launcher_tty" duplicate </dev/null > /dev/null 2>> "$game_directory/.runtime/duplicate-close.log" &!
   fi
   exit 0
 fi
