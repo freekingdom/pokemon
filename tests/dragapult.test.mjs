@@ -81,3 +81,28 @@ test('TM stays attached at end of turn under Jamming Tower and is discarded norm
 test('Rare Candy can evolve Dreepy directly into Dragapult using the shared evolution lineage',async()=>{
  const g=battle(),p=g.p();p.active=g.makeMon(card('dreepy'));p.active.born=1;p.hand=[card('dragapult')];await play(g,'candy',full);assert.equal(top(p.active).name,'多龙巴鲁托ex');assert.equal(p.active.stack.length,2);
 });
+
+test('Phantom Dive can return from quantity to target selection without replaying the attack',async()=>{
+ const {CHOICE_BACK}=await import('../dist/engine.js');const g=battle(),p=g.p(),o=g.opp();p.active.energies=[card('fire'),card('psychic')];
+ const a=g.makeMon(card('charizard')),b=g.makeMon(card('fezCSV8'));o.bench=[a,b];let targets=0,counts=0;
+ await g.act({type:'attack',index:1},async spec=>{
+  if(spec.title.includes('选择放置伤害'))return [(targets++===0?a:b).id];
+  if(spec.title.includes('分配几个')){assert.equal(spec.canCancel,false);assert.equal(spec.backLabel,'重新选择宝可梦');assert.equal(o.active.damage,200);assert.equal(a.damage,0);assert.equal(b.damage,0);return counts++===0?CHOICE_BACK:['6'];}
+  return choose(spec);
+ });assert.equal(targets,2);assert.equal(a.damage,0);assert.equal(b.damage,60);assert.equal(o.active.damage,200);assert.equal(g.s.current,1);
+ assert.equal(g.s.logs.filter(l=>l.text.includes('使用「幻影潜袭」')).length,1);
+});
+test('changing Phantom target repeatedly keeps earlier allocations and remaining count intact',async()=>{
+ const {CHOICE_BACK}=await import('../dist/engine.js');const g=battle(),o=g.opp();const a=g.makeMon(card('charizard')),b=g.makeMon(card('fezCSV8'));o.bench=[a,b];let targets=0,counts=0;
+ await g.phantomCounters(async spec=>{
+  if(spec.title.includes('选择放置伤害')){const left=targets===0?6:4;assert.ok(spec.title.includes(`还剩${left}个`));assert.equal(a.damage,0);return [(targets++===0?a:b).id];}
+  assert.equal(spec.options.length,counts===0?6:4);return [ ['2'],CHOICE_BACK,CHOICE_BACK,['4'] ][counts++];
+ });assert.equal(targets,4);assert.equal(a.damage,20);assert.equal(b.damage,40);
+});
+test('Phantom allocations may be reset before the last quantity is confirmed',async()=>{
+ const {CHOICE_BACK}=await import('../dist/engine.js');const g=battle(),o=g.opp();const a=g.makeMon(card('charizard')),b=g.makeMon(card('fezCSV8'));o.bench=[a,b];let targets=0,counts=0;
+ await g.phantomCounters(async spec=>{
+  if(spec.title.includes('选择放置伤害')){targets++;if(targets===2){assert.equal(spec.backLabel,'重新分配全部');assert.equal(a.damage,0);return CHOICE_BACK;}if(targets===3){assert.ok(spec.title.includes('还剩6个'));assert.equal(spec.backLabel,undefined);assert.ok(spec.options.every(o=>o.hint.includes('已分配0个')));}return [(targets===1?a:b).id];}
+  return [counts++===0?'3':'6'];
+ });assert.equal(a.damage,0);assert.equal(b.damage,60);assert.equal(targets,3);
+});

@@ -2,6 +2,7 @@ import {CARDS as C,DECKS,TYPES} from './data.js';
 import {validateDeck} from './decks.js';
 export class RuleError extends Error{}
 export class ActionCancelled extends RuleError{}
+export const CHOICE_BACK=Symbol('choice-back');
 const assert=(ok,msg)=>{if(!ok)throw new RuleError(msg);};
 export const def=card=>C[card.key];
 export const top=mon=>def(mon.stack.at(-1));
@@ -53,6 +54,7 @@ export class Game{
   do{ids=await choose({title,options,min,max:Math.min(max,options.length),owner,...extra,canCancel});
    if(ids===null&&canCancel)throw new ActionCancelled('已取消本次操作，卡牌与使用次数均未消耗。');
   }while(ids===null); // Mandatory resolution stays pending if a client requests cancellation.
+  if(ids===CHOICE_BACK&&extra.backLabel)return CHOICE_BACK;
   assert(Array.isArray(ids)&&ids.length>=min&&ids.length<=Math.min(max,options.length)&&new Set(ids).size===ids.length&&ids.every(id=>options.some(o=>o.id===id)),'选择数量或目标不符合规则。');return ids;
  }
  async pickCards(choose,title,cards,min=1,max=1,owner=this.s.current,extra={}){const ids=await this.pick(choose,title,this.options(cards),min,max,owner,extra);return ids.map(id=>cards.find(c=>c.id===id));}
@@ -255,8 +257,12 @@ export class Game{
  async phantomCounters(choose){
   const bench=this.opp().bench;if(!bench.length)return;let remaining=6;const assigned=new Map();
   while(remaining){
-   const id=(await this.pick(choose,`幻影潜袭：选择放置伤害指示物的备战目标（还剩${remaining}个）`,bench.map(m=>({id:m.id,card:m.stack.at(-1),mon:m,label:top(m).name,hint:this.protectedEffect(m)?'招式效果保护生效：放置的指示物会被防止':`已分配${assigned.get(m.id)||0}个；每个指示物扣除10HP`}))))[0];
-   const count=+(await this.pick(choose,`幻影潜袭：向${top(this.mon(id,1-this.s.current)).name}分配几个？`,Array.from({length:remaining},(_,i)=>({id:String(i+1),label:`${i+1}个伤害指示物（${(i+1)*10}HP）` }))))[0];
+   const targets=await this.pick(choose,`幻影潜袭：选择放置伤害指示物的备战目标（还剩${remaining}个）`,bench.map(m=>({id:m.id,card:m.stack.at(-1),mon:m,label:top(m).name,hint:this.protectedEffect(m)?'招式效果保护生效：放置的指示物会被防止':`已分配${assigned.get(m.id)||0}个；每个指示物扣除10HP`})),1,1,this.s.current,assigned.size?{backLabel:'重新分配全部',backHelp:'分配尚未结算，可以清空已选数量，重新分配全部6个指示物。'}:{});
+   if(targets===CHOICE_BACK){assigned.clear();remaining=6;continue;}
+   const id=targets[0];
+   const counts=await this.pick(choose,`幻影潜袭：向${top(this.mon(id,1-this.s.current)).name}分配几个？`,Array.from({length:remaining},(_,i)=>({id:String(i+1),label:`${i+1}个伤害指示物（${(i+1)*10}HP）` })),1,1,this.s.current,{backLabel:'重新选择宝可梦',backHelp:'数量确认前可以返回更换目标；此前已分配的数量会保留。'});
+   if(counts===CHOICE_BACK)continue;
+   const count=+counts[0];
    assigned.set(id,(assigned.get(id)||0)+count);remaining-=count;
   }
   for(const [id,count] of assigned){const m=this.mon(id,1-this.s.current);if(this.protectedEffect(m))this.log(`${top(m).name}受到招式效果保护，防止放置${count}个伤害指示物。`);else{m.damage+=count*10;this.log(`幻影潜袭为${top(m).name}放置${count}个伤害指示物（${count*10}HP，不属于招式伤害）。`);}}

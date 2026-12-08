@@ -1,5 +1,5 @@
 import {CARDS,DECKS,TYPES,KIND} from './data.js';
-import {Game,RuleError,ActionCancelled,def,top,inPlay} from './engine.js';
+import {Game,RuleError,ActionCancelled,CHOICE_BACK,def,top,inPlay} from './engine.js';
 import {loadCollection,saveCollection,selectedDecks,validateDeck,deckStats} from './decks.js';
 import {createCollectionUI} from './collection.js';
 import {choiceGroups,choicePosition} from './choices.js';
@@ -35,7 +35,7 @@ function render(){
  app.innerHTML=header()+`<main class="game-shell"><aside class="side"><h2>对战控制台</h2><div class="turn-info"><span class="eyebrow">${setup?'PREPARATION':'YOUR TURN'}</span><div class="turn-number">${setup?'准备阶段':`第 ${p.turns} 回合`}</div><p>${me?'B':'A'} · ${esc(p.name)}</p></div><div class="rule-flags">${[['energy','本回合附能'],['supporter','支援者'],['retreated','撤退'],['stadium','竞技场出牌']].map(([k,n])=>`<div class="flag ${p.flags[k]?'used':''}"><span>${n}</span><b>${p.flags[k]?'已使用':'可使用'}</b></div>`).join('')}</div>${setup?'<button class="primary" data-cmd="ready">准备完成</button>':'<button class="primary" data-cmd="end">结束回合</button><button data-cmd="retreat">撤退并交换</button>'}<button class="secondary-side" data-cmd="logs">对战记录</button><div class="divider"></div><button class="quiet secondary-side" data-cmd="deck" data-player="${me}">查看我的卡表</button><button class="quiet secondary-side" data-cmd="hide">${handVisible?'暂时隐藏手牌':'显示我的手牌'}</button><p class="tips">${setup?'点击手牌中的基础宝可梦放入战斗场或备战区。首只会成为战斗宝可梦，可点场上的卡收回重选。':'点击手牌查看效果和使用条件；点击场上宝可梦使用特性或招式。<br><br>每次操作先检查规则，攻击后自动结算奖赏与回合。'}</p></aside><section class="board-main">${setup?'<div class="status-banner">准备：选择 1 只战斗宝可梦，可再放置最多 5 只备战宝可梦。</div>':p.flags.combo?'<div class="status-banner">祭典乐舞 · 连续攻击阶段。点击战斗宝可梦再次攻击，或结束回合。</div>':''}${p.itemLockTurn===s.turn?'<div class="status-banner item-lock-banner">痒痒花粉：本回合不能从手牌使用物品；支援者、道具与竞技场仍按各自规则使用。</div>':''}${s.stadium?.card.key==='jamming'?'<div class="status-banner">阻碍之塔：双方附着的宝可梦道具效果全部消除，包括学习器、腰带和气球。</div>':''}${playerBar(op)}<div class="table">${bench(other,op,hideOther)}${active(other,op,hideOther)}<div class="battle-divider"><button class="stadium-btn" data-cmd="stadiumInfo">${s.stadium?def(s.stadium.card).name:'竞技场 · 暂无'}</button></div>${active(p,me,false)}${bench(p,me,false)}</div>${playerBar(me)}<div class="hand-area"><div class="hand-header"><strong>我的手牌 <span class="muted">${p.hand.length}</span></strong><button class="quiet small" data-cmd="hide">${handVisible?'隐藏手牌':'显示手牌'}</button></div><div class="hand">${p.hand.length?p.hand.map(c=>handVisible?cardAction(c,me,'hand'):cardHTML(c,{hidden:true})).join(''):'<div class="empty-hand">手牌为空</div>'}</div></div></section><aside class="inspector" id="inspector"></aside></main>`;
  if(pendingChoice?.closed){
   const banner=document.createElement('div');banner.className='pending-choice-bar';
-  banner.innerHTML=`<span>查看牌桌 · ${esc(p.name)}<br><small>${esc(pendingChoice.title)}</small></span><div class="choice-actions">${pendingChoice.canCancel?'<button class="quiet" data-cmd="cancelChoice">取消本次操作</button>':''}<button class="primary" data-cmd="reopenChoice">重新选择</button></div>`;
+  banner.innerHTML=`<span>查看牌桌 · ${esc(p.name)}<br><small>${esc(pendingChoice.title)}</small></span><div class="choice-actions">${pendingChoice.backLabel?`<button class="quiet" data-cmd="backChoice">${esc(pendingChoice.backLabel)}</button>`:''}${pendingChoice.canCancel?'<button class="quiet" data-cmd="cancelChoice">取消本次操作</button>':''}<button class="primary" data-cmd="reopenChoice">重新选择</button></div>`;
   app.querySelector('header').after(banner);
   app.querySelectorAll('[data-cmd="end"],[data-cmd="retreat"],[data-cmd="ready"],[data-cmd="hide"],[data-cmd="menu"]').forEach(b=>b.disabled=true);
  }
@@ -87,6 +87,7 @@ async function choose(spec){
  return new Promise(resolve=>{
   const chosen=new Set();let choiceScroll=0;
   const cancelChoice=()=>{if(!spec.canCancel)return;pendingChoice=null;root.innerHTML='';document.body.dataset.private='false';resolve(null);};
+  const backChoice=()=>{if(!spec.backLabel)return;pendingChoice=null;root.innerHTML='';document.body.dataset.private='false';resolve(CHOICE_BACK);};
   const closeChoice=()=>{
    choiceScroll=root.querySelector('.choice-grid')?.scrollTop||0;
    chosen.clear();pendingChoice.closed=true;selected=null;handVisible=true;
@@ -100,14 +101,16 @@ async function choose(spec){
   root.querySelector('.choice-grid').scrollTop=choiceScroll;
   const footer=root.querySelector('.dialog-footer');
   const actions=document.createElement('div');actions.className='choice-actions';
+  if(spec.backLabel){const back=document.createElement('button');back.id='back-choice';back.className='quiet';back.textContent=spec.backLabel;back.onclick=backChoice;actions.append(back);}
   if(spec.canCancel){const cancel=document.createElement('button');cancel.id='cancel-choice';cancel.className='quiet';cancel.textContent='取消本次操作';cancel.onclick=cancelChoice;actions.append(cancel);}
   actions.append($('#confirm-choice'));footer.append(actions);
   if(spec.canCancel){const help=document.createElement('p');help.className='dialog-desc';help.textContent='尚未结算，可取消本次操作，恢复卡牌与使用次数。';footer.before(help);}
+  if(spec.backHelp){const help=document.createElement('p');help.className='dialog-desc';help.textContent=spec.backHelp;footer.before(help);}
   $('#close-choice').onclick=closeChoice;
   root.querySelectorAll('[data-option]').forEach(el=>el.onclick=()=>{const id=spec.options[+el.dataset.option].id;if(chosen.has(id))chosen.delete(id);else if(spec.max===1){chosen.clear();chosen.add(id);}else if(chosen.size<spec.max)chosen.add(id);else{toast(`最多选择${spec.max}项。`);return;}root.querySelectorAll('[data-option]').forEach(el=>el.classList.toggle('selected',chosen.has(spec.options[+el.dataset.option].id)));$('#chosen-count').textContent=`已选 ${chosen.size} / ${spec.max}`;$('#confirm-choice').disabled=chosen.size<spec.min;});
   $('#confirm-choice').onclick=()=>{pendingChoice=null;root.innerHTML='';resolve([...chosen]);};root.querySelector('button')?.focus();
   };
-  pendingChoice={owner:spec.owner,title:spec.title,closed:false,reopen:showChoice,canCancel:spec.canCancel,cancel:cancelChoice};
+  pendingChoice={owner:spec.owner,title:spec.title,closed:false,reopen:showChoice,canCancel:spec.canCancel,cancel:cancelChoice,backLabel:spec.backLabel,back:backChoice};
   showChoice();
  });
 }
@@ -134,6 +137,7 @@ async function handle(el){const cmd=el.dataset.cmd;
  if(['home','catalog','myDecks'].includes(cmd)&&!game.s){if(!await library.canLeave())return;if(cmd==='home'){library.open('catalog');landing();}else{screen=cmd;library.open(cmd==='catalog'?'catalog':'decks');}return;}
  if(cmd==='reopenChoice'&&pendingChoice?.closed){pendingChoice.reopen();return;}
  if(cmd==='cancelChoice'&&pendingChoice?.closed&&pendingChoice.canCancel){pendingChoice.cancel();return;}
+ if(cmd==='backChoice'&&pendingChoice?.closed&&pendingChoice.backLabel){pendingChoice.back();return;}
  if(actionRunning&&(!pendingChoice?.closed||!['inspect','zoom','rules','logs','discard','prizes','deck','deckCount','handCount','stadiumInfo'].includes(cmd)))return;
  if(cmd==='start'){screen='home';return start();}if(cmd==='resume'){game=new Game(structuredClone(saved));selected=null;render();await handoff(game.s.current,'继续上次保存的对局。');return;}
  if(cmd==='rules')return rules();if(cmd==='deck')return showDeck(+el.dataset.player);
