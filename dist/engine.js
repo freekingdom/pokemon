@@ -40,6 +40,10 @@ export class Game{
  evolve(m,card){m.stack.push(card);m.evolved=this.s.turn;m.status=null;this.log(`${this.p().name}将${def(card).name}进化登场。`);}
  options(cards){return cards.map(card=>({id:card.id,card,label:def(card).name}));}
  async pick(choose,title,options,min=1,max=1,owner=this.s.current,extra={}){
+  // Locate actual field targets centrally, including custom attack/ability selectors.
+  options=options.map(option=>{for(const [i,p] of this.s.players.entries()){
+   const m=inPlay(p).find(m=>m.id===option.id);if(m)return {...option,mon:option.mon||m,field:{owner:i,zone:m===p.active?'active':'bench',slot:m===p.active?0:p.bench.indexOf(m)+1}};
+  }return option;});
   assert(options.length>=min,'没有满足规则的目标。');const ids=await choose({title,options,min,max:Math.min(max,options.length),owner,...extra});
   if(ids===null)throw new RuleError('已取消，场面未改变。');
   assert(Array.isArray(ids)&&ids.length>=min&&ids.length<=Math.min(max,options.length)&&new Set(ids).size===ids.length&&ids.every(id=>options.some(o=>o.id===id)),'选择数量或目标不符合规则。');return ids;

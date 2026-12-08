@@ -33,6 +33,17 @@
 .ko-label{color:#ffad8c}
 .damage-note,.attack-row .damage-note{font-size:12px;line-height:1.7;color:#a8bebf;margin:8px 0 0}
 .choice-hint{display:block;max-width:140px;font-size:12px;line-height:1.7;color:#bfe3cf;margin-top:5px;text-align:center}
+.choice-grid.grouped{display:flex;align-items:stretch;padding:5px 3px 12px}
+.choice-section{min-width:0;flex:1}
+.choice-section.choice-zone-active{flex:0 0 145px}
+.choice-section+.choice-section{margin-left:20px;border-left:1px solid var(--line);padding-left:20px}
+.choice-section h3{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin:0 0 14px;font-size:15px;color:var(--mint)}
+.choice-section.choice-zone-active h3{color:var(--orange)}
+.choice-section h3 small{font-size:11px;color:var(--muted);font-weight:400}
+.choice-row{display:flex;flex-wrap:wrap;gap:12px}
+.choice-position{display:block;font-size:12px;line-height:1.6;color:#c1d8d4;max-width:140px;text-align:center;margin-top:7px}
+.choice-zone-active .choice-position{color:#efc2a5}
+@media(max-width:480px){.choice-grid.grouped{display:block}.choice-section+.choice-section{margin:18px 0 0;border-left:0;border-top:1px solid var(--line);padding:16px 0 0}.choice-section h3{flex-direction:row;align-items:center;gap:12px}.choice-position{font-size:11px;max-width:100px}}
 .attack-row .energy-help{color:#b9dbc9;font-size:12px;line-height:1.8;margin-top:9px}
 .attack-row .attack-rule{font-size:12px;line-height:1.8;padding:9px;white-space:normal}
 .attack-row button:disabled{opacity:.65;color:#b4c3ca;background:#263947}
