@@ -4,6 +4,7 @@ import {loadCollection,saveCollection,selectedDecks,validateDeck,deckStats} from
 import {createCollectionUI} from './collection.js';
 import {choiceGroups,choicePosition} from './choices.js';
 import {RoomClient} from './room-client.js';
+import {RoomTurnTracker} from './room-turn.js';
 const $=s=>document.querySelector(s),app=$('#app'),root=$('#modal-root');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const storage={getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)};
@@ -14,6 +15,17 @@ function setMode(mode){screen=mode;preferredMode=mode;try{sessionStorage.setItem
 function updateCollection(next){try{saveCollection(storage,next);collection=next;return true;}catch{toast('浏览器未能保存卡组，请检查本地存储空间或浏览器隐私设置。');return false;}}
 const KEY='pokemon-duel-v1';let game=new Game(),selected=null,handVisible=true,viewOwner=null,toastTimer,actionRunning=false,pendingChoice=null;
 let online=null,roomView=null,roomChoiceId=null,roomErrorId=null,roomSending=false,roomWasConnected=false;
+const roomTurnTracker=new RoomTurnTracker();
+function clearTurnNotice(){const notice=$('#room-turn-notice');if(notice){notice.close();notice.remove();}}
+function updateTurnNotice(view){
+ const status=roomTurnTracker.update(view);
+ if(!status.active){clearTurnNotice();return;}
+ if(!status.notify)return;
+ clearTurnNotice();
+ const notice=document.createElement('dialog');notice.id='room-turn-notice';notice.className='room-turn-notice';notice.setAttribute('aria-labelledby','room-turn-title');notice.setAttribute('aria-describedby','room-turn-description');
+ notice.innerHTML=`<div class="eyebrow">YOUR TURN · ${view.seat?'B':'A'} 方</div><h2 id="room-turn-title">轮到你了</h2><div class="room-turn-count">第 ${status.turn} 回合</div><p id="room-turn-description">回合开始已自动抽牌，现在可以操作你的宝可梦与手牌。</p><button class="primary" autofocus>开始我的回合</button>`;
+ notice.querySelector('button').onclick=clearTurnNotice;notice.addEventListener('cancel',e=>{e.preventDefault();clearTurnNotice();});document.body.append(notice);notice.showModal();
+}
 const roomClient=new RoomClient({onView:receiveRoom,onStatus:roomConnection,onMembership:roomMembershipChanged});
 const roomActionKey=a=>`${a.type}:${a.id??''}:${a.index??''}`;
 function roomMembershipChanged(){if(!online&&!game.s&&screen==='multiplayer')multiplayerLanding();}
@@ -32,19 +44,20 @@ function roomLobby(){
  app.innerHTML=header()+`<main class="room-lobby"><div class="eyebrow">LOCAL ROOM · 双浏览器对战</div><h1>把房间号告诉另一位训练家</h1><div class="room-code">${esc(online.code)}</div><p class="room-hint">另一浏览器打开 <b>${esc(location.origin)}</b>，输入上面的6位房间号。你是 ${seat?'B':'A'} 方，双方分别选择自己的卡组。</p><div class="room-seats">${[0,1].map(i=>`<section class="room-seat ${i===seat?'mine':''}"><div class="eyebrow">PLAYER ${i?'B':'A'} ${i===seat?'· 你的座位':''}</div><h2>${v?.players[i].joined?'训练家已加入':'等待训练家加入'}</h2><p>${v?.players[i].ready?'已就绪 · '+esc(v.players[i].name):'尚未确认卡组'}</p>${i===seat&&(!v||v.phase==='lobby')?`<label>选择我的卡组<select id="room-deck">${valid.map(d=>`<option value="${esc(d.id)}" ${d.id===(v?.players[seat].deckId||collection.selected[seat])?'selected':''}>${esc(d.name)}</option>`).join('')}</select></label><button class="primary" data-cmd="roomDeck" ${valid.length?'':'disabled'}>${v?.players[i].ready?'更新我的卡组':'确认卡组并就绪'}</button>`:''}</section>`).join('')}</div>${v?.phase==='initiative'?`<section class="rooms-entry"><h2>投币结果：${v.coin?'B':'A'} 方获得先后攻选择权</h2>${v.coin===seat?'<p>请选择先攻或后攻。</p><div class="room-actions"><button class="primary" data-cmd="roomFirst" data-first="self">选择先攻</button><button data-cmd="roomFirst" data-first="opponent">选择后攻</button></div>':'<p>等待对方选择先后攻，随后双方可同时摆放起手宝可梦。</p>'}</section>`:'<p class="room-hint">双方确认卡组后自动投币。卡组来自各自浏览器的「我的卡组」，已建好的卡组会保留。</p>'}<div class="room-actions"><button class="quiet" data-cmd="roomHome">回到双人对战</button>${seat===0?'<button class="danger" data-cmd="cancelRoom">取消房间</button>':''}</div><p class="room-hint">刷新本标签页可重新连接原座位。房间暂存在服务进程中，停止服务后会清空。</p></main>`;
  roomBanner();
 }
-function roomHome(){setMode('multiplayer');roomClient.stop();online=null;roomView=null;roomChoiceId=null;pendingChoice=null;root.innerHTML='';game=new Game();selected=null;actionRunning=false;document.body.dataset.private='false';landing();}
+function roomHome(){clearTurnNotice();roomTurnTracker.reset();setMode('multiplayer');roomClient.stop();online=null;roomView=null;roomChoiceId=null;pendingChoice=null;root.innerHTML='';game=new Game();selected=null;actionRunning=false;document.body.dataset.private='false';landing();}
 function receiveRoom(view){
  if(view.phase==='cancelled'){roomClient.forget(view.code);roomHome();toast('房主已取消房间，此房间号已失效。');return;}
  const previousChoice=roomChoiceId;const finishedNow=view.state?.phase==='finished'&&game.s?.phase!=='finished';if(finishedNow){pendingChoice=null;root.innerHTML='';}
  setMode('multiplayer');online={...roomClient.credentials};roomView=view;viewOwner=online.seat;document.body.dataset.private='false';
  if(previousChoice&&previousChoice!==view.choice?.id){pendingChoice=null;root.innerHTML='';roomChoiceId=null;}
  if(view.error&&view.error.id!==roomErrorId){roomErrorId=view.error.id;toast(view.error.message);}
- if(!view.state){game=new Game();roomLobby();return;}
+ if(!view.state){updateTurnNotice(view);game=new Game();roomLobby();return;}
  game=new Game(view.state);render();
  if(view.choice&&view.choice.id!==roomChoiceId){
   roomChoiceId=view.choice.id;const id=roomChoiceId;
   choose(view.choice).then(answer=>roomClient.answer(id,answer===CHOICE_BACK?'back':answer)).catch(e=>{toast(e.message);roomChoiceId=null;const seat=roomClient.credentials;if(seat)roomClient.connect(seat);});
  }
+ updateTurnNotice(view);
 }
 let saved=null;try{saved=JSON.parse(localStorage.getItem(KEY));if(saved?.version!==1)saved=null;}catch{}
 const palette={R:'fire',G:'grass',W:'water',D:'dark',P:'psychic',C:'colorless',N:'dragon'};
