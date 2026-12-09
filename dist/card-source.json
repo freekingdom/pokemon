@@ -22875,6 +22875,1644 @@
         "nameEn": "Jellicent ex"
       },
       "image": "./assets/cards/jellicent.png"
+    },
+    "nDarumaka": {
+      "setCode": "CSV10C",
+      "cardIndex": "040",
+      "name": "N的火红不倒翁",
+      "effectId": "2838414253437693be0e9946c8827b6d",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "N的火红不倒翁",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "【无】【无】 滚动冲撞 20\n\n\n【火】【火】【无】 火焰 50\n\n\n",
+        "yorenCode": "P0554",
+        "pokemonAttr": {
+          "energyType": "R",
+          "stage": "Basic",
+          "hp": 80,
+          "ability": [],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "W",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 2,
+          "attack": [
+            {
+              "name": "滚动冲撞",
+              "text": "",
+              "cost": "CC",
+              "damage": "20",
+              "isVStarPower": false
+            },
+            {
+              "name": "火焰",
+              "text": "",
+              "cost": "RRC",
+              "damage": "50",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV10C",
+        "cardIndex": "040",
+        "setCardsNum": "",
+        "artist": "Gemi",
+        "rarity": "C",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "I",
+        "effectId": "2838414253437693be0e9946c8827b6d",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "040",
+            "cardName": "N的火红不倒翁",
+            "rarity": "C",
+            "effectId": "2838414253437693be0e9946c8827b6d",
+            "cardType": "Pokemon",
+            "yorenCode": "P0554",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "JTG",
+            "cardIndexEn": "26",
+            "nameEn": "N's Darumaka"
+          }
+        ],
+        "setCodeEn": "JTG",
+        "cardIndexEn": "26",
+        "nameEn": "N's Darumaka"
+      },
+      "image": "./assets/cards/nDarumaka.png"
+    },
+    "nDarmanitan": {
+      "setCode": "CSV10C",
+      "cardIndex": "041",
+      "name": "N的达摩狒狒",
+      "effectId": "26c746f169b803e490f3d0a92ca94412",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "N的达摩狒狒",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "【无】【无】 复燃 30×\n造成对手弃牌区中基本能量张数×30伤害。\n\n【火】【火】【无】 焚身加农炮 90\n将这只宝可梦身上附着的能量全部放于弃牌区，给对手的1只备战宝可梦也造成90伤害。[备战宝可梦不计算弱点、抗性。]\n\n",
+        "yorenCode": "P0555",
+        "pokemonAttr": {
+          "energyType": "R",
+          "stage": "Stage 1",
+          "hp": 140,
+          "ability": [],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "W",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 3,
+          "attack": [
+            {
+              "name": "复燃",
+              "text": "造成对手弃牌区中基本能量张数×30伤害。",
+              "cost": "CC",
+              "damage": "30×",
+              "isVStarPower": false
+            },
+            {
+              "name": "焚身加农炮",
+              "text": "将这只宝可梦身上附着的能量全部放于弃牌区，给对手的1只备战宝可梦也造成90伤害。[备战宝可梦不计算弱点、抗性。]",
+              "cost": "RRC",
+              "damage": "90",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": "N的火红不倒翁"
+        },
+        "setCode": "CSV10C",
+        "cardIndex": "041",
+        "setCardsNum": "",
+        "artist": "nagimiso",
+        "rarity": "U",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "I",
+        "effectId": "26c746f169b803e490f3d0a92ca94412",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "041",
+            "cardName": "N的达摩狒狒",
+            "rarity": "U",
+            "effectId": "26c746f169b803e490f3d0a92ca94412",
+            "cardType": "Pokemon",
+            "yorenCode": "P0555",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "33",
+            "nameEn": "N's Darmanitan"
+          }
+        ],
+        "setCodeEn": "ASC",
+        "cardIndexEn": "33",
+        "nameEn": "N's Darmanitan"
+      },
+      "image": "./assets/cards/nDarmanitan.png"
+    },
+    "nZorua": {
+      "setCode": "CSV10C",
+      "cardIndex": "144",
+      "name": "N的索罗亚",
+      "effectId": "074f56036068708a4e2ad19a282fa726",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "N的索罗亚",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "【恶】 抓 20\n\n\n",
+        "yorenCode": "P0570",
+        "pokemonAttr": {
+          "energyType": "D",
+          "stage": "Basic",
+          "hp": 70,
+          "ability": [],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "G",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "抓",
+              "text": "",
+              "cost": "D",
+              "damage": "20",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV10C",
+        "cardIndex": "144",
+        "setCardsNum": "",
+        "artist": "Jiro Sasumo",
+        "rarity": "C",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "I",
+        "effectId": "074f56036068708a4e2ad19a282fa726",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CBB7C",
+            "cardIndex": "1901",
+            "cardName": "N的索罗亚",
+            "rarity": "●",
+            "effectId": "074f56036068708a4e2ad19a282fa726",
+            "cardType": "Pokemon",
+            "yorenCode": "P0570",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "136",
+            "nameEn": "N's Zorua"
+          },
+          {
+            "setCode": "CBB7C",
+            "cardIndex": "1902",
+            "cardName": "N的索罗亚",
+            "rarity": "●",
+            "effectId": "074f56036068708a4e2ad19a282fa726",
+            "cardType": "Pokemon",
+            "yorenCode": "P0570",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "136",
+            "nameEn": "N's Zorua"
+          },
+          {
+            "setCode": "CBB7C",
+            "cardIndex": "1903",
+            "cardName": "N的索罗亚",
+            "rarity": "◆",
+            "effectId": "074f56036068708a4e2ad19a282fa726",
+            "cardType": "Pokemon",
+            "yorenCode": "P0570",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "136",
+            "nameEn": "N's Zorua"
+          },
+          {
+            "setCode": "CBB7C",
+            "cardIndex": "1904",
+            "cardName": "N的索罗亚",
+            "rarity": "◆",
+            "effectId": "074f56036068708a4e2ad19a282fa726",
+            "cardType": "Pokemon",
+            "yorenCode": "P0570",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "136",
+            "nameEn": "N's Zorua"
+          },
+          {
+            "setCode": "CBB7C",
+            "cardIndex": "1905",
+            "cardName": "N的索罗亚",
+            "rarity": "★",
+            "effectId": "074f56036068708a4e2ad19a282fa726",
+            "cardType": "Pokemon",
+            "yorenCode": "P0570",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "136",
+            "nameEn": "N's Zorua"
+          },
+          {
+            "setCode": "CBB7C",
+            "cardIndex": "1906",
+            "cardName": "N的索罗亚",
+            "rarity": "★★",
+            "effectId": "074f56036068708a4e2ad19a282fa726",
+            "cardType": "Pokemon",
+            "yorenCode": "P0570",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "136",
+            "nameEn": "N's Zorua"
+          },
+          {
+            "setCode": "CBB7C",
+            "cardIndex": "1907",
+            "cardName": "N的索罗亚",
+            "rarity": "★★★",
+            "effectId": "074f56036068708a4e2ad19a282fa726",
+            "cardType": "Pokemon",
+            "yorenCode": "P0570",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "136",
+            "nameEn": "N's Zorua"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "441",
+            "cardName": "N的索罗亚",
+            "rarity": "无标记",
+            "effectId": "074f56036068708a4e2ad19a282fa726",
+            "cardType": "Pokemon",
+            "yorenCode": "P0570",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "136",
+            "nameEn": "N's Zorua"
+          },
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "144",
+            "cardName": "N的索罗亚",
+            "rarity": "C",
+            "effectId": "074f56036068708a4e2ad19a282fa726",
+            "cardType": "Pokemon",
+            "yorenCode": "P0570",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "136",
+            "nameEn": "N's Zorua"
+          }
+        ],
+        "setCodeEn": "ASC",
+        "cardIndexEn": "136",
+        "nameEn": "N's Zorua"
+      },
+      "image": "./assets/cards/nZorua.png"
+    },
+    "nZoroark": {
+      "setCode": "CSV10C",
+      "cardIndex": "145",
+      "name": "N的索罗亚克ex",
+      "effectId": "a1742becbf9fdc6a66ddfb1b306c4bc0",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "N的索罗亚克ex",
+        "cardType": "Pokemon",
+        "mechanic": "ex",
+        "label": null,
+        "description": "特性: 交易\n在自己的回合，如果将自己的1张手牌放于弃牌区的话，则可以使用1次。从自己牌库上方抽取2张卡牌。\n\n【恶】【恶】 暗夜王牌 \n选择自己备战区中的「N的宝可梦」所拥有的1个招式，作为这个招式使用。\n\n",
+        "yorenCode": "Y1593",
+        "pokemonAttr": {
+          "energyType": "D",
+          "stage": "Stage 1",
+          "hp": 280,
+          "ability": [
+            {
+              "name": "交易",
+              "text": "在自己的回合，如果将自己的1张手牌放于弃牌区的话，则可以使用1次。从自己牌库上方抽取2张卡牌。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "G",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 2,
+          "attack": [
+            {
+              "name": "暗夜王牌",
+              "text": "选择自己备战区中的「N的宝可梦」所拥有的1个招式，作为这个招式使用。",
+              "cost": "DD",
+              "damage": "",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": "N的索罗亚"
+        },
+        "setCode": "CSV10C",
+        "cardIndex": "145",
+        "setCardsNum": "",
+        "artist": "takuyoa",
+        "rarity": "RR",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "I",
+        "effectId": "a1742becbf9fdc6a66ddfb1b306c4bc0",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "442",
+            "cardName": "N的索罗亚克ex",
+            "rarity": "无标记",
+            "effectId": "a1742becbf9fdc6a66ddfb1b306c4bc0",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1593",
+            "is": [
+              "ex",
+              "Stage 1"
+            ],
+            "setCodeEn": "JTG",
+            "cardIndexEn": "98",
+            "nameEn": "N's Zoroark ex"
+          },
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "145",
+            "cardName": "N的索罗亚克ex",
+            "rarity": "RR",
+            "effectId": "a1742becbf9fdc6a66ddfb1b306c4bc0",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1593",
+            "is": [
+              "ex",
+              "Stage 1"
+            ],
+            "setCodeEn": "JTG",
+            "cardIndexEn": "98",
+            "nameEn": "N's Zoroark ex"
+          },
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "245",
+            "cardName": "N的索罗亚克ex",
+            "rarity": "SR",
+            "effectId": "a1742becbf9fdc6a66ddfb1b306c4bc0",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1593",
+            "is": [
+              "ex",
+              "Stage 1"
+            ],
+            "setCodeEn": "JTG",
+            "cardIndexEn": "98",
+            "nameEn": "N's Zoroark ex"
+          },
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "272",
+            "cardName": "N的索罗亚克ex",
+            "rarity": "SAR",
+            "effectId": "a1742becbf9fdc6a66ddfb1b306c4bc0",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1593",
+            "is": [
+              "ex",
+              "Stage 1"
+            ],
+            "setCodeEn": "JTG",
+            "cardIndexEn": "98",
+            "nameEn": "N's Zoroark ex"
+          },
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "285",
+            "cardName": "N的索罗亚克ex",
+            "rarity": "UR",
+            "effectId": "a1742becbf9fdc6a66ddfb1b306c4bc0",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1593",
+            "is": [
+              "ex",
+              "Stage 1"
+            ],
+            "setCodeEn": "JTG",
+            "cardIndexEn": "98",
+            "nameEn": "N's Zoroark ex"
+          }
+        ],
+        "setCodeEn": "JTG",
+        "cardIndexEn": "98",
+        "nameEn": "N's Zoroark ex"
+      },
+      "image": "./assets/cards/nZoroark.png"
+    },
+    "nReshiram": {
+      "setCode": "CSV10C",
+      "cardIndex": "166",
+      "name": "N的莱希拉姆",
+      "effectId": "7ee514e3fb601f1f743a3d329b98daab",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "N的莱希拉姆",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "【火】【雷】 力量愤怒 20×\n造成这只宝可梦身上放置的伤害指示物数量×20伤害。\n\n【火】【火】【雷】【无】 纯真火焰 170\n\n\n",
+        "yorenCode": "P0643",
+        "pokemonAttr": {
+          "energyType": "N",
+          "stage": "Basic",
+          "hp": 130,
+          "ability": [],
+          "ancientTrait": "",
+          "weakness": null,
+          "resistance": null,
+          "retreatCost": 2,
+          "attack": [
+            {
+              "name": "力量愤怒",
+              "text": "造成这只宝可梦身上放置的伤害指示物数量×20伤害。",
+              "cost": "RL",
+              "damage": "20×",
+              "isVStarPower": false
+            },
+            {
+              "name": "纯真火焰",
+              "text": "",
+              "cost": "RRLC",
+              "damage": "170",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV10C",
+        "cardIndex": "166",
+        "setCardsNum": "",
+        "artist": "rika",
+        "rarity": "R",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "I",
+        "effectId": "7ee514e3fb601f1f743a3d329b98daab",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "166",
+            "cardName": "N的莱希拉姆",
+            "rarity": "R",
+            "effectId": "7ee514e3fb601f1f743a3d329b98daab",
+            "cardType": "Pokemon",
+            "yorenCode": "P0643",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "154",
+            "nameEn": "N's Reshiram"
+          },
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "228",
+            "cardName": "N的莱希拉姆",
+            "rarity": "AR",
+            "effectId": "7ee514e3fb601f1f743a3d329b98daab",
+            "cardType": "Pokemon",
+            "yorenCode": "P0643",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "154",
+            "nameEn": "N's Reshiram"
+          }
+        ],
+        "setCodeEn": "ASC",
+        "cardIndexEn": "154",
+        "nameEn": "N's Reshiram"
+      },
+      "image": "./assets/cards/nReshiram.png"
+    },
+    "munkidori95": {
+      "setCode": "CSV9.5C",
+      "cardIndex": "082",
+      "name": "愿增猿",
+      "effectId": "66fee12502043db7d92b97b0d62b0f59",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "愿增猿",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "特性: 亢奋脑力\n如果这只宝可梦身上附着了【恶】能量的话，则在自己的回合可以使用1次。选择自己场上1只宝可梦身上放置的最多3个伤害指示物，转放于对手场上1只宝可梦身上。\n\n【超】【无】 精神幻觉 60\n令对手的战斗宝可梦陷入【混乱】状态。\n\n",
+        "yorenCode": "P1015",
+        "pokemonAttr": {
+          "energyType": "P",
+          "stage": "Basic",
+          "hp": 110,
+          "ability": [
+            {
+              "name": "亢奋脑力",
+              "text": "如果这只宝可梦身上附着了【恶】能量的话，则在自己的回合可以使用1次。选择自己场上1只宝可梦身上放置的最多3个伤害指示物，转放于对手场上1只宝可梦身上。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "D",
+            "value": "×2"
+          },
+          "resistance": {
+            "energy": "F",
+            "value": "-30"
+          },
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "精神幻觉",
+              "text": "令对手的战斗宝可梦陷入【混乱】状态。",
+              "cost": "PC",
+              "damage": "60",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV9.5C",
+        "cardIndex": "082",
+        "setCardsNum": "",
+        "artist": "kodama",
+        "rarity": "R",
+        "releaseDate": "2026-06-11T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "66fee12502043db7d92b97b0d62b0f59",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "414",
+            "cardName": "愿增猿",
+            "rarity": "无标记",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2701",
+            "cardName": "愿增猿",
+            "rarity": "●",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2702",
+            "cardName": "愿增猿",
+            "rarity": "●",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2703",
+            "cardName": "愿增猿",
+            "rarity": "◆",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2704",
+            "cardName": "愿增猿",
+            "rarity": "◆",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2705",
+            "cardName": "愿增猿",
+            "rarity": "★",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2706",
+            "cardName": "愿增猿",
+            "rarity": "★★",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2707",
+            "cardName": "愿增猿",
+            "rarity": "★★★",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CSVM2bC",
+            "cardIndex": "002",
+            "cardName": "愿增猿",
+            "rarity": "无标记",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CSVM2cC",
+            "cardIndex": "005",
+            "cardName": "愿增猿",
+            "rarity": "无标记",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "082",
+            "cardName": "愿增猿",
+            "rarity": "R",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CSVNC",
+            "cardIndex": "019",
+            "cardName": "愿增猿",
+            "rarity": "无标记",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "094",
+            "cardName": "愿增猿",
+            "rarity": "R",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          }
+        ],
+        "setCodeEn": "TWM",
+        "cardIndexEn": "95",
+        "nameEn": "Munkidori"
+      },
+      "image": "./assets/cards/munkidori95.png"
+    },
+    "nPP": {
+      "setCode": "CSV10C",
+      "cardIndex": "190",
+      "name": "N的PP提升剂",
+      "effectId": "e3908e818bdcdbc87e67222ef9239fb3",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "N的PP提升剂",
+        "cardType": "Item",
+        "mechanic": null,
+        "label": null,
+        "description": "选择自己弃牌区中的1张基本能量，附着于备战区中的「N的宝可梦」身上。",
+        "yorenCode": "Y1605",
+        "pokemonAttr": null,
+        "setCode": "CSV10C",
+        "cardIndex": "190",
+        "setCardsNum": "",
+        "artist": "Toyste Beach",
+        "rarity": "U",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "I",
+        "effectId": "e3908e818bdcdbc87e67222ef9239fb3",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "190",
+            "cardName": "N的PP提升剂",
+            "rarity": "U",
+            "effectId": "e3908e818bdcdbc87e67222ef9239fb3",
+            "cardType": "Item",
+            "yorenCode": "Y1605",
+            "is": [],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "195",
+            "nameEn": "N's PP Up"
+          }
+        ],
+        "setCodeEn": "ASC",
+        "cardIndexEn": "195",
+        "nameEn": "N's PP Up"
+      },
+      "image": "./assets/cards/nPP.png"
+    },
+    "nCastle": {
+      "setCode": "CSV10C",
+      "cardIndex": "215",
+      "name": "N的城堡",
+      "effectId": "36e665b638c0c5d082a96f11552121ad",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "N的城堡",
+        "cardType": "Stadium",
+        "mechanic": null,
+        "label": null,
+        "description": "将双方场上所有「N的宝可梦」【撤退】所需能量全部消除。",
+        "yorenCode": "Y1628",
+        "pokemonAttr": null,
+        "setCode": "CSV10C",
+        "cardIndex": "215",
+        "setCardsNum": "",
+        "artist": "AYUMI ODASHIMA",
+        "rarity": "U",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "I",
+        "effectId": "36e665b638c0c5d082a96f11552121ad",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "215",
+            "cardName": "N的城堡",
+            "rarity": "U",
+            "effectId": "36e665b638c0c5d082a96f11552121ad",
+            "cardType": "Stadium",
+            "yorenCode": "Y1628",
+            "is": [],
+            "setCodeEn": "JTG",
+            "cardIndexEn": "152",
+            "nameEn": "N's Castle"
+          }
+        ],
+        "setCodeEn": "JTG",
+        "cardIndexEn": "152",
+        "nameEn": "N's Castle"
+      },
+      "image": "./assets/cards/nCastle.png"
+    },
+    "cilan": {
+      "setCode": "CSV9C",
+      "cardIndex": "198",
+      "name": "席蓝",
+      "effectId": "e0ed0e3e0a6b9e63a201fa79e390a054",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "席蓝",
+        "cardType": "Supporter",
+        "mechanic": null,
+        "label": null,
+        "description": "选择自己牌库中最多3张「宝可梦【ex】」，在给对手看过之后，加入手牌。并重洗牌库。",
+        "yorenCode": "Y1538",
+        "pokemonAttr": null,
+        "setCode": "CSV9C",
+        "cardIndex": "198",
+        "setCardsNum": "",
+        "artist": "Akira Komayama",
+        "rarity": "U",
+        "releaseDate": "2026-05-14T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "e0ed0e3e0a6b9e63a201fa79e390a054",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "198",
+            "cardName": "席蓝",
+            "rarity": "U",
+            "effectId": "e0ed0e3e0a6b9e63a201fa79e390a054",
+            "cardType": "Supporter",
+            "yorenCode": "Y1538",
+            "is": [],
+            "setCodeEn": "SSP",
+            "cardIndexEn": "170",
+            "nameEn": "Cyrano"
+          },
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "235",
+            "cardName": "席蓝",
+            "rarity": "SR",
+            "effectId": "e0ed0e3e0a6b9e63a201fa79e390a054",
+            "cardType": "Supporter",
+            "yorenCode": "Y1538",
+            "is": [],
+            "setCodeEn": "SSP",
+            "cardIndexEn": "170",
+            "nameEn": "Cyrano"
+          }
+        ],
+        "setCodeEn": "SSP",
+        "cardIndexEn": "170",
+        "nameEn": "Cyrano"
+      },
+      "image": "./assets/cards/cilan.png"
+    },
+    "palPad": {
+      "setCode": "CSV1C",
+      "cardIndex": "111",
+      "name": "朋友手册",
+      "effectId": "a47d5a8ed00e14a2146fc511745d23b5",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "朋友手册",
+        "cardType": "Item",
+        "mechanic": null,
+        "label": null,
+        "description": "选择自己弃牌区中最多2张支援者，在给对手看过之后，放回牌库并重洗牌库。",
+        "yorenCode": "Y87",
+        "pokemonAttr": null,
+        "setCode": "CSV1C",
+        "cardIndex": "111",
+        "setCardsNum": "",
+        "artist": "Studio Bora Inc.",
+        "rarity": "U",
+        "releaseDate": "2025-01-16T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "a47d5a8ed00e14a2146fc511745d23b5",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "349",
+            "cardName": "朋友手册",
+            "rarity": "无标记",
+            "effectId": "a47d5a8ed00e14a2146fc511745d23b5",
+            "cardType": "Item",
+            "yorenCode": "Y87",
+            "is": [],
+            "setCodeEn": "UPR",
+            "cardIndexEn": "132",
+            "nameEn": "Pal Pad"
+          },
+          {
+            "setCode": "CSV6C",
+            "cardIndex": "163",
+            "cardName": "朋友手册",
+            "rarity": "UR",
+            "effectId": "a47d5a8ed00e14a2146fc511745d23b5",
+            "cardType": "Item",
+            "yorenCode": "Y87",
+            "is": [],
+            "setCodeEn": "UPR",
+            "cardIndexEn": "132",
+            "nameEn": "Pal Pad"
+          },
+          {
+            "setCode": "CSVE2C",
+            "cardIndex": "151",
+            "cardName": "朋友手册",
+            "rarity": "无标记",
+            "effectId": "a47d5a8ed00e14a2146fc511745d23b5",
+            "cardType": "Item",
+            "yorenCode": "Y87",
+            "is": [],
+            "setCodeEn": "UPR",
+            "cardIndexEn": "132",
+            "nameEn": "Pal Pad"
+          },
+          {
+            "setCode": "CSVH2aC",
+            "cardIndex": "012",
+            "cardName": "朋友手册",
+            "rarity": "无标记",
+            "effectId": "a47d5a8ed00e14a2146fc511745d23b5",
+            "cardType": "Item",
+            "yorenCode": "Y87",
+            "is": [],
+            "setCodeEn": "UPR",
+            "cardIndexEn": "132",
+            "nameEn": "Pal Pad"
+          },
+          {
+            "setCode": "CSVE1C",
+            "cardIndex": "115",
+            "cardName": "朋友手册",
+            "rarity": "无标记",
+            "effectId": "a47d5a8ed00e14a2146fc511745d23b5",
+            "cardType": "Item",
+            "yorenCode": "Y87",
+            "is": [],
+            "setCodeEn": "UPR",
+            "cardIndexEn": "132",
+            "nameEn": "Pal Pad"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "NaN18",
+            "cardName": "朋友手册",
+            "rarity": "无标记",
+            "effectId": "a47d5a8ed00e14a2146fc511745d23b5",
+            "cardType": "Item",
+            "yorenCode": "Y87",
+            "is": [],
+            "setCodeEn": "UPR",
+            "cardIndexEn": "132",
+            "nameEn": "Pal Pad"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "NaN19",
+            "cardName": "朋友手册",
+            "rarity": "无标记",
+            "effectId": "a47d5a8ed00e14a2146fc511745d23b5",
+            "cardType": "Item",
+            "yorenCode": "Y87",
+            "is": [],
+            "setCodeEn": "UPR",
+            "cardIndexEn": "132",
+            "nameEn": "Pal Pad"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "NaN20",
+            "cardName": "朋友手册",
+            "rarity": "无标记",
+            "effectId": "a47d5a8ed00e14a2146fc511745d23b5",
+            "cardType": "Item",
+            "yorenCode": "Y87",
+            "is": [],
+            "setCodeEn": "UPR",
+            "cardIndexEn": "132",
+            "nameEn": "Pal Pad"
+          },
+          {
+            "setCode": "CSV1C",
+            "cardIndex": "111",
+            "cardName": "朋友手册",
+            "rarity": "U",
+            "effectId": "a47d5a8ed00e14a2146fc511745d23b5",
+            "cardType": "Item",
+            "yorenCode": "Y87",
+            "is": [],
+            "setCodeEn": "UPR",
+            "cardIndexEn": "132",
+            "nameEn": "Pal Pad"
+          },
+          {
+            "setCode": "CS2.1C",
+            "cardIndex": "003",
+            "cardName": "朋友手册",
+            "rarity": "无标记",
+            "effectId": "a47d5a8ed00e14a2146fc511745d23b5",
+            "cardType": "Item",
+            "yorenCode": "Y87",
+            "is": [],
+            "setCodeEn": "UPR",
+            "cardIndexEn": "132",
+            "nameEn": "Pal Pad"
+          },
+          {
+            "setCode": "SSP",
+            "cardIndex": "NaN48",
+            "cardName": "朋友手册",
+            "rarity": "无标记",
+            "effectId": "a47d5a8ed00e14a2146fc511745d23b5",
+            "cardType": "Item",
+            "yorenCode": "Y87",
+            "is": [],
+            "setCodeEn": "UPR",
+            "cardIndexEn": "132",
+            "nameEn": "Pal Pad"
+          },
+          {
+            "setCode": "SSP",
+            "cardIndex": "NaN49",
+            "cardName": "朋友手册",
+            "rarity": "无标记",
+            "effectId": "a47d5a8ed00e14a2146fc511745d23b5",
+            "cardType": "Item",
+            "yorenCode": "Y87",
+            "is": [],
+            "setCodeEn": "UPR",
+            "cardIndexEn": "132",
+            "nameEn": "Pal Pad"
+          },
+          {
+            "setCode": "SSP",
+            "cardIndex": "NaN50",
+            "cardName": "朋友手册",
+            "rarity": "无标记",
+            "effectId": "a47d5a8ed00e14a2146fc511745d23b5",
+            "cardType": "Item",
+            "yorenCode": "Y87",
+            "is": [],
+            "setCodeEn": "UPR",
+            "cardIndexEn": "132",
+            "nameEn": "Pal Pad"
+          },
+          {
+            "setCode": "CS1DC",
+            "cardIndex": "174",
+            "cardName": "朋友手册",
+            "rarity": "无标记",
+            "effectId": "a47d5a8ed00e14a2146fc511745d23b5",
+            "cardType": "Item",
+            "yorenCode": "Y87",
+            "is": [],
+            "setCodeEn": "UPR",
+            "cardIndexEn": "132",
+            "nameEn": "Pal Pad"
+          },
+          {
+            "setCode": "CSMPkC",
+            "cardIndex": "010",
+            "cardName": "朋友手册",
+            "rarity": "无标记",
+            "effectId": "a47d5a8ed00e14a2146fc511745d23b5",
+            "cardType": "Item",
+            "yorenCode": "Y87",
+            "is": [],
+            "setCodeEn": "UPR",
+            "cardIndexEn": "132",
+            "nameEn": "Pal Pad"
+          },
+          {
+            "setCode": "CSMPoC",
+            "cardIndex": "007",
+            "cardName": "朋友手册",
+            "rarity": "无标记",
+            "effectId": "a47d5a8ed00e14a2146fc511745d23b5",
+            "cardType": "Item",
+            "yorenCode": "Y87",
+            "is": [],
+            "setCodeEn": "UPR",
+            "cardIndexEn": "132",
+            "nameEn": "Pal Pad"
+          },
+          {
+            "setCode": "CSM2.1C",
+            "cardIndex": "006",
+            "cardName": "朋友手册",
+            "rarity": "无标记",
+            "effectId": "a47d5a8ed00e14a2146fc511745d23b5",
+            "cardType": "Item",
+            "yorenCode": "Y87",
+            "is": [],
+            "setCodeEn": "UPR",
+            "cardIndexEn": "132",
+            "nameEn": "Pal Pad"
+          },
+          {
+            "setCode": "CSM2DC",
+            "cardIndex": "255",
+            "cardName": "朋友手册",
+            "rarity": "无标记",
+            "effectId": "a47d5a8ed00e14a2146fc511745d23b5",
+            "cardType": "Item",
+            "yorenCode": "Y87",
+            "is": [],
+            "setCodeEn": "UPR",
+            "cardIndexEn": "132",
+            "nameEn": "Pal Pad"
+          },
+          {
+            "setCode": "CSM1DC",
+            "cardIndex": "246",
+            "cardName": "朋友手册",
+            "rarity": "无标记",
+            "effectId": "a47d5a8ed00e14a2146fc511745d23b5",
+            "cardType": "Item",
+            "yorenCode": "Y87",
+            "is": [],
+            "setCodeEn": "UPR",
+            "cardIndexEn": "132",
+            "nameEn": "Pal Pad"
+          },
+          {
+            "setCode": "CSM1bC",
+            "cardIndex": "121",
+            "cardName": "朋友手册",
+            "rarity": "C",
+            "effectId": "a47d5a8ed00e14a2146fc511745d23b5",
+            "cardType": "Item",
+            "yorenCode": "Y87",
+            "is": [],
+            "setCodeEn": "UPR",
+            "cardIndexEn": "132",
+            "nameEn": "Pal Pad"
+          }
+        ],
+        "setCodeEn": "UPR",
+        "cardIndexEn": "132",
+        "nameEn": "Pal Pad"
+      },
+      "image": "./assets/cards/palPad.png"
+    },
+    "defiance": {
+      "setCode": "CSV1C",
+      "cardIndex": "117",
+      "name": "不服输头带",
+      "effectId": "e242d711feffd98f3fbb5c511d00d667",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "不服输头带",
+        "cardType": "Tool",
+        "mechanic": null,
+        "label": null,
+        "description": "如果自己的剩余奖赏卡张数，比对手的剩余奖赏卡张数多的话，则身上放有这张卡牌的宝可梦所使用的招式，给对手的战斗宝可梦造成的伤害「+30」。",
+        "yorenCode": "Y1210",
+        "pokemonAttr": null,
+        "setCode": "CSV1C",
+        "cardIndex": "117",
+        "setCardsNum": "",
+        "artist": "inose yukie",
+        "rarity": "U",
+        "releaseDate": "2025-01-16T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "e242d711feffd98f3fbb5c511d00d667",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVH6aC",
+            "cardIndex": "015",
+            "cardName": "不服输头带",
+            "rarity": "无标记",
+            "effectId": "e242d711feffd98f3fbb5c511d00d667",
+            "cardType": "Tool",
+            "yorenCode": "Y1210",
+            "is": [],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "169",
+            "nameEn": "Defiance Band"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "417",
+            "cardName": "不服输头带",
+            "rarity": "无标记",
+            "effectId": "e242d711feffd98f3fbb5c511d00d667",
+            "cardType": "Tool",
+            "yorenCode": "Y1210",
+            "is": [],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "169",
+            "nameEn": "Defiance Band"
+          },
+          {
+            "setCode": "CSVM2bC",
+            "cardIndex": "021",
+            "cardName": "不服输头带",
+            "rarity": "无标记",
+            "effectId": "e242d711feffd98f3fbb5c511d00d667",
+            "cardType": "Tool",
+            "yorenCode": "Y1210",
+            "is": [],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "169",
+            "nameEn": "Defiance Band"
+          },
+          {
+            "setCode": "CSVH4C",
+            "cardIndex": "045",
+            "cardName": "不服输头带",
+            "rarity": "无标记",
+            "effectId": "e242d711feffd98f3fbb5c511d00d667",
+            "cardType": "Tool",
+            "yorenCode": "Y1210",
+            "is": [],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "169",
+            "nameEn": "Defiance Band"
+          },
+          {
+            "setCode": "CSVM1aC",
+            "cardIndex": "021",
+            "cardName": "不服输头带",
+            "rarity": "无标记",
+            "effectId": "e242d711feffd98f3fbb5c511d00d667",
+            "cardType": "Tool",
+            "yorenCode": "Y1210",
+            "is": [],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "169",
+            "nameEn": "Defiance Band"
+          },
+          {
+            "setCode": "CSV5C",
+            "cardIndex": "164",
+            "cardName": "不服输头带",
+            "rarity": "UR",
+            "effectId": "e242d711feffd98f3fbb5c511d00d667",
+            "cardType": "Tool",
+            "yorenCode": "Y1210",
+            "is": [],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "169",
+            "nameEn": "Defiance Band"
+          },
+          {
+            "setCode": "CSVH3C",
+            "cardIndex": "048",
+            "cardName": "不服输头带",
+            "rarity": "无标记",
+            "effectId": "e242d711feffd98f3fbb5c511d00d667",
+            "cardType": "Tool",
+            "yorenCode": "Y1210",
+            "is": [],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "169",
+            "nameEn": "Defiance Band"
+          },
+          {
+            "setCode": "CSVH3aC",
+            "cardIndex": "015",
+            "cardName": "不服输头带",
+            "rarity": "无标记",
+            "effectId": "e242d711feffd98f3fbb5c511d00d667",
+            "cardType": "Tool",
+            "yorenCode": "Y1210",
+            "is": [],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "169",
+            "nameEn": "Defiance Band"
+          },
+          {
+            "setCode": "CSVE2C",
+            "cardIndex": "169",
+            "cardName": "不服输头带",
+            "rarity": "无标记",
+            "effectId": "e242d711feffd98f3fbb5c511d00d667",
+            "cardType": "Tool",
+            "yorenCode": "Y1210",
+            "is": [],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "169",
+            "nameEn": "Defiance Band"
+          },
+          {
+            "setCode": "CSVH2aC",
+            "cardIndex": "016",
+            "cardName": "不服输头带",
+            "rarity": "无标记",
+            "effectId": "e242d711feffd98f3fbb5c511d00d667",
+            "cardType": "Tool",
+            "yorenCode": "Y1210",
+            "is": [],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "169",
+            "nameEn": "Defiance Band"
+          },
+          {
+            "setCode": "CSV1C",
+            "cardIndex": "117",
+            "cardName": "不服输头带",
+            "rarity": "U",
+            "effectId": "e242d711feffd98f3fbb5c511d00d667",
+            "cardType": "Tool",
+            "yorenCode": "Y1210",
+            "is": [],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "169",
+            "nameEn": "Defiance Band"
+          },
+          {
+            "setCode": "CSVH1aC",
+            "cardIndex": "016",
+            "cardName": "不服输头带",
+            "rarity": "无标记",
+            "effectId": "e242d711feffd98f3fbb5c511d00d667",
+            "cardType": "Tool",
+            "yorenCode": "Y1210",
+            "is": [
+              "Single Strike"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "169",
+            "nameEn": "Defiance Band"
+          }
+        ],
+        "setCodeEn": "SVI",
+        "cardIndexEn": "169",
+        "nameEn": "Defiance Band"
+      },
+      "image": "./assets/cards/defiance.png"
+    },
+    "hourglass": {
+      "setCode": "CSV8C",
+      "cardIndex": "188",
+      "name": "力之沙漏",
+      "effectId": "1dc38c46be0951b2b135e1df2e5e7767",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "力之沙漏",
+        "cardType": "Tool",
+        "mechanic": null,
+        "label": null,
+        "description": "在自己的回合结束时，如果身上放有这张卡牌的宝可梦在战斗场上的话，则可选择自己弃牌区中的1张基本能量，附着于那只宝可梦身上。",
+        "yorenCode": "Y1477",
+        "pokemonAttr": null,
+        "setCode": "CSV8C",
+        "cardIndex": "188",
+        "setCardsNum": "",
+        "artist": "Studio Bora Inc.",
+        "rarity": "U",
+        "releaseDate": "2026-03-12T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "1dc38c46be0951b2b135e1df2e5e7767",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVH6aC",
+            "cardIndex": "014",
+            "cardName": "力之沙漏",
+            "rarity": "无标记",
+            "effectId": "1dc38c46be0951b2b135e1df2e5e7767",
+            "cardType": "Tool",
+            "yorenCode": "Y1477",
+            "is": [],
+            "setCodeEn": "SFA",
+            "cardIndexEn": "63",
+            "nameEn": "Powerglass"
+          },
+          {
+            "setCode": "CSVH5aC",
+            "cardIndex": "014",
+            "cardName": "力之沙漏",
+            "rarity": "无标记",
+            "effectId": "1dc38c46be0951b2b135e1df2e5e7767",
+            "cardType": "Tool",
+            "yorenCode": "Y1477",
+            "is": [],
+            "setCodeEn": "SFA",
+            "cardIndexEn": "63",
+            "nameEn": "Powerglass"
+          },
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "265",
+            "cardName": "力之沙漏",
+            "rarity": "UR",
+            "effectId": "1dc38c46be0951b2b135e1df2e5e7767",
+            "cardType": "Tool",
+            "yorenCode": "Y1477",
+            "is": [],
+            "setCodeEn": "SFA",
+            "cardIndexEn": "63",
+            "nameEn": "Powerglass"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "188",
+            "cardName": "力之沙漏",
+            "rarity": "U",
+            "effectId": "1dc38c46be0951b2b135e1df2e5e7767",
+            "cardType": "Tool",
+            "yorenCode": "Y1477",
+            "is": [],
+            "setCodeEn": "SFA",
+            "cardIndexEn": "63",
+            "nameEn": "Powerglass"
+          }
+        ],
+        "setCodeEn": "SFA",
+        "cardIndexEn": "63",
+        "nameEn": "Powerglass"
+      },
+      "image": "./assets/cards/hourglass.png"
+    },
+    "reversal": {
+      "setCode": "CSV2C",
+      "cardIndex": "128",
+      "name": "逆转能量",
+      "effectId": "cbadb3473273c14cf667d495d44d111b",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "逆转能量",
+        "cardType": "Special Energy",
+        "mechanic": null,
+        "label": null,
+        "description": "只要这张卡牌，被附着于宝可梦身上，就被视作1个【无】能量。\n\n如果自己的剩余奖赏卡张数，比对手的剩余奖赏卡张数多的话，则这张卡牌，只要被附着于进化宝可梦身上（除「拥有规则的宝可梦」外），就被视作3个所有属性的能量。",
+        "yorenCode": "Y1266",
+        "pokemonAttr": null,
+        "setCode": "CSV2C",
+        "cardIndex": "128",
+        "setCardsNum": "",
+        "artist": "",
+        "rarity": "U",
+        "releaseDate": "2025-03-20T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "cbadb3473273c14cf667d495d44d111b",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVE2C",
+            "cardIndex": "207",
+            "cardName": "逆转能量",
+            "rarity": "无标记",
+            "effectId": "cbadb3473273c14cf667d495d44d111b",
+            "cardType": "Special Energy",
+            "yorenCode": "Y1266",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "192",
+            "nameEn": "Reversal Energy"
+          },
+          {
+            "setCode": "CSV3C",
+            "cardIndex": "165",
+            "cardName": "逆转能量",
+            "rarity": "UR",
+            "effectId": "cbadb3473273c14cf667d495d44d111b",
+            "cardType": "Special Energy",
+            "yorenCode": "Y1266",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "192",
+            "nameEn": "Reversal Energy"
+          },
+          {
+            "setCode": "CSV2C",
+            "cardIndex": "128",
+            "cardName": "逆转能量",
+            "rarity": "U",
+            "effectId": "cbadb3473273c14cf667d495d44d111b",
+            "cardType": "Special Energy",
+            "yorenCode": "Y1266",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "192",
+            "nameEn": "Reversal Energy"
+          }
+        ],
+        "setCodeEn": "PAL",
+        "cardIndexEn": "192",
+        "nameEn": "Reversal Energy"
+      },
+      "image": "./assets/cards/reversal.png"
     }
   }
 }

@@ -114,6 +114,18 @@ export const CARDS={
  screamTail:P('吼叫尾','CSVL2C',985,'P',90,0,null,1,[A('巴掌','P',30),A('凶暴吼叫','PC',0,'scream')],null,{weak:'D',resist:'F',ancient:true}),
  frillish:P('轻飘飘','CSV10.6C',592,'P',80,0,null,3,[A('大海之影','P',20,'itemlock')],null,{weak:'D',resist:'F'}),
  jellicent:P('胖嘟嘟ex','CSV10.6C',593,'P',270,1,'轻飘飘',3,[A('力量压制','PC',80,'powerPress')],B('海之咒术','seaCurse','在战斗场时，对手不能从手牌使出物品或附着宝可梦道具。'),{weak:'D',resist:'F',ex:true}),
+ nDarumaka:P('N的火红不倒翁','CSV10C',554,'R',80,0,null,2,[A('滚动冲撞','CC',20),A('火焰','RRC',50)],null,{weak:'W',n:true}),
+ nDarmanitan:P('N的达摩狒狒','CSV10C',555,'R',140,1,'N的火红不倒翁',3,[A('复燃','CC',0,'backdraft'),A('焚身加农炮','RRC',90,'fireCannon')],null,{weak:'W',n:true}),
+ nZorua:P('N的索罗亚','CSV10C',570,'D',70,0,null,1,[A('抓','D',20)],null,{weak:'G',n:true}),
+ nZoroark:P('N的索罗亚克ex','CSV10C',571,'D',280,1,'N的索罗亚',2,[A('暗夜王牌','DD',0,'nightJoker')],B('交易','trade','每回合1次，弃1张手牌，抽2张。'),{weak:'G',ex:true,n:true}),
+ nReshiram:P('N的莱希拉姆','CSV10C',643,'N',130,0,null,2,[A('力量愤怒','RL',0,'rage20'),A('纯真火焰','RRLC',170)],null,{n:true}),
+ nPP:T('N的PP提升剂','item','将弃牌区1张基本能量附着于备战区的N的宝可梦。'),
+ nCastle:T('N的城堡','stadium','双方N的宝可梦撤退费用全部消除。'),
+ cilan:T('席蓝','supporter','从牌库选择最多3张宝可梦ex，展示后加入手牌并洗牌。'),
+ palPad:T('朋友手册','item','将弃牌区最多2张支援者展示后洗回牌库。'),
+ defiance:T('不服输头带','tool','剩余奖赏卡比对手多时，对对手战斗宝可梦造成的招式伤害增加30。'),
+ hourglass:T('力之沙漏','tool','自己回合结束时，携带者在战斗场则可从弃牌区附着1张基本能量。'),
+ reversal:T('逆转能量','energy','提供1个无色；奖赏卡比对手多且附着于没有规则的进化宝可梦时，提供3个所有属性能量。',{energy:'C',type:'C'}),
  hilda:T('斗子','supporter','从牌库选择进化宝可梦和能量各1张，展示后加入手牌，并洗牌。'),
  neoUpper:T('新冲天能量','energy','提供1个无色能量；附着于2阶进化宝可梦时，提供2个所有属性能量。',{energy:'C',type:'C',ace:true}),
  luminous:T('夜光能量','energy','提供1个所有属性能量；附着其他特殊能量时，改为1个无色能量。',{energy:'C',type:'C'}),
@@ -134,6 +146,7 @@ CARDS.drakloakM2b=structuredClone(CARDS.drakloak);
 CARDS.hawlucha95=structuredClone(CARDS.hawlucha);
 CARDS.gardevoirL1=structuredClone(CARDS.gardevoir);
 CARDS.munkidoriCBB6=structuredClone(CARDS.munkidori);
+CARDS.munkidori95=structuredClone(CARDS.munkidori);
 for(const [key,c] of Object.entries(CARDS)){
  const print=CARD_PRINTS[key];
  if(print){
@@ -151,7 +164,8 @@ export const DECKS=[
  {id:'preset-gholdengo',name:'赛富豪',subtitle:'淘金潮 · 嘉奖硬币',color:'grass',ace:'energypro',list:{togepi:1,munkidoriM2c:1,gimmighoul:4,togekiss:1,fezM2c:1,genesect:2,galarMeowth:1,gholdengo:4,arven:3,boss:3,turo:1,cipher:4,artazon:1,levincia:1,nest:3,candy:1,pokegear:1,picnic:1,superretrieval:4,vessel:1,poffin:4,stretcher:1,energypro:1,pad:1,balloon:3,dark:1,fighting:1,fire:1,grass:1,lightning:2,metal:3,psychic:1,water:1}},
  {id:'preset-joltik',name:'电电虫',subtitle:'电电充能 · 多谢款待',color:'grass',ace:'prime',list:{ironLeaves:1,galvantula:1,miraidon:2,ironHands:2,joltik:2,pikachu:2,mew:1,latias:1,lillieClefairy:1,fezCSV8:1,genesectPlain:1,bloodmoon:1,arven:4,iono:1,boss:4,crispin:4,nest:4,ultra:3,pokegear:3,vessel:1,prime:1,stretcher:1,expShare:1,braveryCharm:1,balloon:1,futureBooster:1,grass:5,lightning:5,metal:2,psychic:2}},
  {id:'preset-selfdestruct-dragapult',name:'自爆多龙',subtitle:'咒怨炸弹 · 幻影潜袭',color:'dragon',ace:'neoUpper',list:{budew:2,munkidoriM2b:1,duskull:2,latias:1,dusclops:2,dusknoir:1,hawlucha95:1,fezCSV8:1,dreepyM2b:4,drakloakM2b:4,dragapult:3,bloodmoon:1,iono:4,boss:3,turo:1,hilda:1,lillie:4,jamming:2,catcher:3,ultra:3,poffin:4,stretcher:2,pad:3,fire:1,psychic:2,luminous:3,neoUpper:1}},
- {id:'preset-gardevoir',name:'沙奈朵',subtitle:'精神拥抱 · 海之咒术',color:'grass',ace:'secretbox',list:{ralts:3,mew:1,screamTail:1,munkidoriCBB6:3,lillieClefairy:1,frillish:2,kirlia:2,jellicent:1,gardevoir:1,gardevoirL1:1,fezCSV8:1,arven:2,iono:4,turo:1,lillie:4,artazon:2,nest:2,candy:2,catcher:1,ultra:4,rod:1,vessel:3,secretbox:1,stretcher:2,braveryCharm:1,balloon:1,tm:1,tmDevo:1,dark:3,psychic:7}}
+ {id:'preset-gardevoir',name:'沙奈朵',subtitle:'精神拥抱 · 海之咒术',color:'grass',ace:'secretbox',list:{ralts:3,mew:1,screamTail:1,munkidoriCBB6:3,lillieClefairy:1,frillish:2,kirlia:2,jellicent:1,gardevoir:1,gardevoirL1:1,fezCSV8:1,arven:2,iono:4,turo:1,lillie:4,artazon:2,nest:2,candy:2,catcher:1,ultra:4,rod:1,vessel:3,secretbox:1,stretcher:2,braveryCharm:1,balloon:1,tm:1,tmDevo:1,dark:3,psychic:7}},
+ {id:'preset-n-zoroark',name:'N的索罗亚克',subtitle:'暗夜王牌 · 交易',color:'dragon',ace:'secretbox',list:{budew:1,nDarumaka:2,nDarmanitan:2,munkidori95:1,fezCSV8:1,nZorua:4,nZoroark:4,nReshiram:2,bloodmoon:1,iono:2,boss:2,turo:2,cilan:2,blackbelt:1,hilda:1,lillie:4,artazon:1,nCastle:2,palPad:1,catcher:2,ultra:1,picnic:1,poffin:4,secretbox:1,stretcher:2,nPP:2,pad:1,defiance:1,hourglass:1,dark:6,reversal:2}}
 ];
 export const TYPES={R:'火',G:'草',W:'水',D:'恶',P:'超',L:'雷',F:'斗',M:'钢',C:'无色',N:'龙'};
 export const KIND={pokemon:'宝可梦',supporter:'支援者',item:'物品',tool:'宝可梦道具',stadium:'竞技场',energy:'能量'};

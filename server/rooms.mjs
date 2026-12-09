@@ -99,7 +99,7 @@ export class Rooms{
   // Conceding is always attributed to the authenticated seat, even out of turn.
   if(action.type==='concede'){check(r.game.s.phase!=='finished','对局已经结束。');r.game.finish(1-seat,`${r.game.p(seat).name}认输`);this.release(r);this.bump(r);return;}
   // Accept an explicit allow-list of command fields. Client state, owner and RNG are ignored.
-  const a=Object.fromEntries(['type','id','index','energyIds','copyIndex'].filter(k=>Object.hasOwn(action,k)).map(k=>[k,action[k]]));
+  const a=Object.fromEntries(['type','id','index','energyIds','copyIndex','nightId'].filter(k=>Object.hasOwn(action,k)).map(k=>[k,action[k]]));
   if(r.game.s.phase==='setup'){
    r.game.checkSetup(a,seat);r.setupRevisions[seat]++;
    if(a.type!=='ready'||!r.game.s.setupDone[1-seat]){r.game.setupAction(a,seat);r.errors[seat]=null;this.bump(r);return;}

@@ -2530,5 +2530,245 @@ export const CARD_PRINTS = {
       "name": "海之咒术",
       "text": "只要这只宝可梦在战斗场上，对手无法从手牌使出「物品」，也无法使出「宝可梦道具」放于宝可梦身上。"
     }
+  },
+  "nDarumaka": {
+    "name": "N的火红不倒翁",
+    "set": "CSV10C",
+    "cardIndex": "040",
+    "image": "./assets/cards/nDarumaka.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10C/040",
+    "rawText": "【无】【无】 滚动冲撞 20\n\n\n【火】【火】【无】 火焰 50\n\n\n",
+    "hp": 80,
+    "type": "R",
+    "stage": 0,
+    "from": null,
+    "retreat": 2,
+    "weak": "W",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "滚动冲撞",
+        "cost": "CC",
+        "damageText": "20",
+        "damageBase": 20,
+        "text": ""
+      },
+      {
+        "name": "火焰",
+        "cost": "RRC",
+        "damageText": "50",
+        "damageBase": 50,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "nDarmanitan": {
+    "name": "N的达摩狒狒",
+    "set": "CSV10C",
+    "cardIndex": "041",
+    "image": "./assets/cards/nDarmanitan.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10C/041",
+    "rawText": "【无】【无】 复燃 30×\n造成对手弃牌区中基本能量张数×30伤害。\n\n【火】【火】【无】 焚身加农炮 90\n将这只宝可梦身上附着的能量全部放于弃牌区，给对手的1只备战宝可梦也造成90伤害。[备战宝可梦不计算弱点、抗性。]\n\n",
+    "hp": 140,
+    "type": "R",
+    "stage": 1,
+    "from": "N的火红不倒翁",
+    "retreat": 3,
+    "weak": "W",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "复燃",
+        "cost": "CC",
+        "damageText": "30×",
+        "damageBase": 30,
+        "text": "造成对手弃牌区中基本能量张数×30伤害。"
+      },
+      {
+        "name": "焚身加农炮",
+        "cost": "RRC",
+        "damageText": "90",
+        "damageBase": 90,
+        "text": "将这只宝可梦身上附着的能量全部放于弃牌区，给对手的1只备战宝可梦也造成90伤害。[备战宝可梦不计算弱点、抗性。]"
+      }
+    ],
+    "ability": null
+  },
+  "nZorua": {
+    "name": "N的索罗亚",
+    "set": "CSV10C",
+    "cardIndex": "144",
+    "image": "./assets/cards/nZorua.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10C/144",
+    "rawText": "【恶】 抓 20\n\n\n",
+    "hp": 70,
+    "type": "D",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "G",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "抓",
+        "cost": "D",
+        "damageText": "20",
+        "damageBase": 20,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "nZoroark": {
+    "name": "N的索罗亚克ex",
+    "set": "CSV10C",
+    "cardIndex": "145",
+    "image": "./assets/cards/nZoroark.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10C/145",
+    "rawText": "特性: 交易\n在自己的回合，如果将自己的1张手牌放于弃牌区的话，则可以使用1次。从自己牌库上方抽取2张卡牌。\n\n【恶】【恶】 暗夜王牌 \n选择自己备战区中的「N的宝可梦」所拥有的1个招式，作为这个招式使用。\n\n",
+    "hp": 280,
+    "type": "D",
+    "stage": 1,
+    "from": "N的索罗亚",
+    "retreat": 2,
+    "weak": "G",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "暗夜王牌",
+        "cost": "DD",
+        "damageText": "",
+        "damageBase": null,
+        "text": "选择自己备战区中的「N的宝可梦」所拥有的1个招式，作为这个招式使用。"
+      }
+    ],
+    "ability": {
+      "name": "交易",
+      "text": "在自己的回合，如果将自己的1张手牌放于弃牌区的话，则可以使用1次。从自己牌库上方抽取2张卡牌。"
+    }
+  },
+  "nReshiram": {
+    "name": "N的莱希拉姆",
+    "set": "CSV10C",
+    "cardIndex": "166",
+    "image": "./assets/cards/nReshiram.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10C/166",
+    "rawText": "【火】【雷】 力量愤怒 20×\n造成这只宝可梦身上放置的伤害指示物数量×20伤害。\n\n【火】【火】【雷】【无】 纯真火焰 170\n\n\n",
+    "hp": 130,
+    "type": "N",
+    "stage": 0,
+    "from": null,
+    "retreat": 2,
+    "weak": null,
+    "resist": null,
+    "attacks": [
+      {
+        "name": "力量愤怒",
+        "cost": "RL",
+        "damageText": "20×",
+        "damageBase": 20,
+        "text": "造成这只宝可梦身上放置的伤害指示物数量×20伤害。"
+      },
+      {
+        "name": "纯真火焰",
+        "cost": "RRLC",
+        "damageText": "170",
+        "damageBase": 170,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "munkidori95": {
+    "name": "愿增猿",
+    "set": "CSV9.5C",
+    "cardIndex": "082",
+    "image": "./assets/cards/munkidori95.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/082",
+    "rawText": "特性: 亢奋脑力\n如果这只宝可梦身上附着了【恶】能量的话，则在自己的回合可以使用1次。选择自己场上1只宝可梦身上放置的最多3个伤害指示物，转放于对手场上1只宝可梦身上。\n\n【超】【无】 精神幻觉 60\n令对手的战斗宝可梦陷入【混乱】状态。\n\n",
+    "hp": 110,
+    "type": "P",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "D",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "精神幻觉",
+        "cost": "PC",
+        "damageText": "60",
+        "damageBase": 60,
+        "text": "令对手的战斗宝可梦陷入【混乱】状态。"
+      }
+    ],
+    "ability": {
+      "name": "亢奋脑力",
+      "text": "如果这只宝可梦身上附着了【恶】能量的话，则在自己的回合可以使用1次。选择自己场上1只宝可梦身上放置的最多3个伤害指示物，转放于对手场上1只宝可梦身上。"
+    }
+  },
+  "nPP": {
+    "name": "N的PP提升剂",
+    "set": "CSV10C",
+    "cardIndex": "190",
+    "image": "./assets/cards/nPP.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10C/190",
+    "rawText": "选择自己弃牌区中的1张基本能量，附着于备战区中的「N的宝可梦」身上。",
+    "text": "选择自己弃牌区中的1张基本能量，附着于备战区中的「N的宝可梦」身上。"
+  },
+  "nCastle": {
+    "name": "N的城堡",
+    "set": "CSV10C",
+    "cardIndex": "215",
+    "image": "./assets/cards/nCastle.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10C/215",
+    "rawText": "将双方场上所有「N的宝可梦」【撤退】所需能量全部消除。",
+    "text": "将双方场上所有「N的宝可梦」【撤退】所需能量全部消除。"
+  },
+  "cilan": {
+    "name": "席蓝",
+    "set": "CSV9C",
+    "cardIndex": "198",
+    "image": "./assets/cards/cilan.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9C/198",
+    "rawText": "选择自己牌库中最多3张「宝可梦【ex】」，在给对手看过之后，加入手牌。并重洗牌库。",
+    "text": "选择自己牌库中最多3张「宝可梦【ex】」，在给对手看过之后，加入手牌。并重洗牌库。"
+  },
+  "palPad": {
+    "name": "朋友手册",
+    "set": "CSV1C",
+    "cardIndex": "111",
+    "image": "./assets/cards/palPad.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV1C/111",
+    "rawText": "选择自己弃牌区中最多2张支援者，在给对手看过之后，放回牌库并重洗牌库。",
+    "text": "选择自己弃牌区中最多2张支援者，在给对手看过之后，放回牌库并重洗牌库。"
+  },
+  "defiance": {
+    "name": "不服输头带",
+    "set": "CSV1C",
+    "cardIndex": "117",
+    "image": "./assets/cards/defiance.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV1C/117",
+    "rawText": "如果自己的剩余奖赏卡张数，比对手的剩余奖赏卡张数多的话，则身上放有这张卡牌的宝可梦所使用的招式，给对手的战斗宝可梦造成的伤害「+30」。",
+    "text": "如果自己的剩余奖赏卡张数，比对手的剩余奖赏卡张数多的话，则身上放有这张卡牌的宝可梦所使用的招式，给对手的战斗宝可梦造成的伤害「+30」。"
+  },
+  "hourglass": {
+    "name": "力之沙漏",
+    "set": "CSV8C",
+    "cardIndex": "188",
+    "image": "./assets/cards/hourglass.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV8C/188",
+    "rawText": "在自己的回合结束时，如果身上放有这张卡牌的宝可梦在战斗场上的话，则可选择自己弃牌区中的1张基本能量，附着于那只宝可梦身上。",
+    "text": "在自己的回合结束时，如果身上放有这张卡牌的宝可梦在战斗场上的话，则可选择自己弃牌区中的1张基本能量，附着于那只宝可梦身上。"
+  },
+  "reversal": {
+    "name": "逆转能量",
+    "set": "CSV2C",
+    "cardIndex": "128",
+    "image": "./assets/cards/reversal.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV2C/128",
+    "rawText": "只要这张卡牌，被附着于宝可梦身上，就被视作1个【无】能量。\n\n如果自己的剩余奖赏卡张数，比对手的剩余奖赏卡张数多的话，则这张卡牌，只要被附着于进化宝可梦身上（除「拥有规则的宝可梦」外），就被视作3个所有属性的能量。",
+    "text": "只要这张卡牌，被附着于宝可梦身上，就被视作1个【无】能量。\n\n如果自己的剩余奖赏卡张数，比对手的剩余奖赏卡张数多的话，则这张卡牌，只要被附着于进化宝可梦身上（除「拥有规则的宝可梦」外），就被视作3个所有属性的能量。"
   }
 };
