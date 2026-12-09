@@ -13,7 +13,7 @@ import webbrowser
 
 ROOT = Path(__file__).resolve().parent
 GAME_DIR = ROOT / 'dist'
-TITLE = '炽焰 × 祭典 · 宝可梦对战'
+TITLE = '宝可梦对战'
 PORTS = range(4173, 4184)
 
 
