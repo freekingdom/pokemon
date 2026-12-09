@@ -4,6 +4,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {Rooms} from './server/rooms.mjs';
 import {Users,AuthError} from './server/users.mjs';
+import {Collections} from './server/collections.mjs';
 import {RuleError} from './dist/engine.js';
 
 const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'dist');
@@ -19,7 +20,7 @@ function normalizePublicOrigin(value){
 export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUBLIC_ORIGIN,usersFile=process.env.USERS_FILE||path.join(path.dirname(root),'data/users.json'),users}={}){
  // A fixed external origin works behind TLS termination without trusting forwarded headers.
  const siteOrigin=normalizePublicOrigin(publicOrigin),secureCookie=siteOrigin?.startsWith('https:');
- users??=new Users(usersFile);users.ready.catch(()=>{});
+ users??=new Users(usersFile);users.ready.catch(()=>{});const collections=new Collections(users);collections.ready.catch(()=>{});
  const attempts=new Map();
  function throttle(req,kind,name=''){const now=Date.now(),key=kind+':'+req.socket.remoteAddress+':'+String(name).trim().toLowerCase().slice(0,64);for(const [k,v]of attempts)if(v.until<=now)attempts.delete(k);let entry=attempts.get(key);if(!entry){if(attempts.size>=10000)throw new AuthError('请求过多，请稍后重试。',429);entry={count:0,until:now+(kind==='register'?3600000:900000)};attempts.set(key,entry);}if(++entry.count>(kind==='register'?60:kind.endsWith('-ip')?300:30))throw new AuthError('尝试次数过多，请稍后重试。',429);}
  const server=http.createServer(async(req,res)=>{
@@ -36,7 +37,7 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
     if(url.pathname==='/api/health'&&req.method==='GET')return json({service:'pokemon-duel-rooms',version:1});
     let body={};if(req.method==='POST'){
      if(!req.headers['content-type']?.startsWith('application/json'))return json({error:'需要 JSON 请求。'},415);
-     const chunks=[];let length=0;for await(const chunk of req){length+=chunk.length;if(length>65536)return json({error:'请求过大。'},413);chunks.push(chunk);}body=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}');
+     const chunks=[];let length=0;for await(const chunk of req){length+=chunk.length;if(length>(url.pathname==='/api/collection'?1048576:65536))return json({error:'请求过大。'},413);chunks.push(chunk);}body=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}');
     }
     if(!body||typeof body!=='object'||Array.isArray(body))return json({error:'请求内容无效。'},400);
     if(url.pathname==='/api/auth/me'&&req.method==='GET')return json({user:await users.session(token)});
@@ -50,6 +51,10 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
     if(url.pathname==='/api/admin/users'&&req.method==='GET')return json({users:await users.list(token)});
     const adminMatch=url.pathname.match(/^\/api\/admin\/users\/([a-f0-9-]+)\/(review|reset)$/);
     if(adminMatch&&req.method==='POST'){const [,id,command]=adminMatch;if(command==='review')return json({user:await users.review(token,id,body.status)});await users.reset(token,id);return json({message:'密码已重置为111111，该用户需重新登录。'});}
+    if(url.pathname==='/api/presets'&&req.method==='GET')return json({presets:await collections.presets()});
+    if(url.pathname==='/api/presets'&&req.method==='POST')return json({presets:await collections.savePreset(token,body.deck,body.revision)});
+    if(url.pathname==='/api/collection'&&req.method==='GET')return json({collection:await collections.personal(user.id)});
+    if(url.pathname==='/api/collection'&&req.method==='POST')return json({collection:await collections.savePersonal(user.id,body.collection)});
     if(url.pathname==='/api/rooms/current'&&req.method==='GET')return json({room:rooms.current(player)});
     if(url.pathname==='/api/rooms'&&req.method==='POST')return json(rooms.create(player),201);
     const match=url.pathname.match(/^\/api\/rooms\/(\d{6})\/(join|state|deck|initiative|action|choice|cancel)$/);
@@ -80,7 +85,7 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
    res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream'});res.end(req.method==='HEAD'?undefined:await readFile(file));
   }catch(e){if(!res.headersSent)json({error:e instanceof RuleError||e instanceof AuthError?e.message:e instanceof SyntaxError?'请求内容无效。':'请求未完成。'},e instanceof AuthError?e.status:e instanceof RuleError?400:e.code==='ENOENT'?404:500);else res.end();}
  });
- server.requestTimeout=30000;server.authReady=users.ready;return server;
+ server.requestTimeout=30000;server.authReady=Promise.all([users.ready,collections.ready]);return server;
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const port=Number(process.env.PORT||process.argv[2]||4173),server=createGameServer();

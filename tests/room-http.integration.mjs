@@ -165,3 +165,20 @@ test('global login attempt limit also bounds attempts spread across usernames',(
  const a=browser(base,false);for(let i=0;i<300;i++)assert.equal((await a('/api/auth/login',{username:'name'+i,password:'short'})).status,400);
  assert.equal((await a('/api/auth/login',{username:'admin',password:'123456'})).status,429);
 }));
+
+test('shared presets are admin-only to write; personal collections are private and survive fresh sessions',()=>service(async base=>{
+ const a=browser(base),b=browser(base),admin=browser(base,false),anonymous=browser(base,false);await admin('/api/auth/login',{username:'admin',password:'123456'});
+ for(const route of ['/api/collection','/api/presets'])assert.equal((await anonymous(route)).status,401);
+ const original=(await a('/api/presets')).data.presets,one=(await a('/api/collection')).data.collection,two=(await b('/api/collection')).data.collection;assert.deepEqual(one,two);assert.equal(one.decks.length,9);
+ one.decks[0].name='只属于A的卡组';one.decks.push({id:'a-private-draft',name:'A的私人草稿',list:{ralts:1}});assert.equal((await a('/api/collection',{collection:one})).status,200);
+ assert.ok(!JSON.stringify((await b('/api/collection')).data).includes('只属于A'));assert.ok(!JSON.stringify((await b('/api/presets')).data).includes('A的私人草稿'));assert.ok(!JSON.stringify((await admin('/api/admin/users')).data).includes('A的私人草稿'));
+ const edited={...original.decks[0],name:'所有人看到的预组卡'};assert.equal((await b('/api/presets',{deck:edited,revision:original.revision})).status,403);assert.equal((await admin('/api/presets',{deck:edited,revision:original.revision})).status,200);assert.equal((await a('/api/presets')).data.presets.decks[0].name,edited.name);assert.equal((await b('/api/presets')).data.presets.decks[0].name,edited.name);
+ const saved=(await a('/api/collection')).data.collection;assert.equal(saved.decks[0].name,'只属于A的卡组');assert.equal((await a('/api/collection',{collection:one})).status,409);
+ // No caller can choose another user's collection with query parameters or body fields.
+ assert.deepEqual((await b('/api/collection?userId=someone-else')).data.collection,two);
+ await a('/api/auth/logout',{});assert.equal((await a('/api/collection')).status,401);
+ // This fixture's username is deliberately read from the authenticated identity, never browser storage.
+ const otherName=(await b('/api/auth/me')).data.user.username,users=(await admin('/api/admin/users')).data.users,owner=users.find(u=>u.username.startsWith('tester')&&u.username!==otherName);assert.ok(owner);
+ const fresh=browser(base,false);assert.equal((await fresh('/api/auth/login',{username:owner.username,password:'abcdef'})).status,200);assert.deepEqual((await fresh('/api/collection')).data.collection,saved);
+ assert.equal((await fresh('/data/users.json')).status,404);
+}));

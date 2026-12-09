@@ -51,3 +51,9 @@ export function normalizeCollection(raw){
 export function loadCollection(storage){try{return normalizeCollection(JSON.parse(storage.getItem(COLLECTION_KEY)));}catch{return initialCollection();}}
 export function saveCollection(storage,value){storage.setItem(COLLECTION_KEY,JSON.stringify(value));}
 export function selectedDecks(collection){return collection.selected.map(id=>collection.decks.find(d=>d.id===id));}
+// Legacy browser collections are unowned. Offer explicit, deduplicated import only.
+export function legacyDecksForImport(raw,current){
+ const fingerprint=d=>JSON.stringify([d.name,Object.entries(d.list).sort(([a],[b])=>a.localeCompare(b))]);
+ const known=new Set([...DECKS,...current.decks].map(fingerprint));
+ return normalizeCollection(raw).decks.filter(d=>!known.has(fingerprint(d)));
+}

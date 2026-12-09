@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {Users} from '../server/users.mjs';
+import {Collections} from '../server/collections.mjs';
+import {validateDeck} from '../dist/decks.js';
+async function fixture(t){const dir=await mkdtemp(path.join(tmpdir(),'pokemon-collections-'));t.after(()=>rm(dir,{recursive:true,force:true}));const file=path.join(dir,'users.json'),users=new Users(file);await users.ready;const admin=await users.login({username:'admin',password:'123456'}),a=await users.register({username:'alice',password:'abcdef'}),b=await users.register({username:'bobby',password:'abcdef'});await users.review(admin.token,a.id,'approved');await users.review(admin.token,b.id,'approved');const library=new Collections(users);await library.ready;return {users,library,file,admin,a,b};}
+test('each account is seeded once from independent copies of all shared presets',async t=>{
+ const {library,a,b}=await fixture(t),presets=await library.presets(),one=await library.personal(a.id),two=await library.personal(b.id);assert.equal(presets.decks.length,9);assert.ok(presets.decks.every(d=>validateDeck(d).valid));assert.deepEqual(one,two);assert.equal(one.revision,1);one.decks[0].name='私人名称';one.decks[0].list.fire=1;const saved=await library.savePersonal(a.id,one);assert.equal(saved.revision,2);assert.notEqual((await library.personal(b.id)).decks[0].name,'私人名称');assert.notEqual((await library.presets()).decks[0].name,'私人名称');
+});
+test('private edits, new drafts and battle selections survive service restarts',async t=>{
+ const {library,file,a}=await fixture(t),one=await library.personal(a.id);one.decks[0].name='跨浏览器保存';one.decks.push({id:'new-own',name:'个人新草稿',list:{ralts:1}});one.selected=[one.decks[2].id,one.decks[3].id];const saved=await library.savePersonal(a.id,one);
+ const restarted=new Users(file);await restarted.ready;const next=new Collections(restarted);await next.ready;assert.deepEqual(await next.personal(a.id),saved);const db=JSON.parse(await readFile(file,'utf8'));assert.equal(db.users.find(u=>u.id===a.id).collection.decks.at(-1).name,'个人新草稿');
+});
+test('only admin edits or adds valid shared presets; existing personal copies never change',async t=>{
+ const {library,users,admin,a,b}=await fixture(t),privateBefore=await library.personal(a.id),presets=await library.presets(),ordinary=await users.login({username:'alice',password:'abcdef'}),edited={...presets.decks[0],name:'共享修改'};
+ await assert.rejects(library.savePreset(ordinary.token,edited,presets.revision),e=>e.status===403);await assert.rejects(library.savePreset(null,edited,presets.revision),e=>e.status===401);
+ const changed=await library.savePreset(admin.token,edited,presets.revision);assert.equal(changed.decks[0].name,'共享修改');assert.deepEqual(await library.personal(a.id),privateBefore);
+ const added=await library.savePreset(admin.token,{...edited,id:'shared-new',name:'共享新增'},changed.revision);assert.equal(added.decks.length,10);const newcomer=await library.personal(b.id);assert.equal(newcomer.decks.length,10);assert.equal(newcomer.decks[0].name,'共享修改');assert.deepEqual(await library.personal(a.id),privateBefore);
+ const restarted=new Collections(new Users(library.users.file));await restarted.ready;assert.deepEqual(await restarted.presets(),added);
+});
+test('private drafts are allowed; malformed data and illegal shared decks are rejected without writes',async t=>{
+ const {library,admin,a}=await fixture(t),before=await library.personal(a.id),presets=await library.presets();const draft=structuredClone(before);draft.decks[0].list={};await library.savePersonal(a.id,draft);
+ for(const patch of [{decks:[]},{selected:['other','other']},{decks:[{id:'bad',name:'bad',list:{unknown:1}}]},{decks:[{id:'bad',name:'bad',list:{ralts:1.5}}]},{decks:[{id:'bad',name:'bad',list:[]}]},{decks:[before.decks[0],before.decks[0]]}])await assert.rejects(library.savePersonal(a.id,{...before,...patch}));
+ await assert.rejects(library.savePreset(admin.token,{...presets.decks[0],list:{ralts:1}},presets.revision),/预组卡须通过/);assert.deepEqual(await library.presets(),presets);
+});
+test('revision conflicts prevent stale tabs from overwriting either private or shared decks',async t=>{
+ const {library,admin,a}=await fixture(t),one=await library.personal(a.id),two=structuredClone(one);one.decks[0].name='首先保存';await library.savePersonal(a.id,one);two.decks[0].name='过期保存';await assert.rejects(library.savePersonal(a.id,two),e=>e.status===409);assert.equal((await library.personal(a.id)).decks[0].name,'首先保存');
+ const p=await library.presets();await library.savePreset(admin.token,{...p.decks[0],name:'共享首先保存'},p.revision);await assert.rejects(library.savePreset(admin.token,p.decks[1],p.revision),e=>e.status===409);
+});
+test('parallel writes by different users preserve both collections and account changes',async t=>{
+ const {library,users,admin,a,b}=await fixture(t),one=await library.personal(a.id),two=await library.personal(b.id);one.decks[0].name='alice的卡组';two.decks[0].name='bobby的卡组';await Promise.all([library.savePersonal(a.id,one),library.savePersonal(b.id,two),users.reset(admin.token,b.id)]);assert.equal((await library.personal(a.id)).decks[0].name,'alice的卡组');assert.equal((await library.personal(b.id)).decks[0].name,'bobby的卡组');await users.login({username:'bobby',password:'111111'});
+});
+
+test('corrupt private collections stop initialization before adding defaults or altering the file',async t=>{
+ const {users,file,a}=await fixture(t);await users.mutate(db=>{delete db.presetLibrary;db.users.find(u=>u.id===a.id).collection={version:1,revision:1,decks:[],selected:[]};});const before=await readFile(file,'utf8');const library=new Collections(users);await assert.rejects(library.ready);assert.equal(await readFile(file,'utf8'),before);
+});

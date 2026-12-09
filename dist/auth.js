@@ -10,7 +10,7 @@ export function createAuthUI({app,header,esc,confirmDialog,onLogin,onLogout,canL
  function page(next='login',message=''){mode=next;notice=message;app.innerHTML=user?header()+`<main class="account-page"><div class="account-heading"><div class="eyebrow">MY ACCOUNT</div><h1>账号设置</h1><p>${esc(user.username)} · ${user.role==='admin'?'管理员':'普通用户'}</p></div><section class="auth-card">${form()}</section></main>`:`<main class="auth-layout"><section class="auth-intro"><div class="auth-brand"><span class="ball"></span><strong>宝可梦对战</strong></div><div class="eyebrow">POKÉMON CARD BATTLE</div><h1>下一场对战，<br>从这里开始。</h1><p>收藏你的组合，遇见新的对手。<br>登录后进入练习、卡牌商场与双人对战。</p><div class="auth-emblem" aria-hidden="true"><span class="ball"></span></div></section><section class="auth-card"><nav class="auth-tabs" aria-label="账号入口"><button data-auth="login" class="${mode==='login'?'active':''}">登录</button><button data-auth="register" class="${mode==='register'?'active':''}">注册</button></nav>${form()}${mode==='password'?'<button class="quiet auth-link" data-auth="login">返回登录</button>':''}</section></main>`;}
  function feedback(message){const el=app.querySelector('.auth-feedback');if(el)el.textContent=message;}
  async function signedOut(message=''){user=null;onLogout();page('login',message);}
- async function refresh(){if(!user)return;const expected=user.id;try{const data=await request('auth/me');if(user?.id!==expected)return;if(!data.user)await signedOut('登录已失效，请重新登录。');else if(data.user.id!==expected){user=data.user;await onLogin(user);}}catch{}}
+ async function refresh(){if(!user)return;const expected=user.id;try{const data=await request('auth/me');if(user?.id!==expected)return;if(!data.user)await signedOut('登录已失效，请重新登录。');else if(data.user.id!==expected){user=data.user;try{await onLogin(user);}catch(e){await signedOut(e.message);}}}catch{}}
  const statuses={pending:'待审核',approved:'已通过',rejected:'已拒绝'};
  function userRows(users,pending){return users.map(u=>`<tr><td><strong>${esc(u.username)}</strong>${u.role==='admin'?'<small>管理员</small>':''}</td><td><span class="account-status ${u.status}">${statuses[u.status]}</span></td><td>${esc(new Date(u.createdAt).toLocaleString('zh-CN'))}</td><td class="user-actions">${pending?`<button class="small primary" data-auth="approve" data-id="${esc(u.id)}">通过</button><button class="small quiet" data-auth="reject" data-id="${esc(u.id)}">拒绝</button>`:u.role==='user'?`<button class="small quiet" data-auth="reset" data-id="${esc(u.id)}" data-name="${esc(u.username)}">重置密码</button>`:'—'}</td></tr>`).join('');}
  function table(users,pending){return users.length?`<div class="users-table-wrap"><table class="users-table"><thead><tr><th>用户名</th><th>状态</th><th>注册时间</th><th>操作</th></tr></thead><tbody>${userRows(users,pending)}</tbody></table></div>`:`<p class="users-empty">${pending?'暂无待审核的注册申请。':'暂无用户。'}</p>`;}
@@ -22,7 +22,7 @@ export function createAuthUI({app,header,esc,confirmDialog,onLogin,onLogout,canL
  app.addEventListener('submit',async e=>{
   const form=e.target.closest('[data-auth-form]');if(!form)return;e.preventDefault();if(busy)return;busy=true;const button=form.querySelector('[type="submit"]');button.disabled=true;
   try{const values=Object.fromEntries(new FormData(form));name=values.username;
-   if(mode==='login'){const data=await request('auth/login',values);user=data.user;await onLogin(user);}
+   if(mode==='login'){const data=await request('auth/login',values);user=data.user;try{await onLogin(user);}catch(e){user=null;onLogout();throw e;}}
    else if(mode==='register'){const data=await request('auth/register',values);page('login',data.message);}
    else{if(values.newPassword!==values.confirmPassword)throw Error('两次输入的新密码不一致。');const data=await request('auth/password',values);await signedOut(data.message);}
   }catch(e){feedback(e.message);}finally{busy=false;if(button.isConnected)button.disabled=false;}
@@ -41,5 +41,5 @@ export function createAuthUI({app,header,esc,confirmDialog,onLogin,onLogout,canL
   }catch(e){if(e.status===401)await signedOut(e.message);else feedback(e.message);}finally{busy=false;}
  });
  window.addEventListener('focus',refresh);setInterval(refresh,60000);
- return {page,admin,signedOut,async init(){try{const data=await request('auth/me');if(data.user){user=data.user;await onLogin(user);}else page();}catch(e){page('login',e.message);}}};
+ return {page,admin,signedOut,async init(){try{const data=await request('auth/me');if(data.user){user=data.user;try{await onLogin(user);}catch(e){user=null;onLogout();throw e;}}else page();}catch(e){user=null;onLogout();page('login',e.message);}}};
 }

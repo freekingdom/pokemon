@@ -1,0 +1,6 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {initialCollection,legacyDecksForImport} from '../dist/decks.js';
+test('unchanged browser presets are not imported again into a personal collection',()=>{assert.deepEqual(legacyDecksForImport(null,initialCollection()),[]);assert.deepEqual(legacyDecksForImport(initialCollection(),initialCollection()),[]);});
+test('legacy edits and custom decks are offered as separate copies without touching server decks',()=>{const raw=initialCollection(),current=initialCollection();raw.decks[0].name='旧的个人修改';raw.decks.push({id:'legacy-custom',name:'旧自建卡组',list:{ralts:1}});const before=structuredClone(current),found=legacyDecksForImport(raw,current);assert.deepEqual(found.map(d=>d.name),['旧的个人修改','旧自建卡组']);assert.deepEqual(current,before);});
+test('import deduplication ignores IDs and card order, and malformed legacy values are filtered',()=>{const raw=initialCollection(),current=initialCollection();raw.decks.push({id:'legacy',name:'相同卡组',list:{ralts:1,psychic:3}});current.decks.push({id:'server-copy',name:'相同卡组',list:{psychic:3,ralts:1}});raw.decks.push(null,{id:'broken',name:'broken'});assert.deepEqual(legacyDecksForImport(raw,current),[]);});
