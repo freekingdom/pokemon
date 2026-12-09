@@ -105,6 +105,12 @@ export const CARDS={
  brave:T('英勇手镯','tool','附着于没有规则框的宝可梦时，对对手战斗宝可梦ex造成的招式伤害增加30。'),
  vitality:T('活力头带','tool','对对手战斗宝可梦造成的招式伤害增加10。'),
  balloon:T('气球','tool','撤退费用减少2。'),
+ duskull:P('夜巡灵','CSV8C',355,'P',60,0,null,1,[A('渡魂','P',0,'reviveDuskull'),A('喃喃自语','PP',30)],null,{weak:'D',resist:'F'}),
+ dusclops:P('彷徨夜灵','CSV8C',356,'P',90,1,'夜巡灵',2,[A('磷火','PP',50)],B('咒怨炸弹','cursedBlast','令自身昏厥，给对手1只宝可梦放置5个伤害指示物。'),{weak:'D',resist:'F',blastCounters:5}),
+ dusknoir:P('黑夜魔灵','CSV8C',477,'P',160,2,'彷徨夜灵',3,[A('影子束缚','PPC',150,'trap')],B('咒怨炸弹','cursedBlast','令自身昏厥，给对手1只宝可梦放置13个伤害指示物。'),{weak:'D',resist:'F',blastCounters:13}),
+ hilda:T('斗子','supporter','从牌库选择进化宝可梦和能量各1张，展示后加入手牌，并洗牌。'),
+ neoUpper:T('新冲天能量','energy','提供1个无色能量；附着于2阶进化宝可梦时，提供2个所有属性能量。',{energy:'C',type:'C',ace:true}),
+ luminous:T('夜光能量','energy','提供1个所有属性能量；附着其他特殊能量时，改为1个无色能量。',{energy:'C',type:'C'}),
  fire:T('基本火能量','energy','提供1个火能量。',{energy:'R',basic:true,type:'R'}),
  dark:T('基本恶能量','energy','提供1个恶能量。',{energy:'D',basic:true,type:'D'}),
  grass:T('基本草能量','energy','提供1个草能量。',{energy:'G',basic:true,type:'G'}),
@@ -116,6 +122,10 @@ CARDS.munkidoriCSV8=structuredClone(CARDS.munkidori);
 CARDS.fezCSV8=structuredClone(CARDS.fez);
 CARDS.munkidoriM2c=structuredClone(CARDS.munkidori);
 CARDS.fezM2c=structuredClone(CARDS.fez);
+CARDS.munkidoriM2b=structuredClone(CARDS.munkidori);
+CARDS.dreepyM2b=structuredClone(CARDS.dreepy);
+CARDS.drakloakM2b=structuredClone(CARDS.drakloak);
+CARDS.hawlucha95=structuredClone(CARDS.hawlucha);
 for(const [key,c] of Object.entries(CARDS)){
  const print=CARD_PRINTS[key];
  if(print){
@@ -131,7 +141,8 @@ export const DECKS=[
  {id:'preset-dragapult',name:'多龙巴鲁托',subtitle:'幻影潜袭 · 侦察指令',color:'dragon',ace:'stamp',list:{budew:2,munkidoriCSV8:2,hawlucha:1,fezCSV8:1,dreepy:4,drakloak:4,dragapult:3,iono:3,boss:3,crispin:3,lillie:4,jamming:2,catcher:2,ultra:3,hammer:3,poffin:4,stamp:1,stretcher:2,pad:4,dark:3,fire:3,psychic:3}},
  {id:'preset-froslass',name:'雪妖女',subtitle:'冻结帷幕 · 庞克泵感',color:'grass',ace:'secretbox',list:{budew:1,maractus:1,snorunt:3,froslass:2,munkidoriCSV8:4,marnieImpidimp:3,marnieMorgrem:2,marnieGrimmsnarl:2,bloodmoon:1,arven:4,iono:3,boss:3,lillie:4,spikemuth:3,nest:1,candy:1,catcher:2,rod:1,poffin:1,secretbox:1,stretcher:2,pad:2,balloon:1,tmTurbo:1,tm:1,tmDevo:1,dark:9}},
  {id:'preset-gholdengo',name:'赛富豪',subtitle:'淘金潮 · 嘉奖硬币',color:'grass',ace:'energypro',list:{togepi:1,munkidoriM2c:1,gimmighoul:4,togekiss:1,fezM2c:1,genesect:2,galarMeowth:1,gholdengo:4,arven:3,boss:3,turo:1,cipher:4,artazon:1,levincia:1,nest:3,candy:1,pokegear:1,picnic:1,superretrieval:4,vessel:1,poffin:4,stretcher:1,energypro:1,pad:1,balloon:3,dark:1,fighting:1,fire:1,grass:1,lightning:2,metal:3,psychic:1,water:1}},
- {id:'preset-joltik',name:'电电虫',subtitle:'电电充能 · 多谢款待',color:'grass',ace:'prime',list:{ironLeaves:1,galvantula:1,miraidon:2,ironHands:2,joltik:2,pikachu:2,mew:1,latias:1,lillieClefairy:1,fezCSV8:1,genesectPlain:1,bloodmoon:1,arven:4,iono:1,boss:4,crispin:4,nest:4,ultra:3,pokegear:3,vessel:1,prime:1,stretcher:1,expShare:1,braveryCharm:1,balloon:1,futureBooster:1,grass:5,lightning:5,metal:2,psychic:2}}
+ {id:'preset-joltik',name:'电电虫',subtitle:'电电充能 · 多谢款待',color:'grass',ace:'prime',list:{ironLeaves:1,galvantula:1,miraidon:2,ironHands:2,joltik:2,pikachu:2,mew:1,latias:1,lillieClefairy:1,fezCSV8:1,genesectPlain:1,bloodmoon:1,arven:4,iono:1,boss:4,crispin:4,nest:4,ultra:3,pokegear:3,vessel:1,prime:1,stretcher:1,expShare:1,braveryCharm:1,balloon:1,futureBooster:1,grass:5,lightning:5,metal:2,psychic:2}},
+ {id:'preset-selfdestruct-dragapult',name:'自爆多龙',subtitle:'咒怨炸弹 · 幻影潜袭',color:'dragon',ace:'neoUpper',list:{budew:2,munkidoriM2b:1,duskull:2,latias:1,dusclops:2,dusknoir:1,hawlucha95:1,fezCSV8:1,dreepyM2b:4,drakloakM2b:4,dragapult:3,bloodmoon:1,iono:4,boss:3,turo:1,hilda:1,lillie:4,jamming:2,catcher:3,ultra:3,poffin:4,stretcher:2,pad:3,fire:1,psychic:2,luminous:3,neoUpper:1}}
 ];
 export const TYPES={R:'火',G:'草',W:'水',D:'恶',P:'超',L:'雷',F:'斗',M:'钢',C:'无色',N:'龙'};
 export const KIND={pokemon:'宝可梦',supporter:'支援者',item:'物品',tool:'宝可梦道具',stadium:'竞技场',energy:'能量'};

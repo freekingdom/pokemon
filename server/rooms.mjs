@@ -1,5 +1,5 @@
 import {randomBytes, randomInt} from 'node:crypto';
-import {Game, RuleError, ActionCancelled, CHOICE_BACK, inPlay, top} from '../dist/engine.js';
+import {Game, RuleError, ActionCancelled, CHOICE_BACK, inPlay, top, energyPaymentValid} from '../dist/engine.js';
 import {validateDeck} from '../dist/decks.js';
 
 const check=(ok,message)=>{if(!ok)throw new RuleError(message);};
@@ -90,7 +90,7 @@ export class Rooms{
   let value;
   if(answer===null){check(p.spec.canCancel,'本次效果已经开始结算，需要完成当前选择。');value=null;}
   else if(answer==='back'){check(p.spec.backLabel,'这一步不能返回。');value=CHOICE_BACK;}
-  else{check(Array.isArray(answer)&&answer.length>=p.spec.min&&answer.length<=p.spec.max&&new Set(answer).size===answer.length&&answer.every(x=>p.ids.includes(x)),'选择数量或目标不符合规则。');value=answer.map(x=>p.spec.options[p.ids.indexOf(x)].id);}
+  else{check(Array.isArray(answer)&&answer.length>=p.spec.min&&answer.length<=p.spec.max&&new Set(answer).size===answer.length&&answer.every(x=>p.ids.includes(x)),'选择数量或目标不符合规则。');value=answer.map(x=>p.spec.options[p.ids.indexOf(x)].id);if(p.spec.energyCost!==undefined)check(energyPaymentValid(p.spec.options,value,p.spec.energyCost),'请选择足够支付撤退费用的能量，不要多弃能量。');}
   r.pending=null;this.bump(r);p.resolve(value);
  }
  action(r,seat,action,revision){

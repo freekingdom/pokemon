@@ -2073,5 +2073,236 @@ export const CARD_PRINTS = {
     "sourceUrl": "https://tcg.mik.moe/card/CSV6C/119",
     "rawText": "身上放有这张卡牌的「未来」宝可梦，【撤退】所需能量全部消除，所使用的招式，给对手的战斗宝可梦造成的伤害「+20」。",
     "text": "身上放有这张卡牌的「未来」宝可梦，【撤退】所需能量全部消除，所使用的招式，给对手的战斗宝可梦造成的伤害「+20」。"
+  },
+  "duskull": {
+    "name": "夜巡灵",
+    "set": "CSV8C",
+    "cardIndex": "081",
+    "image": "./assets/cards/duskull.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV8C/081",
+    "rawText": "【超】 渡魂 \n选择自己弃牌区中最多3张「夜巡灵」，放于备战区。\n\n【超】【超】 喃喃自语 30\n\n\n",
+    "hp": 60,
+    "type": "P",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "D",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "渡魂",
+        "cost": "P",
+        "damageText": "",
+        "damageBase": null,
+        "text": "选择自己弃牌区中最多3张「夜巡灵」，放于备战区。"
+      },
+      {
+        "name": "喃喃自语",
+        "cost": "PP",
+        "damageText": "30",
+        "damageBase": 30,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "dusclops": {
+    "name": "彷徨夜灵",
+    "set": "CSV8C",
+    "cardIndex": "082",
+    "image": "./assets/cards/dusclops.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV8C/082",
+    "rawText": "特性: 咒怨炸弹\n在自己的回合可以使用1次，如果使用了，则令这只宝可梦【昏厥】。给对手的1只宝可梦身上，放置5个伤害指示物。\n\n【超】【超】 磷火 50\n\n\n",
+    "hp": 90,
+    "type": "P",
+    "stage": 1,
+    "from": "夜巡灵",
+    "retreat": 2,
+    "weak": "D",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "磷火",
+        "cost": "PP",
+        "damageText": "50",
+        "damageBase": 50,
+        "text": ""
+      }
+    ],
+    "ability": {
+      "name": "咒怨炸弹",
+      "text": "在自己的回合可以使用1次，如果使用了，则令这只宝可梦【昏厥】。给对手的1只宝可梦身上，放置5个伤害指示物。"
+    }
+  },
+  "dusknoir": {
+    "name": "黑夜魔灵",
+    "set": "CSV8C",
+    "cardIndex": "083",
+    "image": "./assets/cards/dusknoir.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV8C/083",
+    "rawText": "特性: 咒怨炸弹\n在自己的回合可以使用1次，如果使用了，则令这只宝可梦【昏厥】。给对手的1只宝可梦身上，放置13个伤害指示物。\n\n【超】【超】【无】 影子束缚 150\n在下一个对手的回合，受到这个招式影响的宝可梦，无法撤退。\n\n",
+    "hp": 160,
+    "type": "P",
+    "stage": 2,
+    "from": "彷徨夜灵",
+    "retreat": 3,
+    "weak": "D",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "影子束缚",
+        "cost": "PPC",
+        "damageText": "150",
+        "damageBase": 150,
+        "text": "在下一个对手的回合，受到这个招式影响的宝可梦，无法撤退。"
+      }
+    ],
+    "ability": {
+      "name": "咒怨炸弹",
+      "text": "在自己的回合可以使用1次，如果使用了，则令这只宝可梦【昏厥】。给对手的1只宝可梦身上，放置13个伤害指示物。"
+    }
+  },
+  "munkidoriM2b": {
+    "name": "愿增猿",
+    "set": "CSVM2bC",
+    "cardIndex": "002",
+    "image": "./assets/cards/munkidoriM2b.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM2bC/002",
+    "rawText": "特性: 亢奋脑力\n如果这只宝可梦身上附着了【恶】能量的话，则在自己的回合可以使用1次。选择自己场上1只宝可梦身上放置的最多3个伤害指示物，转放于对手场上1只宝可梦身上。\n\n【超】【无】 精神幻觉 60\n令对手的战斗宝可梦陷入【混乱】状态。\n\n",
+    "hp": 110,
+    "type": "P",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "D",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "精神幻觉",
+        "cost": "PC",
+        "damageText": "60",
+        "damageBase": 60,
+        "text": "令对手的战斗宝可梦陷入【混乱】状态。"
+      }
+    ],
+    "ability": {
+      "name": "亢奋脑力",
+      "text": "如果这只宝可梦身上附着了【恶】能量的话，则在自己的回合可以使用1次。选择自己场上1只宝可梦身上放置的最多3个伤害指示物，转放于对手场上1只宝可梦身上。"
+    }
+  },
+  "dreepyM2b": {
+    "name": "多龙梅西亚",
+    "set": "CSVM2bC",
+    "cardIndex": "005",
+    "image": "./assets/cards/dreepyM2b.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM2bC/005",
+    "rawText": "【超】 小哀怨 10\n\n\n【火】【超】 咬住 40\n\n\n",
+    "hp": 70,
+    "type": "N",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": null,
+    "resist": null,
+    "attacks": [
+      {
+        "name": "小哀怨",
+        "cost": "P",
+        "damageText": "10",
+        "damageBase": 10,
+        "text": ""
+      },
+      {
+        "name": "咬住",
+        "cost": "RP",
+        "damageText": "40",
+        "damageBase": 40,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "drakloakM2b": {
+    "name": "多龙奇",
+    "set": "CSVM2bC",
+    "cardIndex": "006",
+    "image": "./assets/cards/drakloakM2b.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM2bC/006",
+    "rawText": "特性: 侦察指令\n在自己的回合可以使用1次。查看自己牌库上方2张卡牌，选择其中1张卡牌，加入手牌。将剩余的卡牌，放回牌库下方。\n\n【火】【超】 龙之头击 70\n\n\n",
+    "hp": 90,
+    "type": "N",
+    "stage": 1,
+    "from": "多龙梅西亚",
+    "retreat": 1,
+    "weak": null,
+    "resist": null,
+    "attacks": [
+      {
+        "name": "龙之头击",
+        "cost": "RP",
+        "damageText": "70",
+        "damageBase": 70,
+        "text": ""
+      }
+    ],
+    "ability": {
+      "name": "侦察指令",
+      "text": "在自己的回合可以使用1次。查看自己牌库上方2张卡牌，选择其中1张卡牌，加入手牌。将剩余的卡牌，放回牌库下方。"
+    }
+  },
+  "hawlucha95": {
+    "name": "摔角鹰人",
+    "set": "CSV9.5C",
+    "cardIndex": "095",
+    "image": "./assets/cards/hawlucha95.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/095",
+    "rawText": "特性: 飞身入场\n在自己的回合，当将这张卡牌从手牌使出放于备战区时，可使用1次。给对手的2只备战宝可梦身上，各放置1个伤害指示物。\n\n【斗】【无】【无】 翅膀攻击 70\n\n\n",
+    "hp": 70,
+    "type": "F",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "P",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "翅膀攻击",
+        "cost": "FCC",
+        "damageText": "70",
+        "damageBase": 70,
+        "text": ""
+      }
+    ],
+    "ability": {
+      "name": "飞身入场",
+      "text": "在自己的回合，当将这张卡牌从手牌使出放于备战区时，可使用1次。给对手的2只备战宝可梦身上，各放置1个伤害指示物。"
+    }
+  },
+  "hilda": {
+    "name": "斗子",
+    "set": "CSV10.6C",
+    "cardIndex": "085",
+    "image": "./assets/cards/hilda.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10.6C/085",
+    "rawText": "选择自己牌库中的进化宝可梦和能量各1张，在给对手看过之后加入手牌。并重洗牌库。",
+    "text": "选择自己牌库中的进化宝可梦和能量各1张，在给对手看过之后加入手牌。并重洗牌库。"
+  },
+  "neoUpper": {
+    "name": "新冲天能量",
+    "set": "CSVM2bC",
+    "cardIndex": "033",
+    "image": "./assets/cards/neoUpper.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM2bC/033",
+    "rawText": "只要这张卡牌，被附着于宝可梦身上，就被视作1个【无】能量。\n\n如果被附着于【2阶进化】宝可梦身上的话，则被视作2个所有属性的能量。",
+    "text": "只要这张卡牌，被附着于宝可梦身上，就被视作1个【无】能量。\n\n如果被附着于【2阶进化】宝可梦身上的话，则被视作2个所有属性的能量。"
+  },
+  "luminous": {
+    "name": "夜光能量",
+    "set": "CSVM2bC",
+    "cardIndex": "034",
+    "image": "./assets/cards/luminous.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM2bC/034",
+    "rawText": "只要这张卡牌，被附着于宝可梦身上，就被视作1个所有属性的能量。\n\n如果身上附着了这张卡牌的宝可梦，身上还附着了除这张卡牌以外的特殊能量的话，则这张卡牌被视作1个【无】能量。",
+    "text": "只要这张卡牌，被附着于宝可梦身上，就被视作1个所有属性的能量。\n\n如果身上附着了这张卡牌的宝可梦，身上还附着了除这张卡牌以外的特殊能量的话，则这张卡牌被视作1个【无】能量。"
   }
 };

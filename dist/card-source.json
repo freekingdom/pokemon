@@ -20291,6 +20291,1334 @@
         "nameEn": "Future Booster Energy Capsule"
       },
       "image": "./assets/cards/futureBooster.png"
+    },
+    "duskull": {
+      "setCode": "CSV8C",
+      "cardIndex": "081",
+      "name": "夜巡灵",
+      "effectId": "ce6db179c3d166130e7a637581da3aa2",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "夜巡灵",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "【超】 渡魂 \n选择自己弃牌区中最多3张「夜巡灵」，放于备战区。\n\n【超】【超】 喃喃自语 30\n\n\n",
+        "yorenCode": "P355",
+        "pokemonAttr": {
+          "energyType": "P",
+          "stage": "Basic",
+          "hp": 60,
+          "ability": [],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "D",
+            "value": "×2"
+          },
+          "resistance": {
+            "energy": "F",
+            "value": "-30"
+          },
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "渡魂",
+              "text": "选择自己弃牌区中最多3张「夜巡灵」，放于备战区。",
+              "cost": "P",
+              "damage": "",
+              "isVStarPower": false
+            },
+            {
+              "name": "喃喃自语",
+              "text": "",
+              "cost": "PP",
+              "damage": "30",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV8C",
+        "cardIndex": "081",
+        "setCardsNum": "",
+        "artist": "IKEDA Saki",
+        "rarity": "C",
+        "releaseDate": "2026-03-12T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "ce6db179c3d166130e7a637581da3aa2",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "346",
+            "cardName": "夜巡灵",
+            "rarity": "无标记",
+            "effectId": "ce6db179c3d166130e7a637581da3aa2",
+            "cardType": "Pokemon",
+            "yorenCode": "P355",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "35",
+            "nameEn": "Duskull"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "069",
+            "cardName": "夜巡灵",
+            "rarity": "C",
+            "effectId": "ce6db179c3d166130e7a637581da3aa2",
+            "cardType": "Pokemon",
+            "yorenCode": "P355",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "35",
+            "nameEn": "Duskull"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "081",
+            "cardName": "夜巡灵",
+            "rarity": "C",
+            "effectId": "ce6db179c3d166130e7a637581da3aa2",
+            "cardType": "Pokemon",
+            "yorenCode": "P355",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "35",
+            "nameEn": "Duskull"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "210",
+            "cardName": "夜巡灵",
+            "rarity": "AR",
+            "effectId": "ce6db179c3d166130e7a637581da3aa2",
+            "cardType": "Pokemon",
+            "yorenCode": "P355",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "35",
+            "nameEn": "Duskull"
+          }
+        ],
+        "setCodeEn": "PRE",
+        "cardIndexEn": "35",
+        "nameEn": "Duskull"
+      },
+      "image": "./assets/cards/duskull.png"
+    },
+    "dusclops": {
+      "setCode": "CSV8C",
+      "cardIndex": "082",
+      "name": "彷徨夜灵",
+      "effectId": "ad031124df2ede62f945220fbbd680b3",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "彷徨夜灵",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "特性: 咒怨炸弹\n在自己的回合可以使用1次，如果使用了，则令这只宝可梦【昏厥】。给对手的1只宝可梦身上，放置5个伤害指示物。\n\n【超】【超】 磷火 50\n\n\n",
+        "yorenCode": "P356",
+        "pokemonAttr": {
+          "energyType": "P",
+          "stage": "Stage 1",
+          "hp": 90,
+          "ability": [
+            {
+              "name": "咒怨炸弹",
+              "text": "在自己的回合可以使用1次，如果使用了，则令这只宝可梦【昏厥】。给对手的1只宝可梦身上，放置5个伤害指示物。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "D",
+            "value": "×2"
+          },
+          "resistance": {
+            "energy": "F",
+            "value": "-30"
+          },
+          "retreatCost": 2,
+          "attack": [
+            {
+              "name": "磷火",
+              "text": "",
+              "cost": "PP",
+              "damage": "50",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": "夜巡灵"
+        },
+        "setCode": "CSV8C",
+        "cardIndex": "082",
+        "setCardsNum": "",
+        "artist": "Aya Kusube",
+        "rarity": "C",
+        "releaseDate": "2026-03-12T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "ad031124df2ede62f945220fbbd680b3",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "347",
+            "cardName": "彷徨夜灵",
+            "rarity": "无标记",
+            "effectId": "ad031124df2ede62f945220fbbd680b3",
+            "cardType": "Pokemon",
+            "yorenCode": "P356",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "36",
+            "nameEn": "Dusclops"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "070",
+            "cardName": "彷徨夜灵",
+            "rarity": "C",
+            "effectId": "ad031124df2ede62f945220fbbd680b3",
+            "cardType": "Pokemon",
+            "yorenCode": "P356",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "36",
+            "nameEn": "Dusclops"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "082",
+            "cardName": "彷徨夜灵",
+            "rarity": "C",
+            "effectId": "ad031124df2ede62f945220fbbd680b3",
+            "cardType": "Pokemon",
+            "yorenCode": "P356",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "36",
+            "nameEn": "Dusclops"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "211",
+            "cardName": "彷徨夜灵",
+            "rarity": "AR",
+            "effectId": "ad031124df2ede62f945220fbbd680b3",
+            "cardType": "Pokemon",
+            "yorenCode": "P356",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "36",
+            "nameEn": "Dusclops"
+          }
+        ],
+        "setCodeEn": "PRE",
+        "cardIndexEn": "36",
+        "nameEn": "Dusclops"
+      },
+      "image": "./assets/cards/dusclops.png"
+    },
+    "dusknoir": {
+      "setCode": "CSV8C",
+      "cardIndex": "083",
+      "name": "黑夜魔灵",
+      "effectId": "2a4178f21ba2bf13285bbb43ecaaa472",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "黑夜魔灵",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "特性: 咒怨炸弹\n在自己的回合可以使用1次，如果使用了，则令这只宝可梦【昏厥】。给对手的1只宝可梦身上，放置13个伤害指示物。\n\n【超】【超】【无】 影子束缚 150\n在下一个对手的回合，受到这个招式影响的宝可梦，无法撤退。\n\n",
+        "yorenCode": "P477",
+        "pokemonAttr": {
+          "energyType": "P",
+          "stage": "Stage 2",
+          "hp": 160,
+          "ability": [
+            {
+              "name": "咒怨炸弹",
+              "text": "在自己的回合可以使用1次，如果使用了，则令这只宝可梦【昏厥】。给对手的1只宝可梦身上，放置13个伤害指示物。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "D",
+            "value": "×2"
+          },
+          "resistance": {
+            "energy": "F",
+            "value": "-30"
+          },
+          "retreatCost": 3,
+          "attack": [
+            {
+              "name": "影子束缚",
+              "text": "在下一个对手的回合，受到这个招式影响的宝可梦，无法撤退。",
+              "cost": "PPC",
+              "damage": "150",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": "彷徨夜灵"
+        },
+        "setCode": "CSV8C",
+        "cardIndex": "083",
+        "setCardsNum": "",
+        "artist": "danciao",
+        "rarity": "R",
+        "releaseDate": "2026-03-12T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "2a4178f21ba2bf13285bbb43ecaaa472",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "348",
+            "cardName": "黑夜魔灵",
+            "rarity": "无标记",
+            "effectId": "2a4178f21ba2bf13285bbb43ecaaa472",
+            "cardType": "Pokemon",
+            "yorenCode": "P477",
+            "is": [
+              "Stage 2"
+            ],
+            "setCodeEn": "SFA",
+            "cardIndexEn": "20",
+            "nameEn": "Dusknoir"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "071",
+            "cardName": "黑夜魔灵",
+            "rarity": "R",
+            "effectId": "2a4178f21ba2bf13285bbb43ecaaa472",
+            "cardType": "Pokemon",
+            "yorenCode": "P477",
+            "is": [
+              "Stage 2"
+            ],
+            "setCodeEn": "SFA",
+            "cardIndexEn": "20",
+            "nameEn": "Dusknoir"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "083",
+            "cardName": "黑夜魔灵",
+            "rarity": "R",
+            "effectId": "2a4178f21ba2bf13285bbb43ecaaa472",
+            "cardType": "Pokemon",
+            "yorenCode": "P477",
+            "is": [
+              "Stage 2"
+            ],
+            "setCodeEn": "SFA",
+            "cardIndexEn": "20",
+            "nameEn": "Dusknoir"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "212",
+            "cardName": "黑夜魔灵",
+            "rarity": "AR",
+            "effectId": "2a4178f21ba2bf13285bbb43ecaaa472",
+            "cardType": "Pokemon",
+            "yorenCode": "P477",
+            "is": [
+              "Stage 2"
+            ],
+            "setCodeEn": "SFA",
+            "cardIndexEn": "20",
+            "nameEn": "Dusknoir"
+          }
+        ],
+        "setCodeEn": "SFA",
+        "cardIndexEn": "20",
+        "nameEn": "Dusknoir"
+      },
+      "image": "./assets/cards/dusknoir.png"
+    },
+    "munkidoriM2b": {
+      "setCode": "CSVM2bC",
+      "cardIndex": "002",
+      "name": "愿增猿",
+      "effectId": "66fee12502043db7d92b97b0d62b0f59",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "愿增猿",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "特性: 亢奋脑力\n如果这只宝可梦身上附着了【恶】能量的话，则在自己的回合可以使用1次。选择自己场上1只宝可梦身上放置的最多3个伤害指示物，转放于对手场上1只宝可梦身上。\n\n【超】【无】 精神幻觉 60\n令对手的战斗宝可梦陷入【混乱】状态。\n\n",
+        "yorenCode": "P1015",
+        "pokemonAttr": {
+          "energyType": "P",
+          "stage": "Basic",
+          "hp": 110,
+          "ability": [
+            {
+              "name": "亢奋脑力",
+              "text": "如果这只宝可梦身上附着了【恶】能量的话，则在自己的回合可以使用1次。选择自己场上1只宝可梦身上放置的最多3个伤害指示物，转放于对手场上1只宝可梦身上。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "D",
+            "value": "×2"
+          },
+          "resistance": {
+            "energy": "F",
+            "value": "-30"
+          },
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "精神幻觉",
+              "text": "令对手的战斗宝可梦陷入【混乱】状态。",
+              "cost": "PC",
+              "damage": "60",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSVM2bC",
+        "cardIndex": "002",
+        "setCardsNum": "",
+        "artist": "kodama",
+        "rarity": "无标记",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "66fee12502043db7d92b97b0d62b0f59",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "414",
+            "cardName": "愿增猿",
+            "rarity": "无标记",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2701",
+            "cardName": "愿增猿",
+            "rarity": "●",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2702",
+            "cardName": "愿增猿",
+            "rarity": "●",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2703",
+            "cardName": "愿增猿",
+            "rarity": "◆",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2704",
+            "cardName": "愿增猿",
+            "rarity": "◆",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2705",
+            "cardName": "愿增猿",
+            "rarity": "★",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2706",
+            "cardName": "愿增猿",
+            "rarity": "★★",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2707",
+            "cardName": "愿增猿",
+            "rarity": "★★★",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CSVM2bC",
+            "cardIndex": "002",
+            "cardName": "愿增猿",
+            "rarity": "无标记",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CSVM2cC",
+            "cardIndex": "005",
+            "cardName": "愿增猿",
+            "rarity": "无标记",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "082",
+            "cardName": "愿增猿",
+            "rarity": "R",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CSVNC",
+            "cardIndex": "019",
+            "cardName": "愿增猿",
+            "rarity": "无标记",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "094",
+            "cardName": "愿增猿",
+            "rarity": "R",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          }
+        ],
+        "setCodeEn": "TWM",
+        "cardIndexEn": "95",
+        "nameEn": "Munkidori"
+      },
+      "image": "./assets/cards/munkidoriM2b.png"
+    },
+    "dreepyM2b": {
+      "setCode": "CSVM2bC",
+      "cardIndex": "005",
+      "name": "多龙梅西亚",
+      "effectId": "e793842faf5a8017e5456f898b1bf9d2",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "多龙梅西亚",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "【超】 小哀怨 10\n\n\n【火】【超】 咬住 40\n\n\n",
+        "yorenCode": "P885",
+        "pokemonAttr": {
+          "energyType": "N",
+          "stage": "Basic",
+          "hp": 70,
+          "ability": [],
+          "ancientTrait": "",
+          "weakness": null,
+          "resistance": null,
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "小哀怨",
+              "text": "",
+              "cost": "P",
+              "damage": "10",
+              "isVStarPower": false
+            },
+            {
+              "name": "咬住",
+              "text": "",
+              "cost": "RP",
+              "damage": "40",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSVM2bC",
+        "cardIndex": "005",
+        "setCardsNum": "",
+        "artist": "Scav",
+        "rarity": "无标记",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "e793842faf5a8017e5456f898b1bf9d2",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVM2bC",
+            "cardIndex": "005",
+            "cardName": "多龙梅西亚",
+            "rarity": "无标记",
+            "effectId": "e793842faf5a8017e5456f898b1bf9d2",
+            "cardType": "Pokemon",
+            "yorenCode": "P885",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "158",
+            "nameEn": "Dreepy"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "132",
+            "cardName": "多龙梅西亚",
+            "rarity": "C",
+            "effectId": "e793842faf5a8017e5456f898b1bf9d2",
+            "cardType": "Pokemon",
+            "yorenCode": "P885",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "158",
+            "nameEn": "Dreepy"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "157",
+            "cardName": "多龙梅西亚",
+            "rarity": "C",
+            "effectId": "e793842faf5a8017e5456f898b1bf9d2",
+            "cardType": "Pokemon",
+            "yorenCode": "P885",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "158",
+            "nameEn": "Dreepy"
+          }
+        ],
+        "setCodeEn": "ASC",
+        "cardIndexEn": "158",
+        "nameEn": "Dreepy"
+      },
+      "image": "./assets/cards/dreepyM2b.png"
+    },
+    "drakloakM2b": {
+      "setCode": "CSVM2bC",
+      "cardIndex": "006",
+      "name": "多龙奇",
+      "effectId": "4e13cd08de3b6d141ce8e2f09d17a3a4",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "多龙奇",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "特性: 侦察指令\n在自己的回合可以使用1次。查看自己牌库上方2张卡牌，选择其中1张卡牌，加入手牌。将剩余的卡牌，放回牌库下方。\n\n【火】【超】 龙之头击 70\n\n\n",
+        "yorenCode": "P886",
+        "pokemonAttr": {
+          "energyType": "N",
+          "stage": "Stage 1",
+          "hp": 90,
+          "ability": [
+            {
+              "name": "侦察指令",
+              "text": "在自己的回合可以使用1次。查看自己牌库上方2张卡牌，选择其中1张卡牌，加入手牌。将剩余的卡牌，放回牌库下方。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": null,
+          "resistance": null,
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "龙之头击",
+              "text": "",
+              "cost": "RP",
+              "damage": "70",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": "多龙梅西亚"
+        },
+        "setCode": "CSVM2bC",
+        "cardIndex": "006",
+        "setCardsNum": "",
+        "artist": "cochi8i",
+        "rarity": "无标记",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "4e13cd08de3b6d141ce8e2f09d17a3a4",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVM2bC",
+            "cardIndex": "006",
+            "cardName": "多龙奇",
+            "rarity": "无标记",
+            "effectId": "4e13cd08de3b6d141ce8e2f09d17a3a4",
+            "cardType": "Pokemon",
+            "yorenCode": "P886",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "159",
+            "nameEn": "Drakloak"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "133",
+            "cardName": "多龙奇",
+            "rarity": "C",
+            "effectId": "4e13cd08de3b6d141ce8e2f09d17a3a4",
+            "cardType": "Pokemon",
+            "yorenCode": "P886",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "159",
+            "nameEn": "Drakloak"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "158",
+            "cardName": "多龙奇",
+            "rarity": "C",
+            "effectId": "4e13cd08de3b6d141ce8e2f09d17a3a4",
+            "cardType": "Pokemon",
+            "yorenCode": "P886",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "159",
+            "nameEn": "Drakloak"
+          }
+        ],
+        "setCodeEn": "ASC",
+        "cardIndexEn": "159",
+        "nameEn": "Drakloak"
+      },
+      "image": "./assets/cards/drakloakM2b.png"
+    },
+    "hawlucha95": {
+      "setCode": "CSV9.5C",
+      "cardIndex": "095",
+      "name": "摔角鹰人",
+      "effectId": "74b83ef8987d072950dfe3bde3364d87",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "摔角鹰人",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "特性: 飞身入场\n在自己的回合，当将这张卡牌从手牌使出放于备战区时，可使用1次。给对手的2只备战宝可梦身上，各放置1个伤害指示物。\n\n【斗】【无】【无】 翅膀攻击 70\n\n\n",
+        "yorenCode": "P701",
+        "pokemonAttr": {
+          "energyType": "F",
+          "stage": "Basic",
+          "hp": 70,
+          "ability": [
+            {
+              "name": "飞身入场",
+              "text": "在自己的回合，当将这张卡牌从手牌使出放于备战区时，可使用1次。给对手的2只备战宝可梦身上，各放置1个伤害指示物。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "P",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "翅膀攻击",
+              "text": "",
+              "cost": "FCC",
+              "damage": "70",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV9.5C",
+        "cardIndex": "095",
+        "setCardsNum": "",
+        "artist": "GOSSAN",
+        "rarity": "R",
+        "releaseDate": "2026-06-11T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "74b83ef8987d072950dfe3bde3364d87",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVM2bC",
+            "cardIndex": "003",
+            "cardName": "摔角鹰人",
+            "rarity": "无标记",
+            "effectId": "74b83ef8987d072950dfe3bde3364d87",
+            "cardType": "Pokemon",
+            "yorenCode": "P701",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SVP",
+            "cardIndexEn": "7",
+            "nameEn": "Hawlucha"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "095",
+            "cardName": "摔角鹰人",
+            "rarity": "R",
+            "effectId": "74b83ef8987d072950dfe3bde3364d87",
+            "cardType": "Pokemon",
+            "yorenCode": "P701",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SVP",
+            "cardIndexEn": "7",
+            "nameEn": "Hawlucha"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "079",
+            "cardName": "摔角鹰人",
+            "rarity": "无标记",
+            "effectId": "74b83ef8987d072950dfe3bde3364d87",
+            "cardType": "Pokemon",
+            "yorenCode": "P701",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SVP",
+            "cardIndexEn": "7",
+            "nameEn": "Hawlucha"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "289",
+            "cardName": "摔角鹰人",
+            "rarity": "无标记",
+            "effectId": "74b83ef8987d072950dfe3bde3364d87",
+            "cardType": "Pokemon",
+            "yorenCode": "P701",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SVP",
+            "cardIndexEn": "7",
+            "nameEn": "Hawlucha"
+          },
+          {
+            "setCode": "CSVE2pC",
+            "cardIndex": "005",
+            "cardName": "摔角鹰人",
+            "rarity": "无标记",
+            "effectId": "74b83ef8987d072950dfe3bde3364d87",
+            "cardType": "Pokemon",
+            "yorenCode": "P701",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SVP",
+            "cardIndexEn": "7",
+            "nameEn": "Hawlucha"
+          },
+          {
+            "setCode": "CSVL1C",
+            "cardIndex": "035",
+            "cardName": "摔角鹰人",
+            "rarity": "无标记",
+            "effectId": "74b83ef8987d072950dfe3bde3364d87",
+            "cardType": "Pokemon",
+            "yorenCode": "P701",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SVP",
+            "cardIndexEn": "7",
+            "nameEn": "Hawlucha"
+          },
+          {
+            "setCode": "CSVL1C",
+            "cardIndex": "076",
+            "cardName": "摔角鹰人",
+            "rarity": "无标记",
+            "effectId": "74b83ef8987d072950dfe3bde3364d87",
+            "cardType": "Pokemon",
+            "yorenCode": "P701",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SVP",
+            "cardIndexEn": "7",
+            "nameEn": "Hawlucha"
+          },
+          {
+            "setCode": "CSV1C",
+            "cardIndex": "079",
+            "cardName": "摔角鹰人",
+            "rarity": "R",
+            "effectId": "74b83ef8987d072950dfe3bde3364d87",
+            "cardType": "Pokemon",
+            "yorenCode": "P701",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SVP",
+            "cardIndexEn": "7",
+            "nameEn": "Hawlucha"
+          }
+        ],
+        "setCodeEn": "SVP",
+        "cardIndexEn": "7",
+        "nameEn": "Hawlucha"
+      },
+      "image": "./assets/cards/hawlucha95.png"
+    },
+    "hilda": {
+      "setCode": "CSV10.6C",
+      "cardIndex": "085",
+      "name": "斗子",
+      "effectId": "0f267f597664b003ad47025b5d3bc221",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "斗子",
+        "cardType": "Supporter",
+        "mechanic": null,
+        "label": null,
+        "description": "选择自己牌库中的进化宝可梦和能量各1张，在给对手看过之后加入手牌。并重洗牌库。",
+        "yorenCode": "Y1672",
+        "pokemonAttr": null,
+        "setCode": "CSV10.6C",
+        "cardIndex": "085",
+        "setCardsNum": "",
+        "artist": "yuu",
+        "rarity": "U",
+        "releaseDate": "2026-11-05T16:00:00Z",
+        "regulationMark": "I",
+        "effectId": "0f267f597664b003ad47025b5d3bc221",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV10.6C",
+            "cardIndex": "085",
+            "cardName": "斗子",
+            "rarity": "U",
+            "effectId": "0f267f597664b003ad47025b5d3bc221",
+            "cardType": "Supporter",
+            "yorenCode": "Y1672",
+            "is": [],
+            "setCodeEn": "WHT",
+            "cardIndexEn": "171",
+            "nameEn": "Hilda"
+          },
+          {
+            "setCode": "CSV10.6C",
+            "cardIndex": "166",
+            "cardName": "斗子",
+            "rarity": "SR",
+            "effectId": "0f267f597664b003ad47025b5d3bc221",
+            "cardType": "Supporter",
+            "yorenCode": "Y1672",
+            "is": [],
+            "setCodeEn": "WHT",
+            "cardIndexEn": "171",
+            "nameEn": "Hilda"
+          },
+          {
+            "setCode": "CSV10.6C",
+            "cardIndex": "173",
+            "cardName": "斗子",
+            "rarity": "SAR",
+            "effectId": "0f267f597664b003ad47025b5d3bc221",
+            "cardType": "Supporter",
+            "yorenCode": "Y1672",
+            "is": [],
+            "setCodeEn": "WHT",
+            "cardIndexEn": "171",
+            "nameEn": "Hilda"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "364",
+            "cardName": "斗子",
+            "rarity": "无标记",
+            "effectId": "0f267f597664b003ad47025b5d3bc221",
+            "cardType": "Supporter",
+            "yorenCode": "Y1672",
+            "is": [],
+            "setCodeEn": "WHT",
+            "cardIndexEn": "171",
+            "nameEn": "Hilda"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "486",
+            "cardName": "斗子",
+            "rarity": "无标记",
+            "effectId": "0f267f597664b003ad47025b5d3bc221",
+            "cardType": "Supporter",
+            "yorenCode": "Y1672",
+            "is": [],
+            "setCodeEn": "WHT",
+            "cardIndexEn": "171",
+            "nameEn": "Hilda"
+          }
+        ],
+        "setCodeEn": "WHT",
+        "cardIndexEn": "171",
+        "nameEn": "Hilda"
+      },
+      "image": "./assets/cards/hilda.png"
+    },
+    "neoUpper": {
+      "setCode": "CSVM2bC",
+      "cardIndex": "033",
+      "name": "新冲天能量",
+      "effectId": "83aba7d0c92c81e8c03b3785af695c2f",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "新冲天能量",
+        "cardType": "Special Energy",
+        "mechanic": "ACE SPEC",
+        "label": null,
+        "description": "只要这张卡牌，被附着于宝可梦身上，就被视作1个【无】能量。\n\n如果被附着于【2阶进化】宝可梦身上的话，则被视作2个所有属性的能量。",
+        "yorenCode": "Y1429",
+        "pokemonAttr": null,
+        "setCode": "CSVM2bC",
+        "cardIndex": "033",
+        "setCardsNum": "",
+        "artist": "",
+        "rarity": "无标记",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "83aba7d0c92c81e8c03b3785af695c2f",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVM2bC",
+            "cardIndex": "033",
+            "cardName": "新冲天能量",
+            "rarity": "无标记",
+            "effectId": "83aba7d0c92c81e8c03b3785af695c2f",
+            "cardType": "Special Energy",
+            "yorenCode": "Y1429",
+            "is": [
+              "ACE SPEC"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "162",
+            "nameEn": "Neo Upper Energy"
+          },
+          {
+            "setCode": "CSV7C",
+            "cardIndex": "203",
+            "cardName": "新冲天能量",
+            "rarity": "ACE",
+            "effectId": "83aba7d0c92c81e8c03b3785af695c2f",
+            "cardType": "Special Energy",
+            "yorenCode": "Y1429",
+            "is": [
+              "ACE SPEC"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "162",
+            "nameEn": "Neo Upper Energy"
+          }
+        ],
+        "setCodeEn": "TEF",
+        "cardIndexEn": "162",
+        "nameEn": "Neo Upper Energy"
+      },
+      "image": "./assets/cards/neoUpper.png"
+    },
+    "luminous": {
+      "setCode": "CSVM2bC",
+      "cardIndex": "034",
+      "name": "夜光能量",
+      "effectId": "540ee48bb93584e4bfe3d7f5d0ee0efc",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "夜光能量",
+        "cardType": "Special Energy",
+        "mechanic": null,
+        "label": null,
+        "description": "只要这张卡牌，被附着于宝可梦身上，就被视作1个所有属性的能量。\n\n如果身上附着了这张卡牌的宝可梦，身上还附着了除这张卡牌以外的特殊能量的话，则这张卡牌被视作1个【无】能量。",
+        "yorenCode": "Y1218",
+        "pokemonAttr": null,
+        "setCode": "CSVM2bC",
+        "cardIndex": "034",
+        "setCardsNum": "",
+        "artist": "",
+        "rarity": "无标记",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "540ee48bb93584e4bfe3d7f5d0ee0efc",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "419",
+            "cardName": "夜光能量",
+            "rarity": "无标记",
+            "effectId": "540ee48bb93584e4bfe3d7f5d0ee0efc",
+            "cardType": "Special Energy",
+            "yorenCode": "Y1218",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "191",
+            "nameEn": "Luminous Energy"
+          },
+          {
+            "setCode": "CSVM2bC",
+            "cardIndex": "034",
+            "cardName": "夜光能量",
+            "rarity": "无标记",
+            "effectId": "540ee48bb93584e4bfe3d7f5d0ee0efc",
+            "cardType": "Special Energy",
+            "yorenCode": "Y1218",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "191",
+            "nameEn": "Luminous Energy"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "264",
+            "cardName": "夜光能量",
+            "rarity": "UR",
+            "effectId": "540ee48bb93584e4bfe3d7f5d0ee0efc",
+            "cardType": "Special Energy",
+            "yorenCode": "Y1218",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "191",
+            "nameEn": "Luminous Energy"
+          },
+          {
+            "setCode": "CBB3C",
+            "cardIndex": "2003",
+            "cardName": "夜光能量",
+            "rarity": "★★★",
+            "effectId": "540ee48bb93584e4bfe3d7f5d0ee0efc",
+            "cardType": "Special Energy",
+            "yorenCode": "Y1218",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "191",
+            "nameEn": "Luminous Energy"
+          },
+          {
+            "setCode": "CBB3C",
+            "cardIndex": "2006",
+            "cardName": "夜光能量",
+            "rarity": "★★★",
+            "effectId": "540ee48bb93584e4bfe3d7f5d0ee0efc",
+            "cardType": "Special Energy",
+            "yorenCode": "Y1218",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "191",
+            "nameEn": "Luminous Energy"
+          },
+          {
+            "setCode": "CSVE1C",
+            "cardIndex": "176",
+            "cardName": "夜光能量",
+            "rarity": "无标记",
+            "effectId": "540ee48bb93584e4bfe3d7f5d0ee0efc",
+            "cardType": "Special Energy",
+            "yorenCode": "Y1218",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "191",
+            "nameEn": "Luminous Energy"
+          },
+          {
+            "setCode": "CSV1C",
+            "cardIndex": "127",
+            "cardName": "夜光能量",
+            "rarity": "U",
+            "effectId": "540ee48bb93584e4bfe3d7f5d0ee0efc",
+            "cardType": "Special Energy",
+            "yorenCode": "Y1218",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "191",
+            "nameEn": "Luminous Energy"
+          },
+          {
+            "setCode": "CSVH1C",
+            "cardIndex": "059",
+            "cardName": "夜光能量",
+            "rarity": "无标记",
+            "effectId": "540ee48bb93584e4bfe3d7f5d0ee0efc",
+            "cardType": "Special Energy",
+            "yorenCode": "Y1218",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "191",
+            "nameEn": "Luminous Energy"
+          }
+        ],
+        "setCodeEn": "PAL",
+        "cardIndexEn": "191",
+        "nameEn": "Luminous Energy"
+      },
+      "image": "./assets/cards/luminous.png"
     }
   }
 }
