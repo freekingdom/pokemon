@@ -38,5 +38,45 @@ test('out-of-turn concession belongs to the authenticated player, never to a sub
  const {rooms,r,g}=battle();rooms.action(r,1,{type:'concede',owner:0},r.revision);assert.equal(g.s.winner,0);assert.equal(g.s.phase,'finished');
 });
 test('all preset pairs can complete setup and alternate turns through room commands',async()=>{
- for(const deck of DECKS){const {rooms,r}=pair();rooms.selectDeck(r,0,deck);rooms.selectDeck(r,1,DECKS[5]);rooms.initiative(r,r.coin,0);for(let i=0;i<2;i++){const p=r.game.p(),c=p.hand.find(c=>def(c).kind==='pokemon'&&def(c).stage===0);rooms.action(r,i,{type:'play',id:c.id},r.revision);await r.task;rooms.action(r,i,{type:'ready'},r.revision);await finish(rooms,r);}assert.equal(r.game.s.phase,'play');assert.equal(r.game.s.current,0);assert.equal(rooms.view(r,1).legal[actionKey({type:'end'})].ok,false);for(let i=0;i<2;i++){rooms.action(r,i,{type:'end'},r.revision);await finish(rooms,r);}assert.equal(r.game.s.current,0);assert.equal(r.game.p().turns,2);}
+ for(const deck of DECKS){const {rooms,r}=pair();rooms.selectDeck(r,0,deck);rooms.selectDeck(r,1,DECKS[5]);rooms.initiative(r,r.coin,0);for(let i=0;i<2;i++){const p=r.game.p(i),c=p.hand.find(c=>def(c).kind==='pokemon'&&def(c).stage===0);rooms.action(r,i,{type:'play',id:c.id},rooms.view(r,i).actionRevision);await r.task;rooms.action(r,i,{type:'ready'},rooms.view(r,i).actionRevision);await finish(rooms,r);}assert.equal(r.game.s.phase,'play');assert.equal(r.game.s.current,0);assert.equal(rooms.view(r,1).legal[actionKey({type:'end'})].ok,false);for(let i=0;i<2;i++){rooms.action(r,i,{type:'end'},r.revision);await finish(rooms,r);}assert.equal(r.game.s.current,0);assert.equal(r.game.p().turns,2);}
+});
+
+test('one browser identity owns only one unresolved room, including across reconnects and joined seats',()=>{
+ const rooms=new Rooms(),host=rooms.identify(),guest=rooms.identify(),other=rooms.identify();
+ const a=rooms.create(host),b=rooms.join(a.code,guest),spare=rooms.create(other);
+ assert.equal(rooms.identify(host),host);assert.equal(rooms.current(host).token,a.token);assert.equal(rooms.current(guest).token,b.token);
+ for(const player of [host,guest]){assert.throws(()=>rooms.create(player),/已在房间/);assert.throws(()=>rooms.join(spare.code,player),/已在房间/);}
+ assert.throws(()=>rooms.auth(a.code,a.token,guest),/凭证/);
+ // An unfinished room does not expire just because nobody has opened it for a day.
+ rooms.get(a.code).touched=0;rooms.create();assert.equal(rooms.current(host).code,a.code);
+});
+test('only host cancels; cancellation permanently closes that number and releases both players',()=>{
+ const {rooms,a,b,r}=pair(),[host,guest]=r.players;
+ assert.throws(()=>rooms.cancel(r,1),/房主/);assert.equal(r.phase,'lobby');rooms.cancel(r,0);
+ assert.equal(rooms.view(r,0).phase,'cancelled');assert.equal(rooms.view(r,1).state,null);assert.equal(rooms.current(host),null);assert.equal(rooms.current(guest),null);
+ assert.throws(()=>rooms.join(a.code),/取消/);assert.throws(()=>rooms.selectDeck(r,0,DECKS[0]),/开始后/);
+ const next=rooms.create(host);assert.notEqual(next.code,a.code);assert.equal(rooms.join(next.code,guest).seat,1);assert.equal(rooms.auth(a.code,b.token,guest).seat,1);
+});
+test('cancel during a pending transaction stops resolution and cannot release a subsequently created room',async()=>{
+ const {rooms,r,g}=battle(),host=r.players[0],guest=r.players[1];rooms.action(r,0,{type:'play',id:g.p().hand[0].id},r.revision);const choice=rooms.view(r,0).choice;
+ rooms.cancel(r,0);const next=rooms.create(host);rooms.join(next.code,guest);await r.task;
+ assert.equal(r.busy,false);assert.equal(r.phase,'cancelled');assert.equal(rooms.view(r,0).state,null);assert.equal(rooms.current(host).code,next.code);assert.equal(rooms.current(guest).code,next.code);
+ assert.throws(()=>rooms.answer(r,0,choice.id,[choice.options[0].id]),/失效/);assert.throws(()=>rooms.action(r,0,{type:'end'},r.revision),/取消/);
+});
+test('finishing a game releases both memberships and allows each player to create a new room',()=>{
+ const {rooms,r,g}=battle(),[host,guest]=r.players;rooms.action(r,1,{type:'concede'},r.revision);assert.equal(g.s.phase,'finished');assert.equal(rooms.current(host),null);assert.equal(rooms.current(guest),null);assert.doesNotThrow(()=>rooms.create(host));assert.doesNotThrow(()=>rooms.create(guest));
+});
+test('both prepare concurrently with their own revisions, either can ready first, then begin exactly once',async()=>{
+ const {rooms,r}=pair();rooms.selectDeck(r,0,DECKS[5]);rooms.selectDeck(r,1,DECKS[1]);rooms.initiative(r,r.coin,1);
+ const g=r.game,revision=[0,1].map(i=>rooms.view(r,i).actionRevision),ids=[0,1].map(i=>g.p(i).hand.find(c=>def(c).kind==='pokemon'&&def(c).stage===0).id);
+ assert.equal(rooms.view(r,1).legal[actionKey({type:'play',id:ids[1]})].ok,true);
+ rooms.action(r,0,{type:'play',id:ids[0]},revision[0]);rooms.action(r,1,{type:'play',id:ids[1]},revision[1]);
+ assert.equal(g.p(0).active.id,ids[0]);assert.equal(g.p(1).active.id,ids[1]);assert.equal(rooms.view(r,0).state.players[1].active,null);assert.equal(rooms.view(r,1).state.players[0].active,null);
+ assert.throws(()=>rooms.action(r,0,{type:'setupReturn',id:ids[1]},rooms.view(r,0).actionRevision),/请选择/);
+ rooms.action(r,1,{type:'ready'},rooms.view(r,1).actionRevision);assert.deepEqual(g.s.setupDone,[false,true]);assert.equal(g.s.phase,'setup');assert.equal(g.p(0).prizes.length,0);
+ assert.throws(()=>rooms.action(r,1,{type:'setupReturn',id:ids[1]},rooms.view(r,1).actionRevision),/准备完成/);
+ rooms.action(r,0,{type:'setupReturn',id:ids[0]},rooms.view(r,0).actionRevision);rooms.action(r,0,{type:'play',id:ids[0]},rooms.view(r,0).actionRevision);const lastRevision=rooms.view(r,0).actionRevision;
+ rooms.action(r,0,{type:'ready'},lastRevision);await finish(rooms,r);
+ assert.equal(g.s.phase,'play');assert.equal(g.s.current,1);assert.equal(g.s.turn,1);assert.deepEqual(g.s.players.map(p=>p.prizes.length),[6,6]);assert.deepEqual(g.s.players.map(p=>p.turns),[0,1]);
+ assert.throws(()=>rooms.action(r,0,{type:'ready'},lastRevision));assert.deepEqual(g.s.players.map(p=>p.prizes.length),[6,6]);
 });

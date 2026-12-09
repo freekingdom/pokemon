@@ -13,20 +13,23 @@ export function createGameServer(rooms=new Rooms()){
   const json=(value,status=200)=>{if(res.destroyed)return;res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(value));};
   try{
    const url=new URL(req.url,'http://localhost');
+   const previous=req.headers.cookie?.match(/(?:^|;\s*)pokemon_player=([a-f0-9]{48})(?:;|$)/)?.[1],player=rooms.identify(previous);
+   if(previous!==player)res.setHeader('Set-Cookie',`pokemon_player=${player}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`);
    if(url.pathname.startsWith('/api/')){
-    // Same-origin only: no wildcard CORS and no cookie-based credentials.
+    // Same-origin JSON commands; room actions also require the seat bearer.
     if(req.headers.origin&&req.headers.origin!==`http://${req.headers.host}`)return json({error:'请求来源不匹配。'},403);
     if(url.pathname==='/api/health'&&req.method==='GET')return json({service:'pokemon-duel-rooms',version:1});
     let body={};if(req.method==='POST'){
      if(!req.headers['content-type']?.startsWith('application/json'))return json({error:'需要 JSON 请求。'},415);
      const chunks=[];let length=0;for await(const chunk of req){length+=chunk.length;if(length>65536)return json({error:'请求过大。'},413);chunks.push(chunk);}body=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}');
     }
-    if(url.pathname==='/api/rooms'&&req.method==='POST')return json(rooms.create(),201);
-    const match=url.pathname.match(/^\/api\/rooms\/(\d{6})\/(join|state|deck|initiative|action|choice)$/);
+    if(url.pathname==='/api/rooms/current'&&req.method==='GET')return json({room:rooms.current(player)});
+    if(url.pathname==='/api/rooms'&&req.method==='POST')return json(rooms.create(player),201);
+    const match=url.pathname.match(/^\/api\/rooms\/(\d{6})\/(join|state|deck|initiative|action|choice|cancel)$/);
     if(!match)return json({error:'接口不存在。'},404);
     const [,code,command]=match;
-    if(command==='join'&&req.method==='POST')return json(rooms.join(code));
-    const {r,seat}=rooms.auth(code,req.headers.authorization?.replace(/^Bearer /,''));
+    if(command==='join'&&req.method==='POST')return json(rooms.join(code,player));
+    const {r,seat}=rooms.auth(code,req.headers.authorization?.replace(/^Bearer /,''),player);
     if(command==='state'&&req.method==='GET'){
      if(url.searchParams.has('after')&&Number(url.searchParams.get('after'))===r.revision){
       await new Promise(resolve=>{let timer;const done=()=>{clearTimeout(timer);unsubscribe();res.off('close',done);resolve();};const unsubscribe=rooms.subscribe(r,done);timer=setTimeout(done,20000);res.on('close',done);});
@@ -38,6 +41,7 @@ export function createGameServer(rooms=new Rooms()){
     else if(command==='initiative')rooms.initiative(r,seat,body.first);
     else if(command==='action')rooms.action(r,seat,body.action,body.revision);
     else if(command==='choice')rooms.answer(r,seat,body.id,body.answer);
+    else if(command==='cancel')rooms.cancel(r,seat);
     else return json({error:'请求方式无效。'},405);
     return json({ok:true});
    }

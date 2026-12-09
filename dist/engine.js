@@ -68,15 +68,25 @@ export class Game{
  async pickCards(choose,title,cards,min=1,max=1,owner=this.s.current,extra={}){const ids=await this.pick(choose,title,this.options(cards),min,max,owner,extra);return ids.map(id=>cards.find(c=>c.id===id));}
  async pickMon(choose,title,mons,owner=this.s.current){return (await this.pick(choose,title,mons.map(m=>({id:m.id,card:m.stack.at(-1),mon:m,label:top(m).name})),1,1,owner))[0];}
  async search(choose,title,filter,max=1,toBench=false,required=false,reveal=true){this.commitAction();const p=this.p();const cards=await this.pickCards(choose,title,p.deck.filter(filter),required?1:0,toBench?Math.min(max,5-p.bench.length):max);for(const c of cards){remove(p.deck,c.id);if(toBench)p.bench.push(this.makeMon(c));else p.hand.push(c);}this.shuffle(p.deck);this.log(`${p.name}检索${cards.length?(reveal?cards.map(c=>def(c).name).join('、'):`${cards.length}张卡牌（无需向对手展示）`):'未选取卡牌'}${toBench&&cards.length?'，从牌库直接放入备战区（不经过手牌）':''}，并洗牌。`);if(toBench&&cards.some(c=>def(c).ability?.effect==='entry'))this.log('飞身入场未触发：摔角鹰人由牌库直接进入备战区，该特性需要从手牌使出。');return cards;}
+ checkSetup(action,owner=this.s.current){
+  const s=this.s,p=this.p(owner);assert(s.phase==='setup','当前不是准备阶段。');
+  assert(!s.setupDone[owner],'你已准备完成，请等待对方。');
+  assert(['play','ready','setupReturn'].includes(action.type),'准备阶段只能放置基础宝可梦。');
+  if(action.type==='ready'){assert(p.active,'必须选择1只基础宝可梦作为战斗宝可梦。');return;}
+  if(action.type==='setupReturn'){this.mon(action.id,owner);return;}
+  const c=p.hand.find(c=>c.id===action.id);assert(c&&def(c).kind==='pokemon'&&def(c).stage===0,'开局只能放置基础宝可梦。');assert(!p.active||p.bench.length<5,'备战区最多放置5只。');
+ }
+ // Preparation edits affect only this player's zones; they do not claim the turn.
+ setupAction(a,owner=this.s.current){
+  this.checkSetup(a,owner);const p=this.p(owner);
+  if(a.type==='ready'){this.s.setupDone[owner]=true;return;}
+  if(a.type==='setupReturn'){const m=this.mon(a.id,owner);if(m===p.active)p.active=null;else remove(p.bench,m.id);p.hand.push(...m.stack);return;}
+  const m=this.makeMon(remove(p.hand,a.id));m.born=-1;if(!p.active)p.active=m;else p.bench.push(m);
+ }
  check(action){
   const s=this.s;assert(s&&s.phase!=='finished','对局尚未开始或已结束。');const p=this.p(),o=this.opp();
   if(action.type==='concede'){assert(['setup','play'].includes(s.phase),'当前无法认输。');return;}
-  if(s.phase==='setup'){
-   assert(['play','ready','setupReturn'].includes(action.type),'准备阶段只能放置基础宝可梦。');
-   if(action.type==='ready'){assert(p.active,'必须选择1只基础宝可梦作为战斗宝可梦。');return;}
-   if(action.type==='setupReturn'){this.mon(action.id);return;}
-   const c=p.hand.find(c=>c.id===action.id);assert(c&&def(c).kind==='pokemon'&&def(c).stage===0,'开局只能放置基础宝可梦。');assert(!p.active||p.bench.length<5,'备战区最多放置5只。');return;
-  }
+  if(s.phase==='setup')return this.checkSetup(action,s.current);
   assert(s.phase==='play','当前无法执行这个操作。');assert(p.active,'请先补上战斗宝可梦。');
   if(p.flags.combo){assert(['attack','end'].includes(action.type),'已进入连续攻击结算，只能再次攻击或结束回合。');}
   if(action.type==='end')return;
@@ -136,15 +146,14 @@ export class Game{
   const p=this.p(),o=this.opp(),s=this.s;
   if(a.type==='concede'){this.finish(1-s.current,`${p.name}认输`);return;}
   if(s.phase==='setup'){
-   if(a.type==='setupReturn'){const m=this.mon(a.id);if(m===p.active)p.active=null;else remove(p.bench,m.id);p.hand.push(...m.stack);return;}
+   this.setupAction(a,s.current);
    if(a.type==='ready'){
-    s.setupDone[s.current]=true;
     if(!s.setupDone[1-s.current]){s.current=1-s.current;return;}
     for(const p of s.players)p.prizes.push(...p.deck.splice(0,6));
     for(let i=0;i<2;i++){const q=this.p(i),bonus=Math.max(0,this.p(1-i).mulligans-q.mulligans);if(bonus){const n=+(await this.pick(choose,`对手多重抽${bonus}次，选择额外抽牌数`,Array.from({length:bonus+1},(_,n)=>({id:String(n),label:`额外抽${n}张`})),1,1,i))[0];this.draw(q,n);this.log(`${q.name}因对手重抽额外抽${n}张。`);if(n&&q.bench.length<5){const cards=await this.pickCards(choose,'可以把手中的基础宝可梦补入备战区',q.hand.filter(c=>def(c).kind==='pokemon'&&def(c).stage===0),0,5-q.bench.length,i);for(const c of cards)q.bench.push(this.makeMon(remove(q.hand,c.id)));}}}
     s.phase='play';s.current=s.first;this.beginTurn();return;
    }
-   const c=remove(p.hand,a.id);const m=this.makeMon(c);m.born=-1;if(!p.active)p.active=m;else p.bench.push(m);return;
+   return;
   }
   if(a.type==='end'){await this.endTurn(choose);return;}
   if(a.type==='stadium'){if(s.stadium.card.key==='levincia'){const cards=await this.pickCards(choose,'酿光市：选择最多2张基本雷能量',p.discard.filter(c=>def(c).basic&&def(c).energy==='L'),0,2);this.commitAction();for(const c of cards)p.hand.push(remove(p.discard,c.id));this.log(`酿光市回收${cards.length}张基本雷能量。`);}else if(s.stadium.card.key==='spikemuth')await this.search(choose,'尖钉镇道馆：选择1张玛俐的宝可梦',c=>def(c).marnie);else await this.search(choose,'深钵镇：选择1只没有规则框的基础宝可梦',c=>def(c).kind==='pokemon'&&def(c).stage===0&&!def(c).ex,1,true);s.stadium.usedTurn=s.turn;return;}
