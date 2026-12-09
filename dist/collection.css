@@ -10,3 +10,5 @@
 .preset-card{container-type:inline-size}.preset-card .my-deck-copy{padding:20px}.preset-card .my-deck-copy h2{font-size:22px;line-height:1.4}
 .preset-actions{flex-wrap:nowrap;gap:8px;align-items:center}.preset-actions button{font-size:13px;line-height:1.4;padding:10px 12px;height:40px;min-height:40px;white-space:nowrap;font-weight:500}.preset-actions .primary{font-weight:600}.preset-actions .quiet{flex-shrink:0}
 @container(max-width:320px){.preset-actions{display:grid;grid-template-columns:1fr 1fr}.preset-actions .primary{grid-column:1/-1}.preset-actions button{width:100%;font-size:12px;padding:9px 10px}}
+
+.deck-name-error{display:block;color:#ffb3aa;font-size:12px;line-height:1.6;margin-top:7px}.deck-name-error:empty{display:none}.deck-name-label input[aria-invalid="true"]{border-color:#ffb3aa}.my-deck-actions:not(.preset-actions) button{white-space:nowrap;font-size:13px;padding:10px 12px}

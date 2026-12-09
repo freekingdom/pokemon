@@ -37,3 +37,22 @@ test('parallel writes by different users preserve both collections and account c
 test('corrupt private collections stop initialization before adding defaults or altering the file',async t=>{
  const {users,file,a}=await fixture(t);await users.mutate(db=>{delete db.presetLibrary;db.users.find(u=>u.id===a.id).collection={version:1,revision:1,decks:[],selected:[]};});const before=await readFile(file,'utf8');const library=new Collections(users);await assert.rejects(library.ready);assert.equal(await readFile(file,'utf8'),before);
 });
+
+test('personal deletions and an empty collection persist without affecting presets or other users',async t=>{
+ const {library,file,a,b}=await fixture(t),{removePersonalDeck}=await import('../dist/decks.js'),other=await library.personal(b.id),presets=await library.presets();
+ let one=await library.personal(a.id);const deleted=one.selected[0];one=await library.savePersonal(a.id,removePersonalDeck(one,deleted));assert.ok(!one.decks.some(d=>d.id===deleted));assert.ok(!one.selected.includes(deleted));
+ const empty=await library.savePersonal(a.id,{...one,decks:[],selected:[null,null]});
+ const restarted=new Collections(new Users(file));await restarted.ready;assert.deepEqual(await restarted.personal(a.id),empty);assert.deepEqual(await restarted.personal(b.id),other);assert.deepEqual(await restarted.presets(),presets);
+ const added=await restarted.savePersonal(a.id,{...empty,decks:[{id:'first-again',name:'重新创建',list:{}}],selected:['first-again','first-again']});assert.equal(added.decks.length,1);
+});
+test('server rejects new and renamed duplicate names without writing, but permits different accounts to share names',async t=>{
+ const {library,file,a,b}=await fixture(t),before=await library.personal(a.id),disk=await readFile(file,'utf8');
+ for(const name of [before.decks[0].name,' '+before.decks[0].name+' ']){const next=structuredClone(before);next.decks.push({id:'duplicate',name,list:{}});await assert.rejects(library.savePersonal(a.id,next),/同名卡组/);assert.equal(await readFile(file,'utf8'),disk);}
+ const renamed=structuredClone(before);renamed.decks[1].name=before.decks[0].name;await assert.rejects(library.savePersonal(a.id,renamed),/同名卡组/);
+ const one=await library.savePersonal(a.id,{...before,decks:[...before.decks,{id:'test',name:'Test',list:{}}]});
+ await assert.rejects(library.savePersonal(a.id,{...one,decks:[...one.decks,{id:'test2',name:'ＴＥＳＴ',list:{}}]}),/同名卡组/);
+ const other=await library.personal(b.id);other.decks.push({id:'test',name:'Test',list:{}});await library.savePersonal(b.id,other);
+ // Older versions permitted duplicates. Keep their saved contents usable while preventing new collisions.
+ await library.users.mutate(db=>{const u=db.users.find(u=>u.id===a.id);u.collection.decks[1].name=u.collection.decks[0].name;});
+ const legacy=await library.personal(a.id);legacy.decks[1].list={};await library.savePersonal(a.id,legacy);
+});

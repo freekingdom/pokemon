@@ -1,5 +1,5 @@
 import {CARDS,DECKS} from '../dist/data.js';
-import {validateDeck} from '../dist/decks.js';
+import {validateDeck,deckNameKey,deckNameError} from '../dist/decks.js';
 import {AuthError} from './users.mjs';
 const check=(ok,message,status=400)=>{if(!ok)throw new AuthError(message,status);};
 function cleanDeck(deck,shared=false){
@@ -11,9 +11,9 @@ function cleanDeck(deck,shared=false){
  if(shared){const result=validateDeck(clean);check(result.valid,'预组卡须通过组卡检查：'+result.errors.join(' '));}return clean;
 }
 function cleanCollection(value){
- check(value?.version===1&&Array.isArray(value.decks)&&value.decks.length>0&&value.decks.length<=200,'我的卡组数量须为1至200副。');
+ check(value?.version===1&&Array.isArray(value.decks)&&value.decks.length<=200,'我的卡组最多200副。');
  const decks=value.decks.map(d=>cleanDeck(d)),ids=new Set(decks.map(d=>d.id));check(ids.size===decks.length,'卡组编号不能重复。');
- check(Array.isArray(value.selected)&&value.selected.length===2&&value.selected.every(id=>typeof id==='string'&&ids.has(id)),'请为练习双方选择已有卡组。');
+ check(Array.isArray(value.selected)&&value.selected.length===2&&value.selected.every(id=>decks.length?typeof id==='string'&&ids.has(id):id===null),'请为练习双方选择已有卡组。');
  return {version:1,decks,selected:[...value.selected]};
 }
 function seed(presets){const decks=structuredClone(presets.decks);return {version:1,revision:1,decks,selected:[decks[0].id,(decks[1]||decks[0]).id]};}
@@ -36,7 +36,12 @@ export class Collections{
  }
  async savePersonal(id,value){
   const clean=cleanCollection(value);await this.personal(id);
-  return this.users.mutate(db=>{const u=db.users.find(u=>u.id===id);check(value.revision===u.collection.revision,'卡组已在其他页面更新，请刷新卡组后重试。',409);u.collection={...clean,revision:u.collection.revision+1};return structuredClone(u.collection);});
+  return this.users.mutate(db=>{
+   const u=db.users.find(u=>u.id===id);check(value.revision===u.collection.revision,'卡组已在其他页面更新，请刷新卡组后重试。',409);
+   // Existing duplicate names remain editable; only new or renamed decks must be unique.
+   for(const d of clean.decks){const before=u.collection.decks.find(old=>old.id===d.id);if(!before||deckNameKey(before.name)!==deckNameKey(d.name)){const error=deckNameError(clean.decks,d.name,d.id);check(!error,error);}}
+   u.collection={...clean,revision:u.collection.revision+1};return structuredClone(u.collection);
+  });
  }
  async savePreset(token,deck,revision){
   await this.users.admin(token);await this.ready;const clean=cleanDeck(deck,true);

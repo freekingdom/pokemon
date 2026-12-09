@@ -2,6 +2,23 @@ import {CARDS,DECKS} from './data.js';
 export const COLLECTION_KEY='pokemon-duel-collection-v1';
 export const CATEGORIES=['pokemon','supporter','item','tool','stadium','energy'];
 const own=(obj,key)=>Object.hasOwn(obj,key);
+export const deckNameKey=name=>name.trim().normalize('NFKC').toLowerCase();
+export function deckNameError(decks,name,id=null){
+ if(!name.trim())return '请先填写卡组名称。';
+ if(decks.some(d=>d.id!==id&&deckNameKey(d.name)===deckNameKey(name)))return '已有同名卡组，请换一个名称。';
+ return '';
+}
+export function uniqueDeckName(decks,name){
+ const base=name.trim().slice(0,40)||'未命名卡组';let candidate=base;
+ for(let n=2;deckNameError(decks,candidate);n++){const suffix=` (${n})`;candidate=base.slice(0,40-suffix.length)+suffix;}
+ return candidate;
+}
+export function removePersonalDeck(collection,id){
+ const next=structuredClone(collection);next.decks=next.decks.filter(d=>d.id!==id);
+ const fallback=(next.decks.find(d=>validateDeck(d).valid)||next.decks[0])?.id??null;
+ next.selected=next.selected.map(selected=>next.decks.some(d=>d.id===selected)?selected:fallback);
+ return next;
+}
 export function deckStats(list={}){
  const stats={total:0,pokemon:0,supporter:0,item:0,tool:0,stadium:0,energy:0,basic:0,ace:0};
  for(const [key,n] of Object.entries(list)){
@@ -50,7 +67,7 @@ export function normalizeCollection(raw){
 }
 export function loadCollection(storage){try{return normalizeCollection(JSON.parse(storage.getItem(COLLECTION_KEY)));}catch{return initialCollection();}}
 export function saveCollection(storage,value){storage.setItem(COLLECTION_KEY,JSON.stringify(value));}
-export function selectedDecks(collection){return collection.selected.map(id=>collection.decks.find(d=>d.id===id));}
+export function selectedDecks(collection){return collection.selected.map(id=>collection.decks.find(d=>d.id===id)).filter(Boolean);}
 // Legacy browser collections are unowned. Offer explicit, deduplicated import only.
 export function legacyDecksForImport(raw,current){
  const fingerprint=d=>JSON.stringify([d.name,Object.entries(d.list).sort(([a],[b])=>a.localeCompare(b))]);

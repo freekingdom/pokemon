@@ -42,3 +42,20 @@ test('custom game uses independent 60-card snapshots; later editing cannot chang
  const restored=new Game(JSON.parse(JSON.stringify(g.s)));assert.equal(restored.p(0).deckList.rabsca,4);assert.equal(restored.p(0).hand.some(c=>def(c).stage===0),true);
  const snapshot=structuredClone(g.s);assert.throws(()=>g.newGame(0,[{name:'bad',list:{grass:60}},DECKS[1]]),/基础宝可梦/);assert.deepEqual(g.s,snapshot);
 });
+
+test('personal deck names reject normalized duplicates and copies always get an available short name',async()=>{
+ const {deckNameError,uniqueDeckName}=await import('../dist/decks.js');
+ const decks=[{id:'a',name:'我的卡组'},{id:'b',name:'我的卡组 (2)'},{id:'c',name:'Test'}];
+ assert.match(deckNameError(decks,' 我的卡组 ','new'),/同名/);
+ assert.match(deckNameError(decks,'ＴＥＳＴ','new'),/同名/);
+ assert.equal(deckNameError(decks,'我的卡组','a'),'');
+ assert.equal(uniqueDeckName(decks,'我的卡组'),'我的卡组 (3)');
+ const name='长'.repeat(40),next=uniqueDeckName([{id:'a',name}],name);assert.equal(next.length,40);assert.ok(next.endsWith(' (2)'));assert.equal(deckNameError([{id:'a',name}],next),'');
+});
+test('deleting a selected deck prefers a playable replacement and supports removing the final deck',async()=>{
+ const {removePersonalDeck}=await import('../dist/decks.js');
+ const c={version:1,decks:[{...valid(),id:'old'},{id:'draft',name:'草稿',list:{}},valid()],selected:['old','custom']},before=structuredClone(c);
+ const next=removePersonalDeck(c,'old');assert.deepEqual(next.selected,['custom','custom']);assert.deepEqual(c,before);
+ const last=removePersonalDeck({version:1,decks:[valid()],selected:['custom','custom']},'custom');assert.deepEqual(last.decks,[]);assert.deepEqual(last.selected,[null,null]);assert.deepEqual(selectedDecks(last),[]);
+ assert.deepEqual(removePersonalDeck(c,'missing'),c);
+});
