@@ -7,17 +7,28 @@ import {RuleError} from './dist/engine.js';
 
 const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'dist');
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.ico':'image/x-icon'};
-export function createGameServer(rooms=new Rooms()){
+function normalizePublicOrigin(value){
+ if(value===undefined||value==='')return null;
+ try{
+  const url=new URL(value);
+  if(!['http:','https:'].includes(url.protocol)||url.username||url.password||url.pathname!=='/'||url.search||url.hash)throw Error();
+  return url.origin;
+ }catch{throw Error('PUBLIC_ORIGIN 必须是完整的 HTTP/HTTPS 网站地址，例如 https://cards.example.com；不能包含路径、账号或查询参数。');}
+}
+export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUBLIC_ORIGIN}={}){
+ // A fixed external origin works behind TLS termination without trusting forwarded headers.
+ const siteOrigin=normalizePublicOrigin(publicOrigin),secureCookie=siteOrigin?.startsWith('https:');
  const server=http.createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-cache');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
   const json=(value,status=200)=>{if(res.destroyed)return;res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(value));};
   try{
    const url=new URL(req.url,'http://localhost');
+   const expectedOrigin=siteOrigin||`${req.socket.encrypted?'https':'http'}://${req.headers.host}`;
+   if(url.pathname.startsWith('/api/')&&req.headers.origin&&req.headers.origin!==expectedOrigin)return json({error:'请求来源不匹配。'},403);
    const previous=req.headers.cookie?.match(/(?:^|;\s*)pokemon_player=([a-f0-9]{48})(?:;|$)/)?.[1],player=rooms.identify(previous);
-   if(previous!==player)res.setHeader('Set-Cookie',`pokemon_player=${player}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`);
+   if(previous!==player)res.setHeader('Set-Cookie',`pokemon_player=${player}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secureCookie||req.socket.encrypted?'; Secure':''}`);
    if(url.pathname.startsWith('/api/')){
     // Same-origin JSON commands; room actions also require the seat bearer.
-    if(req.headers.origin&&req.headers.origin!==`http://${req.headers.host}`)return json({error:'请求来源不匹配。'},403);
     if(url.pathname==='/api/health'&&req.method==='GET')return json({service:'pokemon-duel-rooms',version:1});
     let body={};if(req.method==='POST'){
      if(!req.headers['content-type']?.startsWith('application/json'))return json({error:'需要 JSON 请求。'},415);

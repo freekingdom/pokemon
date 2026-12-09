@@ -32,7 +32,34 @@
 
 刷新或在同一浏览器新开标签页，会通过浏览器身份找回未结束的房间和原座位，重新获取自己的可见状态，包括尚未完成的选择。匿名身份保存在HttpOnly、SameSite=Strict Cookie中，座位恢复资料在同源localStorage中共享；没有新增账号或登录要求。连接中断会自动重连，断线时拒绝发送行动。房间对局不覆盖原来的同设备自动存档，八套预设和已有自定义卡组也保留。
 
-当前房间进度暂存于服务进程内，停止或重启服务会清空房间；未提供跨重启房间存档。服务监听127.0.0.1，仅供本机测试。本次未部署公网；后续可沿用房间协议，再配置公开监听、HTTPS、反向代理和持久化。
+当前房间进度暂存于服务进程内，停止或重启服务会清空房间；未提供跨重启房间存档。服务默认监听127.0.0.1，可供本机测试，或由同机反向代理提供公网入口。已支持配置公网HTTP／HTTPS来源；此次没有连接或部署到远程服务器。
+
+## HTTPS 反向代理部署
+
+服务器上运行 Node.js 22 或更新版本，用 `PUBLIC_ORIGIN` 指定浏览器实际访问的网站地址，例如：
+
+```sh
+PUBLIC_ORIGIN=https://cards.example.com PORT=4173 node server.mjs
+```
+
+将 `cards.example.com` 换为自己的域名。地址必须包含 `http://` 或 `https://`；非默认端口需包含端口，例如 `https://cards.example.com:8443`。不要包含页面路径、查询参数或账号密码；配置错误时服务会直接报错，不会带着无效配置启动。
+
+在已经配置好域名和HTTPS证书的同机Nginx站点 `server` 块中，将网站和 `/api/` 一起转发给Node服务：
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:4173;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_read_timeout 30s;
+}
+```
+
+此配置沿用 [Nginx官方反向代理指令](https://nginx.org/en/docs/http/ngx_http_proxy_module.html)。Node服务可以继续只监听127.0.0.1，由Nginx接收公网HTTPS请求；服务器启动使用上面的Node命令，无需运行会打开本机浏览器的桌面启动器。
+
+配置后，房间接口按完整的公网来源（协议、域名、端口）严格匹配，不依赖客户端可伪造的 `X-Forwarded-Host`／`X-Forwarded-Proto`。HTTPS来源下身份Cookie带 `Secure`，并保留 `HttpOnly` 和 `SameSite=Strict`。不设置 `PUBLIC_ORIGIN` 时维持本机HTTP使用方式。两人访问相同公网网址即可创建／加入房间。
+
+当前房间仍保存在单个Node进程内，先运行一个服务实例，重启会清空房间；本次只修复HTTPS部署兼容，没有增加跨重启存档。自动验证通过210项规则／房间测试和7项HTTP集成测试，新增覆盖HTTPS来源反向代理完整房间流程、本机HTTP兼容、Secure Cookie、来源隔离、伪造代理头和错误配置。
 
 ## 指定卡组
 
