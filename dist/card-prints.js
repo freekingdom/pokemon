@@ -2797,5 +2797,465 @@ export const CARD_PRINTS = {
     "sourceUrl": "https://tcg.mik.moe/card/CSVM1aC/026",
     "rawText": "将自己的手牌全部放于弃牌区，从牌库上方抽取7张卡牌。",
     "text": "将自己的手牌全部放于弃牌区，从牌库上方抽取7张卡牌。"
+  },
+  "ogerpon": {
+    "name": "厄诡椪 碧草面具ex",
+    "set": "CSV8C",
+    "cardIndex": "028",
+    "image": "./assets/cards/ogerpon.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV8C/028",
+    "rawText": "特性: 碧草之舞\n在自己的回合可以使用1次。选择自己手牌中的1张「基本【草】能量」，附着于这只宝可梦身上。然后，从自己牌库上方抽取1张卡牌。\n\n【草】【草】【草】 万叶阵雨 30+\n追加造成双方战斗宝可梦身上附着的能量数量×30伤害。\n\n",
+    "hp": 210,
+    "type": "G",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "R",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "万叶阵雨",
+        "cost": "GGG",
+        "damageText": "30+",
+        "damageBase": 30,
+        "text": "追加造成双方战斗宝可梦身上附着的能量数量×30伤害。"
+      }
+    ],
+    "ability": {
+      "name": "碧草之舞",
+      "text": "在自己的回合可以使用1次。选择自己手牌中的1张「基本【草】能量」，附着于这只宝可梦身上。然后，从自己牌库上方抽取1张卡牌。"
+    }
+  },
+  "ogerpon95": {
+    "name": "厄诡椪 碧草面具ex",
+    "set": "CSV9.5C",
+    "cardIndex": "021",
+    "image": "./assets/cards/ogerpon95.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/021",
+    "rawText": "特性: 碧草之舞\n在自己的回合可以使用1次。选择自己手牌中的1张「基本【草】能量」，附着于这只宝可梦身上。然后，从自己牌库上方抽取1张卡牌。\n\n【草】【草】【草】 万叶阵雨 30+\n追加造成双方战斗宝可梦身上附着的能量数量×30伤害。\n\n",
+    "hp": 210,
+    "type": "G",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "R",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "万叶阵雨",
+        "cost": "GGG",
+        "damageText": "30+",
+        "damageBase": 30,
+        "text": "追加造成双方战斗宝可梦身上附着的能量数量×30伤害。"
+      }
+    ],
+    "ability": {
+      "name": "碧草之舞",
+      "text": "在自己的回合可以使用1次。选择自己手牌中的1张「基本【草】能量」，附着于这只宝可梦身上。然后，从自己牌库上方抽取1张卡牌。"
+    }
+  },
+  "mewPromo": {
+    "name": "梦幻ex",
+    "set": "SVP",
+    "cardIndex": "003",
+    "image": "./assets/cards/mewPromo.png",
+    "sourceUrl": "https://tcg.mik.moe/card/SVP/003",
+    "rawText": "特性: 再起动\n在自己的回合可以使用1次。从牌库上方抽取卡牌，直到自己的手牌变为3张为止。\n\n【无】【无】【无】 基因侵入 \n选择对手战斗宝可梦所拥有的1个招式，作为这个招式使用。\n\n",
+    "hp": 180,
+    "type": "P",
+    "stage": 0,
+    "from": null,
+    "retreat": 0,
+    "weak": "D",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "基因侵入",
+        "cost": "CCC",
+        "damageText": "",
+        "damageBase": null,
+        "text": "选择对手战斗宝可梦所拥有的1个招式，作为这个招式使用。"
+      }
+    ],
+    "ability": {
+      "name": "再起动",
+      "text": "在自己的回合可以使用1次。从牌库上方抽取卡牌，直到自己的手牌变为3张为止。"
+    }
+  },
+  "slitherWing": {
+    "name": "爬地翅",
+    "set": "CSV6C",
+    "cardIndex": "082",
+    "image": "./assets/cards/slitherWing.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV6C/082",
+    "rawText": "【斗】 踏平 \n将对手牌库上方1张卡牌放于弃牌区。\n\n【斗】【斗】 烫伤怒涛 120\n给这只宝可梦也造成90伤害。令对手的战斗宝可梦陷入【灼伤】状态。\n\n",
+    "hp": 140,
+    "type": "F",
+    "stage": 0,
+    "from": null,
+    "retreat": 3,
+    "weak": "P",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "踏平",
+        "cost": "F",
+        "damageText": "",
+        "damageBase": null,
+        "text": "将对手牌库上方1张卡牌放于弃牌区。"
+      },
+      {
+        "name": "烫伤怒涛",
+        "cost": "FF",
+        "damageText": "120",
+        "damageBase": 120,
+        "text": "给这只宝可梦也造成90伤害。令对手的战斗宝可梦陷入【灼伤】状态。"
+      }
+    ],
+    "ability": null
+  },
+  "ragingBolt95": {
+    "name": "猛雷鼓ex",
+    "set": "CSV9.5C",
+    "cardIndex": "138",
+    "image": "./assets/cards/ragingBolt95.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/138",
+    "rawText": "【无】 飞溅咆哮 \n将自己的手牌全部放于弃牌区，从牌库上方抽取6张卡牌。\n\n【雷】【斗】 极雷轰 70×\n将自己场上宝可梦身上附着的任意数量的基本能量放于弃牌区，造成其张数×70伤害。\n\n",
+    "hp": 240,
+    "type": "N",
+    "stage": 0,
+    "from": null,
+    "retreat": 3,
+    "weak": null,
+    "resist": null,
+    "attacks": [
+      {
+        "name": "飞溅咆哮",
+        "cost": "C",
+        "damageText": "",
+        "damageBase": null,
+        "text": "将自己的手牌全部放于弃牌区，从牌库上方抽取6张卡牌。"
+      },
+      {
+        "name": "极雷轰",
+        "cost": "LF",
+        "damageText": "70×",
+        "damageBase": 70,
+        "text": "将自己场上宝可梦身上附着的任意数量的基本能量放于弃牌区，造成其张数×70伤害。"
+      }
+    ],
+    "ability": null
+  },
+  "ragingBolt": {
+    "name": "猛雷鼓ex",
+    "set": "CSV7C",
+    "cardIndex": "154",
+    "image": "./assets/cards/ragingBolt.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV7C/154",
+    "rawText": "【无】 飞溅咆哮 \n将自己的手牌全部放于弃牌区，从牌库上方抽取6张卡牌。\n\n【雷】【斗】 极雷轰 70×\n将自己场上宝可梦身上附着的任意数量的基本能量放于弃牌区，造成其张数×70伤害。\n\n",
+    "hp": 240,
+    "type": "N",
+    "stage": 0,
+    "from": null,
+    "retreat": 3,
+    "weak": null,
+    "resist": null,
+    "attacks": [
+      {
+        "name": "飞溅咆哮",
+        "cost": "C",
+        "damageText": "",
+        "damageBase": null,
+        "text": "将自己的手牌全部放于弃牌区，从牌库上方抽取6张卡牌。"
+      },
+      {
+        "name": "极雷轰",
+        "cost": "LF",
+        "damageText": "70×",
+        "damageBase": 70,
+        "text": "将自己场上宝可梦身上附着的任意数量的基本能量放于弃牌区，造成其张数×70伤害。"
+      }
+    ],
+    "ability": null
+  },
+  "ragingBoltPlain": {
+    "name": "猛雷鼓",
+    "set": "CSV8C",
+    "cardIndex": "161",
+    "image": "./assets/cards/ragingBoltPlain.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV8C/161",
+    "rawText": "【雷】【斗】 落雷风暴 \n给对手的1只宝可梦，造成这只宝可梦身上附着的能量数量×30伤害。[备战宝可梦不计算弱点、抗性。]\n\n【雷】【斗】【无】 龙之头击 130\n\n\n",
+    "hp": 130,
+    "type": "N",
+    "stage": 0,
+    "from": null,
+    "retreat": 3,
+    "weak": null,
+    "resist": null,
+    "attacks": [
+      {
+        "name": "落雷风暴",
+        "cost": "LF",
+        "damageText": "",
+        "damageBase": null,
+        "text": "给对手的1只宝可梦，造成这只宝可梦身上附着的能量数量×30伤害。[备战宝可梦不计算弱点、抗性。]"
+      },
+      {
+        "name": "龙之头击",
+        "cost": "LFC",
+        "damageText": "130",
+        "damageBase": 130,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "squawkabilly": {
+    "name": "怒鹦哥ex",
+    "set": "CSV2C",
+    "cardIndex": "105",
+    "image": "./assets/cards/squawkabilly.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV2C/105",
+    "rawText": "特性: 英武重抽\n只有在最初的自己的回合可以使用1次。将自己的手牌全部放于弃牌区，从牌库上方抽取6张卡牌。在这个回合，如果已经使用了其他的「英武重抽」的话，则无法使用这个特性。\n\n【无】 鼓足干劲 20\n选择自己弃牌区中最多2张基本能量，附着于1只备战宝可梦身上。\n\n",
+    "hp": 160,
+    "type": "C",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "L",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "鼓足干劲",
+        "cost": "C",
+        "damageText": "20",
+        "damageBase": 20,
+        "text": "选择自己弃牌区中最多2张基本能量，附着于1只备战宝可梦身上。"
+      }
+    ],
+    "ability": {
+      "name": "英武重抽",
+      "text": "只有在最初的自己的回合可以使用1次。将自己的手牌全部放于弃牌区，从牌库上方抽取6张卡牌。在这个回合，如果已经使用了其他的「英武重抽」的话，则无法使用这个特性。"
+    }
+  },
+  "ditto": {
+    "name": "百变怪",
+    "set": "151C",
+    "cardIndex": "132",
+    "image": "./assets/cards/ditto.png",
+    "sourceUrl": "https://tcg.mik.moe/card/151C/132",
+    "rawText": "特性: 变身启动\n如果这只宝可梦在战斗场上的话，则仅在最初的自己的回合可以使用1次。选择自己牌库中的1张【基础】宝可梦（除「百变怪」外）。然后，将这只宝可梦，以及放于其身上的所有卡牌放于弃牌区，将被选择的宝可梦放于这只宝可梦原先的位置。并重洗牌库。\n\n【无】 粘粑粑 10\n\n\n",
+    "hp": 60,
+    "type": "C",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "F",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "粘粑粑",
+        "cost": "C",
+        "damageText": "10",
+        "damageBase": 10,
+        "text": ""
+      }
+    ],
+    "ability": {
+      "name": "变身启动",
+      "text": "如果这只宝可梦在战斗场上的话，则仅在最初的自己的回合可以使用1次。选择自己牌库中的1张【基础】宝可梦（除「百变怪」外）。然后，将这只宝可梦，以及放于其身上的所有卡牌放于弃牌区，将被选择的宝可梦放于这只宝可梦原先的位置。并重洗牌库。"
+    }
+  },
+  "bloodmoon95": {
+    "name": "月月熊 赫月ex",
+    "set": "CSV9.5C",
+    "cardIndex": "154",
+    "image": "./assets/cards/bloodmoon95.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/154",
+    "rawText": "特性: 老练招式\n这只宝可梦使用「血月」所需能量会减少与对手已经获得的奖赏卡张数相同数量的【无】能量。\n\n【无】【无】【无】【无】【无】 血月 240\n在下一个自己的回合，这只宝可梦无法使用招式。\n\n",
+    "hp": 260,
+    "type": "C",
+    "stage": 0,
+    "from": null,
+    "retreat": 3,
+    "weak": "F",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "血月",
+        "cost": "CCCCC",
+        "damageText": "240",
+        "damageBase": 240,
+        "text": "在下一个自己的回合，这只宝可梦无法使用招式。"
+      }
+    ],
+    "ability": {
+      "name": "老练招式",
+      "text": "这只宝可梦使用「血月」所需能量会减少与对手已经获得的奖赏卡张数相同数量的【无】能量。"
+    }
+  },
+  "hoothoot": {
+    "name": "咕咕",
+    "set": "CSV9C",
+    "cardIndex": "154",
+    "image": "./assets/cards/hoothoot.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9C/154",
+    "rawText": "【无】 三刺击 10×\n抛掷3次硬币，造成正面次数×10伤害。\n\n",
+    "hp": 70,
+    "type": "C",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "L",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "三刺击",
+        "cost": "C",
+        "damageText": "10×",
+        "damageBase": 10,
+        "text": "抛掷3次硬币，造成正面次数×10伤害。"
+      }
+    ],
+    "ability": null
+  },
+  "fanRotom": {
+    "name": "旋转洛托姆",
+    "set": "CSV9C",
+    "cardIndex": "161",
+    "image": "./assets/cards/fanRotom.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9C/161",
+    "rawText": "特性: 风扇呼唤\n只有在最初的自己的回合可以使用1次。选择自己牌库中，最多3张HP在「100」及以下的【无】宝可梦，在给对手看过之后，加入手牌。并重洗牌库。在这个回合，如果已经使用了其他的「风扇呼唤」的话，则无法使用这个特性。\n\n【无】 突击登陆 70\n如果场上没有竞技场的话，则这个招式失败。\n\n",
+    "hp": 70,
+    "type": "C",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "L",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "突击登陆",
+        "cost": "C",
+        "damageText": "70",
+        "damageBase": 70,
+        "text": "如果场上没有竞技场的话，则这个招式失败。"
+      }
+    ],
+    "ability": {
+      "name": "风扇呼唤",
+      "text": "只有在最初的自己的回合可以使用1次。选择自己牌库中，最多3张HP在「100」及以下的【无】宝可梦，在给对手看过之后，加入手牌。并重洗牌库。在这个回合，如果已经使用了其他的「风扇呼唤」的话，则无法使用这个特性。"
+    }
+  },
+  "fanRotom95": {
+    "name": "旋转洛托姆",
+    "set": "CSV9.5C",
+    "cardIndex": "148",
+    "image": "./assets/cards/fanRotom95.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/148",
+    "rawText": "特性: 风扇呼唤\n只有在最初的自己的回合可以使用1次。选择自己牌库中，最多3张HP在「100」及以下的【无】宝可梦，在给对手看过之后，加入手牌。并重洗牌库。在这个回合，如果已经使用了其他的「风扇呼唤」的话，则无法使用这个特性。\n\n【无】 突击登陆 70\n如果场上没有竞技场的话，则这个招式失败。\n\n",
+    "hp": 70,
+    "type": "C",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "L",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "突击登陆",
+        "cost": "C",
+        "damageText": "70",
+        "damageBase": 70,
+        "text": "如果场上没有竞技场的话，则这个招式失败。"
+      }
+    ],
+    "ability": {
+      "name": "风扇呼唤",
+      "text": "只有在最初的自己的回合可以使用1次。选择自己牌库中，最多3张HP在「100」及以下的【无】宝可梦，在给对手看过之后，加入手牌。并重洗牌库。在这个回合，如果已经使用了其他的「风扇呼唤」的话，则无法使用这个特性。"
+    }
+  },
+  "hoothoot95": {
+    "name": "咕咕",
+    "set": "CSV9.5C",
+    "cardIndex": "141",
+    "image": "./assets/cards/hoothoot95.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/141",
+    "rawText": "特性: 不眠\n这只宝可梦不会陷入【睡眠】状态。\n\n【无】【无】 撞击 20\n\n\n",
+    "hp": 80,
+    "type": "C",
+    "stage": 0,
+    "from": null,
+    "retreat": 2,
+    "weak": "L",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "撞击",
+        "cost": "CC",
+        "damageText": "20",
+        "damageBase": 20,
+        "text": ""
+      }
+    ],
+    "ability": {
+      "name": "不眠",
+      "text": "这只宝可梦不会陷入【睡眠】状态。"
+    }
+  },
+  "noctowl": {
+    "name": "猫头夜鹰",
+    "set": "CSV9C",
+    "cardIndex": "155",
+    "image": "./assets/cards/noctowl.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9C/155",
+    "rawText": "特性: 寻找宝石\n在自己的回合，当将这张卡牌从手牌使出并进行进化时，如果自己场上有「太晶」宝可梦的话，则可以使用1次。选择自己牌库中最多2张训练家，在给对手看过之后，加入手牌。并重洗牌库。\n\n【无】【无】 高速之翼 60\n\n\n",
+    "hp": 100,
+    "type": "C",
+    "stage": 1,
+    "from": "咕咕",
+    "retreat": 1,
+    "weak": "L",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "高速之翼",
+        "cost": "CC",
+        "damageText": "60",
+        "damageBase": 60,
+        "text": ""
+      }
+    ],
+    "ability": {
+      "name": "寻找宝石",
+      "text": "在自己的回合，当将这张卡牌从手牌使出并进行进化时，如果自己场上有「太晶」宝可梦的话，则可以使用1次。选择自己牌库中最多2张训练家，在给对手看过之后，加入手牌。并重洗牌库。"
+    }
+  },
+  "sada": {
+    "name": "奥琳博士的气魄",
+    "set": "CSV9.5C",
+    "cardIndex": "187",
+    "image": "./assets/cards/sada.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/187",
+    "rawText": "选择自己最多2只「古代」宝可梦，各附着1张弃牌区中的基本能量。然后，从自己牌库上方抽取3张卡牌。",
+    "text": "选择自己最多2只「古代」宝可梦，各附着1张弃牌区中的基本能量。然后，从自己牌库上方抽取3张卡牌。"
+  },
+  "areaZero": {
+    "name": "零之大空洞",
+    "set": "CSV9.5C",
+    "cardIndex": "203",
+    "image": "./assets/cards/areaZero.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/203",
+    "rawText": "自己场上有「太晶」宝可梦的玩家，可以放于备战区的宝可梦数量变为8只。\n\n（当这张卡牌被放于弃牌区，或者自己场上没有「太晶」宝可梦时，将备战宝可梦放于弃牌区，直到备战宝可梦的数量变为5只为止。双方都要将备战宝可梦放于弃牌区的话，则由这张卡牌的持有者开始执行。）",
+    "text": "自己场上有「太晶」宝可梦的玩家，可以放于备战区的宝可梦数量变为8只。\n\n（当这张卡牌被放于弃牌区，或者自己场上没有「太晶」宝可梦时，将备战宝可梦放于弃牌区，直到备战宝可梦的数量变为5只为止。双方都要将备战宝可梦放于弃牌区的话，则由这张卡牌的持有者开始执行。）"
+  },
+  "energySwitch": {
+    "name": "能量转移",
+    "set": "CSVH5C",
+    "cardIndex": "035",
+    "image": "./assets/cards/energySwitch.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVH5C/035",
+    "rawText": "选择自己场上宝可梦身上附着的1个基本能量，转附于自己其他宝可梦身上。",
+    "text": "选择自己场上宝可梦身上附着的1个基本能量，转附于自己其他宝可梦身上。"
   }
 };

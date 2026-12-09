@@ -79,6 +79,24 @@ export const CARDS={
  jamming:T('阻碍之塔','stadium','双方所有宝可梦身上附着的宝可梦道具的效果全部消除。'),
  hammer:T('粉碎之锤','item','投1次硬币，正面则弃掉对手场上1只宝可梦身上的1个能量。'),
  psychic:T('基本超能量','energy','提供1个超能量。',{energy:'P',basic:true,type:'P'}),
+ ogerpon:P("厄诡椪 碧草面具ex","CSV8C",0,"G",210,0,null,1,[A("万叶阵雨","GGG",30,"myriadLeaf","追加造成双方战斗宝可梦身上附着的能量数量×30伤害。")],B("碧草之舞","tealDance","在自己的回合可以使用1次。选择自己手牌中的1张「基本【草】能量」，附着于这只宝可梦身上。然后，从自己牌库上方抽取1张卡牌。"),{"weak":"R","ex":true,"tera":true}),
+ ogerpon95:P("厄诡椪 碧草面具ex","CSV9.5C",0,"G",210,0,null,1,[A("万叶阵雨","GGG",30,"myriadLeaf","追加造成双方战斗宝可梦身上附着的能量数量×30伤害。")],B("碧草之舞","tealDance","在自己的回合可以使用1次。选择自己手牌中的1张「基本【草】能量」，附着于这只宝可梦身上。然后，从自己牌库上方抽取1张卡牌。"),{"weak":"R","ex":true,"tera":true}),
+ mewPromo:P("梦幻ex","SVP",0,"P",180,0,null,0,[A("基因侵入","CCC",0,"copy","选择对手战斗宝可梦所拥有的1个招式，作为这个招式使用。")],B("再起动","restart","在自己的回合可以使用1次。从牌库上方抽取卡牌，直到自己的手牌变为3张为止。"),{"weak":"D","resist":"F","ex":true}),
+ slitherWing:P("爬地翅","CSV6C",0,"F",140,0,null,3,[A("踏平","F",0,"millOne","将对手牌库上方1张卡牌放于弃牌区。"),A("烫伤怒涛","FF",120,"burnSelf","给这只宝可梦也造成90伤害。令对手的战斗宝可梦陷入【灼伤】状态。")],null,{"weak":"P","ancient":true}),
+ ragingBolt95:P("猛雷鼓ex","CSV9.5C",0,"N",240,0,null,3,[A("飞溅咆哮","C",0,"discardDraw6","将自己的手牌全部放于弃牌区，从牌库上方抽取6张卡牌。"),A("极雷轰","LF",70,"bellowingThunder","将自己场上宝可梦身上附着的任意数量的基本能量放于弃牌区，造成其张数×70伤害。")],null,{"ex":true,"ancient":true}),
+ ragingBolt:P("猛雷鼓ex","CSV7C",0,"N",240,0,null,3,[A("飞溅咆哮","C",0,"discardDraw6","将自己的手牌全部放于弃牌区，从牌库上方抽取6张卡牌。"),A("极雷轰","LF",70,"bellowingThunder","将自己场上宝可梦身上附着的任意数量的基本能量放于弃牌区，造成其张数×70伤害。")],null,{"ex":true,"ancient":true}),
+ ragingBoltPlain:P("猛雷鼓","CSV8C",0,"N",130,0,null,3,[A("落雷风暴","LF",0,"landThunder","给对手的1只宝可梦，造成这只宝可梦身上附着的能量数量×30伤害。[备战宝可梦不计算弱点、抗性。]"),A("龙之头击","LFC",130,"","")],null,{"ancient":true}),
+ squawkabilly:P("怒鹦哥ex","CSV2C",0,"C",160,0,null,1,[A("鼓足干劲","C",20,"motivate","选择自己弃牌区中最多2张基本能量，附着于1只备战宝可梦身上。")],B("英武重抽","squawk","只有在最初的自己的回合可以使用1次。将自己的手牌全部放于弃牌区，从牌库上方抽取6张卡牌。在这个回合，如果已经使用了其他的「英武重抽」的话，则无法使用这个特性。"),{"weak":"L","resist":"F","ex":true}),
+ ditto:P("百变怪","151C",0,"C",60,0,null,1,[A("粘粑粑","C",10,"","")],B("变身启动","transformStart","如果这只宝可梦在战斗场上的话，则仅在最初的自己的回合可以使用1次。选择自己牌库中的1张【基础】宝可梦（除「百变怪」外）。然后，将这只宝可梦，以及放于其身上的所有卡牌放于弃牌区，将被选择的宝可梦放于这只宝可梦原先的位置。并重洗牌库。"),{"weak":"F"}),
+ bloodmoon95:P("月月熊 赫月ex","CSV9.5C",0,"C",260,0,null,3,[A("血月","CCCCC",240,"bloodmoon","在下一个自己的回合，这只宝可梦无法使用招式。")],B("老练招式","seasoned","这只宝可梦使用「血月」所需能量会减少与对手已经获得的奖赏卡张数相同数量的【无】能量。"),{"weak":"F","ex":true}),
+ hoothoot:P("咕咕","CSV9C",0,"C",70,0,null,1,[A("三刺击","C",10,"tripleStab","抛掷3次硬币，造成正面次数×10伤害。")],null,{"weak":"L","resist":"F"}),
+ fanRotom:P("旋转洛托姆","CSV9C",0,"C",70,0,null,1,[A("突击登陆","C",70,"landingAttack","如果场上没有竞技场的话，则这个招式失败。")],B("风扇呼唤","fanCall","只有在最初的自己的回合可以使用1次。选择自己牌库中，最多3张HP在「100」及以下的【无】宝可梦，在给对手看过之后，加入手牌。并重洗牌库。在这个回合，如果已经使用了其他的「风扇呼唤」的话，则无法使用这个特性。"),{"weak":"L","resist":"F"}),
+ fanRotom95:P("旋转洛托姆","CSV9.5C",0,"C",70,0,null,1,[A("突击登陆","C",70,"landingAttack","如果场上没有竞技场的话，则这个招式失败。")],B("风扇呼唤","fanCall","只有在最初的自己的回合可以使用1次。选择自己牌库中，最多3张HP在「100」及以下的【无】宝可梦，在给对手看过之后，加入手牌。并重洗牌库。在这个回合，如果已经使用了其他的「风扇呼唤」的话，则无法使用这个特性。"),{"weak":"L","resist":"F"}),
+ hoothoot95:P("咕咕","CSV9.5C",0,"C",80,0,null,2,[A("撞击","CC",20,"","")],B("不眠","insomnia","这只宝可梦不会陷入【睡眠】状态。"),{"weak":"L","resist":"F"}),
+ noctowl:P("猫头夜鹰","CSV9C",0,"C",100,1,"咕咕",1,[A("高速之翼","CC",60,"","")],B("寻找宝石","jewelSearch","在自己的回合，当将这张卡牌从手牌使出并进行进化时，如果自己场上有「太晶」宝可梦的话，则可以使用1次。选择自己牌库中最多2张训练家，在给对手看过之后，加入手牌。并重洗牌库。"),{"weak":"L","resist":"F"}),
+ sada:T("奥琳博士的气魄","supporter","选择自己最多2只「古代」宝可梦，各附着1张弃牌区中的基本能量。然后，从自己牌库上方抽取3张卡牌。"),
+ areaZero:T("零之大空洞","stadium","自己场上有「太晶」宝可梦的玩家，可以放于备战区的宝可梦数量变为8只。\n\n（当这张卡牌被放于弃牌区，或者自己场上没有「太晶」宝可梦时，将备战宝可梦放于弃牌区，直到备战宝可梦的数量变为5只为止。双方都要将备战宝可梦放于弃牌区的话，则由这张卡牌的持有者开始执行。）"),
+ energySwitch:T("能量转移","item","选择自己场上宝可梦身上附着的1个基本能量，转附于自己其他宝可梦身上。"),
  switch:T('宝可梦交替','item','将自己的战斗宝可梦与备战宝可梦互换。'),
  energyRetrieval:T('能量回收','item','选择自己弃牌区中最多2张基本能量，在给对手看过之后，加入手牌。'),
  research:T('博士的研究','supporter','将自己的手牌全部放于弃牌区，从牌库上方抽取7张卡牌。'),
@@ -168,7 +186,8 @@ export const DECKS=[
  {id:'preset-joltik',name:'电电虫',subtitle:'电电充能 · 多谢款待',color:'grass',ace:'prime',list:{ironLeaves:1,galvantula:1,miraidon:2,ironHands:2,joltik:2,pikachu:2,mew:1,latias:1,lillieClefairy:1,fezCSV8:1,genesectPlain:1,bloodmoon:1,arven:4,iono:1,boss:4,crispin:4,nest:4,ultra:3,pokegear:3,vessel:1,prime:1,stretcher:1,expShare:1,braveryCharm:1,balloon:1,futureBooster:1,grass:5,lightning:5,metal:2,psychic:2}},
  {id:'preset-selfdestruct-dragapult',name:'自爆多龙',subtitle:'咒怨炸弹 · 幻影潜袭',color:'dragon',ace:'neoUpper',list:{budew:2,munkidoriM2b:1,duskull:2,latias:1,dusclops:2,dusknoir:1,hawlucha95:1,fezCSV8:1,dreepyM2b:4,drakloakM2b:4,dragapult:3,bloodmoon:1,iono:4,boss:3,turo:1,hilda:1,lillie:4,jamming:2,catcher:3,ultra:3,poffin:4,stretcher:2,pad:3,fire:1,psychic:2,luminous:3,neoUpper:1}},
  {id:'preset-gardevoir',name:'沙奈朵',subtitle:'精神拥抱 · 海之咒术',color:'grass',ace:'secretbox',list:{ralts:3,mew:1,screamTail:1,munkidoriCBB6:3,lillieClefairy:1,frillish:2,kirlia:2,jellicent:1,gardevoir:1,gardevoirL1:1,fezCSV8:1,arven:2,iono:4,turo:1,lillie:4,artazon:2,nest:2,candy:2,catcher:1,ultra:4,rod:1,vessel:3,secretbox:1,stretcher:2,braveryCharm:1,balloon:1,tm:1,tmDevo:1,dark:3,psychic:7}},
- {id:'preset-n-zoroark',name:'N的索罗亚克',subtitle:'暗夜王牌 · 交易',color:'dragon',ace:'secretbox',list:{budew:1,nDarumaka:2,nDarmanitan:2,munkidori95:1,fezCSV8:1,nZorua:4,nZoroark:4,nReshiram:2,bloodmoon:1,iono:2,boss:2,turo:2,cilan:2,blackbelt:1,hilda:1,lillie:4,artazon:1,nCastle:2,palPad:1,catcher:2,ultra:1,picnic:1,poffin:4,secretbox:1,stretcher:2,nPP:2,pad:1,defiance:1,hourglass:1,dark:6,reversal:2}}
+ {id:'preset-n-zoroark',name:'N的索罗亚克',subtitle:'暗夜王牌 · 交易',color:'dragon',ace:'secretbox',list:{budew:1,nDarumaka:2,nDarmanitan:2,munkidori95:1,fezCSV8:1,nZorua:4,nZoroark:4,nReshiram:2,bloodmoon:1,iono:2,boss:2,turo:2,cilan:2,blackbelt:1,hilda:1,lillie:4,artazon:1,nCastle:2,palPad:1,catcher:2,ultra:1,picnic:1,poffin:4,secretbox:1,stretcher:2,nPP:2,pad:1,defiance:1,hourglass:1,dark:6,reversal:2}},
+ {"id":"preset-raging-bolt","name":"猛雷鼓","subtitle":"极雷轰 · 碧草之舞","color":"dragon","ace":"prime","list":{"ogerpon":2,"ogerpon95":1,"mewPromo":1,"latias":1,"slitherWing":1,"fezCSV8":1,"ragingBolt95":1,"ragingBolt":1,"ragingBoltPlain":1,"squawkabilly":1,"ditto":1,"bloodmoon95":1,"hoothoot":2,"fanRotom":1,"fanRotom95":1,"hoothoot95":1,"noctowl":3,"iono":1,"boss":1,"turo":1,"sada":4,"crispin":2,"jamming":1,"areaZero":2,"energyRetrieval":1,"nest":4,"palPad":1,"ultra":2,"energySwitch":1,"vessel":2,"prime":1,"stretcher":2,"pad":2,"fighting":3,"grass":5,"lightning":3}}
 ];
 export const TYPES={R:'火',G:'草',W:'水',D:'恶',P:'超',L:'雷',F:'斗',M:'钢',C:'无色',N:'龙'};
 export const KIND={pokemon:'宝可梦',supporter:'支援者',item:'物品',tool:'宝可梦道具',stadium:'竞技场',energy:'能量'};

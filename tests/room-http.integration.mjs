@@ -169,7 +169,7 @@ test('global login attempt limit also bounds attempts spread across usernames',(
 test('shared presets are admin-only to write; personal collections are private and survive fresh sessions',()=>service(async base=>{
  const a=browser(base),b=browser(base),admin=browser(base,false),anonymous=browser(base,false);await admin('/api/auth/login',{username:'admin',password:'123456'});
  for(const route of ['/api/collection','/api/presets'])assert.equal((await anonymous(route)).status,401);
- const original=(await a('/api/presets')).data.presets,one=(await a('/api/collection')).data.collection,two=(await b('/api/collection')).data.collection;assert.deepEqual(one,two);assert.equal(one.decks.length,9);
+ const original=(await a('/api/presets')).data.presets,one=(await a('/api/collection')).data.collection,two=(await b('/api/collection')).data.collection;assert.deepEqual(one,two);assert.equal(one.decks.length,10);
  one.decks[0].name='只属于A的卡组';one.decks.push({id:'a-private-draft',name:'A的私人草稿',list:{ralts:1}});assert.equal((await a('/api/collection',{collection:one})).status,200);
  assert.ok(!JSON.stringify((await b('/api/collection')).data).includes('只属于A'));assert.ok(!JSON.stringify((await b('/api/presets')).data).includes('A的私人草稿'));assert.ok(!JSON.stringify((await admin('/api/admin/users')).data).includes('A的私人草稿'));
  const edited={...original.decks[0],name:'所有人看到的预组卡'};assert.equal((await b('/api/presets',{deck:edited,revision:original.revision})).status,403);assert.equal((await admin('/api/presets',{deck:edited,revision:original.revision})).status,200);assert.equal((await a('/api/presets')).data.presets.decks[0].name,edited.name);assert.equal((await b('/api/presets')).data.presets.decks[0].name,edited.name);

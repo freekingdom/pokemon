@@ -1,5 +1,5 @@
 import {CARDS,DECKS} from '../dist/data.js';
-import {validateDeck,deckNameKey,deckNameError} from '../dist/decks.js';
+import {validateDeck,deckNameKey,deckNameError,uniqueDeckName} from '../dist/decks.js';
 import {AuthError} from './users.mjs';
 const check=(ok,message,status=400)=>{if(!ok)throw new AuthError(message,status);};
 function cleanDeck(deck,shared=false){
@@ -27,6 +27,14 @@ export class Collections{
   const data=await this.users.read(),presets=data.presetLibrary;
   check(presets?.version===1&&Number.isSafeInteger(presets.revision)&&presets.revision>0&&Array.isArray(presets.decks)&&presets.decks.length>0&&presets.decks.length<=100,'预组卡文件内容无效，原文件未修改。',500);
   const ids=new Set();for(const d of presets.decks){cleanDeck(d,true);check(!ids.has(d.id),'预组卡编号重复，原文件未修改。',500);ids.add(d.id);}
+  // This requested new bundle is appended once. Never restore a subsequently deleted personal copy.
+  if(!data.contentUpdates?.includes('raging-bolt-20261209'))await this.users.mutate(next=>{
+   if(next.contentUpdates?.includes('raging-bolt-20261209'))return;
+   const deck=cleanDeck(DECKS.find(d=>d.id==='preset-raging-bolt'),true),p=next.presetLibrary;
+   if(!p.decks.some(d=>d.id===deck.id)&&p.decks.length<100){p.decks.push(structuredClone(deck));p.revision++;}
+   for(const u of next.users){const c=u.collection;if(c&&!c.decks.some(d=>d.id===deck.id)&&c.decks.length<200){const copy={...structuredClone(deck),name:uniqueDeckName(c.decks,deck.name)};c.decks.push(copy);if(c.decks.length===1)c.selected=[copy.id,copy.id];c.revision++;}}
+   next.contentUpdates=[...(next.contentUpdates||[]),'raging-bolt-20261209'];
+  });
  }
  async presets(){await this.ready;return structuredClone((await this.users.read()).presetLibrary);}
  async personal(id){
