@@ -14,3 +14,6 @@
 .collection-nav{flex-wrap:wrap}.multiplayer-page .rooms-entry{margin-top:0}.multiplayer-page>.room-hint{font-size:14px;max-width:760px}
 @media(max-width:980px){header{height:auto;min-height:76px;flex-wrap:wrap;padding-top:12px;padding-bottom:12px}.header-actions{flex-wrap:wrap;justify-content:flex-end;gap:6px}.collection-nav{gap:3px}}
 @media(max-width:480px){.header-actions{width:100%;justify-content:space-between}.collection-nav{gap:2px}.collection-nav button{padding:7px 8px}.header-actions>.small{font-size:12px;padding:7px 8px}}
+
+.battle-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.battle-header .header-actions{flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:480px){.battle-header .header-actions{justify-content:flex-end;gap:6px}.battle-actions{gap:6px}.battle-actions .small{font-size:12px;padding:7px 8px}}
