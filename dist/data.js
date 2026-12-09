@@ -45,6 +45,22 @@ export const CARDS={
  secretbox:T('秘密箱','item','弃掉另外3张手牌，从牌库选择物品、宝可梦道具、支援者、竞技场各最多1张，展示后加入手牌并洗牌。',{ace:true}),
  tmTurbo:T('招式学习器 能量涡轮','tool','1无色：从牌库选择最多2张基本能量，任意附给备战宝可梦，并洗牌。回合结束时弃掉此道具。'),
  tmDevo:T('招式学习器 退化','tool','1无色：将对手所有已进化宝可梦最上方的进化卡各1张放回手牌。回合结束时弃掉此道具。'),
+ togepi:P('波克比','CSV4C',175,'P',50,0,null,1,[A('撒娇之声','C',0,'charmVoice'),A('滚动冲撞','CC',20)],null,{weak:'M'}),
+ gimmighoul:P('索财灵','CSVM2cC',999,'P',70,0,null,2,[A('小使者','C',0,'messenger'),A('撞击','CCC',50)],null,{weak:'D',resist:'F'}),
+ togekiss:P('波克基斯','SVP',468,'P',140,2,'波克基古',1,[A('高速之翼','CCC',140)],B('奇迹之吻','wonderkiss','对手战斗宝可梦昏厥时投币，正面多拿1张奖赏；不叠加。'),{weak:'M',basicFrom:'波克比'}),
+ genesect:P('盖诺赛克特ex','CSV10.5C',649,'M',220,0,null,2,[A('防卫充能','MMC',150,'protectCharge')],B('金属信号','metalSignal','每回合1次，检索最多2张钢属性进化宝可梦，展示入手并洗牌。'),{weak:'R',resist:'G',ex:true}),
+ galarMeowth:P('伽勒尔 喵喵','30thC',52,'M',70,0,null,1,[A('聚宝功','C',10,'payday'),A('宝物突进','M',0,'handRush')],null,{weak:'R',resist:'G'}),
+ gholdengo:P('赛富豪ex','CSVM2cC',1000,'M',260,1,'索财灵',2,[A('淘金潮','M',0,'makeRain')],B('嘉奖硬币','coinBonus','每回合1次抽1张；在战斗场额外抽1张。'),{weak:'R',resist:'G',ex:true}),
+ cipher:T('暗码迷的解读','supporter','从牌库选择任意2张，重洗其余牌库，将所选卡牌按任意顺序放回牌库顶。'),
+ levincia:T('酿光市','stadium','双方在自己的回合各1次，从弃牌区选最多2张基本雷能量，展示后加入手牌。'),
+ pokegear:T('宝可装置3.0','item','查看牌库顶7张，选择最多1张支援者，展示后加入手牌，并重洗剩余牌库。'),
+ superretrieval:T('超级能量回收','item','弃掉另外2张手牌，回收弃牌区最多4张基本能量；不能选本次费用弃掉的能量。'),
+ vessel:T('大地容器','item','弃掉另外1张手牌，检索最多2张基本能量，展示后加入手牌并洗牌。'),
+ energypro:T('能量输送PRO','item','检索任意数量、属性各不相同的基本能量，展示后加入手牌并洗牌。',{ace:true}),
+ fighting:T('基本斗能量','energy','提供1个斗能量。',{energy:'F',basic:true,type:'F'}),
+ lightning:T('基本雷能量','energy','提供1个雷能量。',{energy:'L',basic:true,type:'L'}),
+ metal:T('基本钢能量','energy','提供1个钢能量。',{energy:'M',basic:true,type:'M'}),
+ water:T('基本水能量','energy','提供1个水能量。',{energy:'W',basic:true,type:'W'}),
  crispin:T('赤松','supporter','从牌库选择属性各不相同的基本能量最多2张，展示后将其中1张加入手牌，剩余的附着给自己的宝可梦，之后洗牌。'),
  jamming:T('阻碍之塔','stadium','双方所有宝可梦身上附着的宝可梦道具的效果全部消除。'),
  hammer:T('粉碎之锤','item','投1次硬币，正面则弃掉对手场上1只宝可梦身上的1个能量。'),
@@ -84,6 +100,8 @@ export const CARDS={
 // Exact print variants from the requested Dragapult deck, sharing effect implementations.
 CARDS.munkidoriCSV8=structuredClone(CARDS.munkidori);
 CARDS.fezCSV8=structuredClone(CARDS.fez);
+CARDS.munkidoriM2c=structuredClone(CARDS.munkidori);
+CARDS.fezM2c=structuredClone(CARDS.fez);
 for(const [key,c] of Object.entries(CARDS)){
  const print=CARD_PRINTS[key];
  if(print){
@@ -97,7 +115,8 @@ export const DECKS=[
  {id:'preset-fire',name:'炽焰喷火龙',subtitle:'烈炎支配 · 音速搜索',color:'fire',ace:'maxbelt',list:{charmander:3,chiyu:1,charmeleon151:1,charmeleon:1,psyduck:1,munkidori:1,fez:1,charizard:2,tatsugiri:1,pidgey:1,pidgey2:1,pidgeotto:2,pidgeot:2,arven:3,iono:2,boss:2,turo:1,lillie:4,artazon:2,candy:3,catcher:1,ultra:4,rod:2,energysearch:1,poffin:4,tm:2,maxbelt:1,dark:1,fire:6,jet:2,mist:1}},
  {id:'preset-festival',name:'祭典乐舞',subtitle:'朋友环 · 咚咚大鼓',color:'grass',ace:'stamp',list:{applinDragon:2,applinGrass:2,shaymin:1,grookey:4,dipplin:3,thwackey:4,goldeen:2,psyduckPromo:1,seaking:1,iono:1,boss:2,lana:1,kieran:3,blackbelt:1,lillie:4,grounds:4,picnic:1,poffin:4,stamp:1,bug:3,stretcher:1,pad:4,balloon:1,vitality:1,brave:2,grass:5,jet:1}},
  {id:'preset-dragapult',name:'多龙巴鲁托',subtitle:'幻影潜袭 · 侦察指令',color:'dragon',ace:'stamp',list:{budew:2,munkidoriCSV8:2,hawlucha:1,fezCSV8:1,dreepy:4,drakloak:4,dragapult:3,iono:3,boss:3,crispin:3,lillie:4,jamming:2,catcher:2,ultra:3,hammer:3,poffin:4,stamp:1,stretcher:2,pad:4,dark:3,fire:3,psychic:3}},
- {id:'preset-froslass',name:'雪妖女',subtitle:'冻结帷幕 · 庞克泵感',color:'grass',ace:'secretbox',list:{budew:1,maractus:1,snorunt:3,froslass:2,munkidoriCSV8:4,marnieImpidimp:3,marnieMorgrem:2,marnieGrimmsnarl:2,bloodmoon:1,arven:4,iono:3,boss:3,lillie:4,spikemuth:3,nest:1,candy:1,catcher:2,rod:1,poffin:1,secretbox:1,stretcher:2,pad:2,balloon:1,tmTurbo:1,tm:1,tmDevo:1,dark:9}}
+ {id:'preset-froslass',name:'雪妖女',subtitle:'冻结帷幕 · 庞克泵感',color:'grass',ace:'secretbox',list:{budew:1,maractus:1,snorunt:3,froslass:2,munkidoriCSV8:4,marnieImpidimp:3,marnieMorgrem:2,marnieGrimmsnarl:2,bloodmoon:1,arven:4,iono:3,boss:3,lillie:4,spikemuth:3,nest:1,candy:1,catcher:2,rod:1,poffin:1,secretbox:1,stretcher:2,pad:2,balloon:1,tmTurbo:1,tm:1,tmDevo:1,dark:9}},
+ {id:'preset-gholdengo',name:'赛富豪',subtitle:'淘金潮 · 嘉奖硬币',color:'grass',ace:'energypro',list:{togepi:1,munkidoriM2c:1,gimmighoul:4,togekiss:1,fezM2c:1,genesect:2,galarMeowth:1,gholdengo:4,arven:3,boss:3,turo:1,cipher:4,artazon:1,levincia:1,nest:3,candy:1,pokegear:1,picnic:1,superretrieval:4,vessel:1,poffin:4,stretcher:1,energypro:1,pad:1,balloon:3,dark:1,fighting:1,fire:1,grass:1,lightning:2,metal:3,psychic:1,water:1}}
 ];
 export const TYPES={R:'火',G:'草',W:'水',D:'恶',P:'超',L:'雷',F:'斗',M:'钢',C:'无色',N:'龙'};
 export const KIND={pokemon:'宝可梦',supporter:'支援者',item:'物品',tool:'宝可梦道具',stadium:'竞技场',energy:'能量'};

@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/Bingtuu/ptcg-cn-db",
-  "retrieved": "2026-12-08",
+  "retrieved": "2026-12-09",
   "cards": {
     "charmander": {
       "setCode": "CSVM1aC",
@@ -14288,6 +14288,3730 @@
         "nameEn": "Technical Machine: Devolution"
       },
       "image": "./assets/cards/tmDevo.png"
+    },
+    "togepi": {
+      "setCode": "CSV4C",
+      "cardIndex": "045",
+      "name": "波克比",
+      "effectId": "93ddf8f138b1edbb9b57620bcaa80b5d",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "波克比",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "【无】 撒娇之声 \n在不看正面的前提下选择对手1张手牌，查看该卡牌的正面后，放回对手牌库并重洗牌库。\n\n【无】【无】 滚动冲撞 20\n\n\n",
+        "yorenCode": "P175",
+        "pokemonAttr": {
+          "energyType": "P",
+          "stage": "Basic",
+          "hp": 50,
+          "ability": [],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "M",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "撒娇之声",
+              "text": "在不看正面的前提下选择对手1张手牌，查看该卡牌的正面后，放回对手牌库并重洗牌库。",
+              "cost": "C",
+              "damage": "",
+              "isVStarPower": false
+            },
+            {
+              "name": "滚动冲撞",
+              "text": "",
+              "cost": "CC",
+              "damage": "20",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV4C",
+        "cardIndex": "045",
+        "setCardsNum": "",
+        "artist": "Natsumi Yoshida",
+        "rarity": "C",
+        "releaseDate": "2025-07-17T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "93ddf8f138b1edbb9b57620bcaa80b5d",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV4C",
+            "cardIndex": "045",
+            "cardName": "波克比",
+            "rarity": "C",
+            "effectId": "93ddf8f138b1edbb9b57620bcaa80b5d",
+            "cardType": "Pokemon",
+            "yorenCode": "P175",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "OBF",
+            "cardIndexEn": "83",
+            "nameEn": "Togepi"
+          }
+        ],
+        "setCodeEn": "OBF",
+        "cardIndexEn": "83",
+        "nameEn": "Togepi"
+      },
+      "image": "./assets/cards/togepi.png"
+    },
+    "munkidoriM2c": {
+      "setCode": "CSVM2cC",
+      "cardIndex": "005",
+      "name": "愿增猿",
+      "effectId": "66fee12502043db7d92b97b0d62b0f59",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "愿增猿",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "特性: 亢奋脑力\n如果这只宝可梦身上附着了【恶】能量的话，则在自己的回合可以使用1次。选择自己场上1只宝可梦身上放置的最多3个伤害指示物，转放于对手场上1只宝可梦身上。\n\n【超】【无】 精神幻觉 60\n令对手的战斗宝可梦陷入【混乱】状态。\n\n",
+        "yorenCode": "P1015",
+        "pokemonAttr": {
+          "energyType": "P",
+          "stage": "Basic",
+          "hp": 110,
+          "ability": [
+            {
+              "name": "亢奋脑力",
+              "text": "如果这只宝可梦身上附着了【恶】能量的话，则在自己的回合可以使用1次。选择自己场上1只宝可梦身上放置的最多3个伤害指示物，转放于对手场上1只宝可梦身上。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "D",
+            "value": "×2"
+          },
+          "resistance": {
+            "energy": "F",
+            "value": "-30"
+          },
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "精神幻觉",
+              "text": "令对手的战斗宝可梦陷入【混乱】状态。",
+              "cost": "PC",
+              "damage": "60",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSVM2cC",
+        "cardIndex": "005",
+        "setCardsNum": "",
+        "artist": "kodama",
+        "rarity": "无标记",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "66fee12502043db7d92b97b0d62b0f59",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "414",
+            "cardName": "愿增猿",
+            "rarity": "无标记",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2701",
+            "cardName": "愿增猿",
+            "rarity": "●",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2702",
+            "cardName": "愿增猿",
+            "rarity": "●",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2703",
+            "cardName": "愿增猿",
+            "rarity": "◆",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2704",
+            "cardName": "愿增猿",
+            "rarity": "◆",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2705",
+            "cardName": "愿增猿",
+            "rarity": "★",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2706",
+            "cardName": "愿增猿",
+            "rarity": "★★",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2707",
+            "cardName": "愿增猿",
+            "rarity": "★★★",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CSVM2bC",
+            "cardIndex": "002",
+            "cardName": "愿增猿",
+            "rarity": "无标记",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CSVM2cC",
+            "cardIndex": "005",
+            "cardName": "愿增猿",
+            "rarity": "无标记",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "082",
+            "cardName": "愿增猿",
+            "rarity": "R",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CSVNC",
+            "cardIndex": "019",
+            "cardName": "愿增猿",
+            "rarity": "无标记",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "094",
+            "cardName": "愿增猿",
+            "rarity": "R",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          }
+        ],
+        "setCodeEn": "TWM",
+        "cardIndexEn": "95",
+        "nameEn": "Munkidori"
+      },
+      "image": "./assets/cards/munkidoriM2c.png"
+    },
+    "gimmighoul": {
+      "setCode": "CSVM2cC",
+      "cardIndex": "004",
+      "name": "索财灵",
+      "effectId": "7f156dbd62a95fd428ab7a9ea4b8b89d",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "索财灵",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "【无】 小使者 \n选择自己牌库中最多2张基本能量，在给对手看过之后，加入手牌。并重洗牌库。\n\n【无】【无】【无】 撞击 50\n\n\n",
+        "yorenCode": "P0999",
+        "pokemonAttr": {
+          "energyType": "P",
+          "stage": "Basic",
+          "hp": 70,
+          "ability": [],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "D",
+            "value": "×2"
+          },
+          "resistance": {
+            "energy": "F",
+            "value": "-30"
+          },
+          "retreatCost": 2,
+          "attack": [
+            {
+              "name": "小使者",
+              "text": "选择自己牌库中最多2张基本能量，在给对手看过之后，加入手牌。并重洗牌库。",
+              "cost": "C",
+              "damage": "",
+              "isVStarPower": false
+            },
+            {
+              "name": "撞击",
+              "text": "",
+              "cost": "CCC",
+              "damage": "50",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSVM2cC",
+        "cardIndex": "004",
+        "setCardsNum": "",
+        "artist": "Scav",
+        "rarity": "无标记",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "7f156dbd62a95fd428ab7a9ea4b8b89d",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVM2cC",
+            "cardIndex": "004",
+            "cardName": "索财灵",
+            "rarity": "无标记",
+            "effectId": "7f156dbd62a95fd428ab7a9ea4b8b89d",
+            "cardType": "Pokemon",
+            "yorenCode": "P0999",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SSP",
+            "cardIndexEn": "97",
+            "nameEn": "Gimmighoul"
+          },
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "096",
+            "cardName": "索财灵",
+            "rarity": "C",
+            "effectId": "7f156dbd62a95fd428ab7a9ea4b8b89d",
+            "cardType": "Pokemon",
+            "yorenCode": "P0999",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SSP",
+            "cardIndexEn": "97",
+            "nameEn": "Gimmighoul"
+          }
+        ],
+        "setCodeEn": "SSP",
+        "cardIndexEn": "97",
+        "nameEn": "Gimmighoul"
+      },
+      "image": "./assets/cards/gimmighoul.png"
+    },
+    "togekiss": {
+      "setCode": "SVP",
+      "cardIndex": "367",
+      "name": "波克基斯",
+      "effectId": "0730af1743d1604c0fdd734359ec239b",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "波克基斯",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "特性: 奇迹之吻\n只要这只宝可梦在场上，每当对手的战斗宝可梦【昏厥】时，自己抛掷1次硬币。如果为正面，则多拿取1张奖赏卡。这个效果，无论拥有这个特性的宝可梦有多少只，都不会叠加。\n\n【无】【无】【无】 高速之翼 140\n\n\n",
+        "yorenCode": "P468",
+        "pokemonAttr": {
+          "energyType": "P",
+          "stage": "Stage 2",
+          "hp": 140,
+          "ability": [
+            {
+              "name": "奇迹之吻",
+              "text": "只要这只宝可梦在场上，每当对手的战斗宝可梦【昏厥】时，自己抛掷1次硬币。如果为正面，则多拿取1张奖赏卡。这个效果，无论拥有这个特性的宝可梦有多少只，都不会叠加。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "M",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "高速之翼",
+              "text": "",
+              "cost": "CCC",
+              "damage": "140",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": "波克基古"
+        },
+        "setCode": "SVP",
+        "cardIndex": "367",
+        "setCardsNum": "",
+        "artist": "Narano",
+        "rarity": "无标记",
+        "releaseDate": "2025-01-16T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "0730af1743d1604c0fdd734359ec239b",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "367",
+            "cardName": "波克基斯",
+            "rarity": "无标记",
+            "effectId": "0730af1743d1604c0fdd734359ec239b",
+            "cardType": "Pokemon",
+            "yorenCode": "P468",
+            "is": [
+              "Stage 2"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "82",
+            "nameEn": "Togekiss"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "481",
+            "cardName": "波克基斯",
+            "rarity": "无标记",
+            "effectId": "0730af1743d1604c0fdd734359ec239b",
+            "cardType": "Pokemon",
+            "yorenCode": "P468",
+            "is": [
+              "Stage 2"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "82",
+            "nameEn": "Togekiss"
+          },
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "075",
+            "cardName": "波克基斯",
+            "rarity": "R",
+            "effectId": "0730af1743d1604c0fdd734359ec239b",
+            "cardType": "Pokemon",
+            "yorenCode": "P468",
+            "is": [
+              "Stage 2"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "82",
+            "nameEn": "Togekiss"
+          }
+        ],
+        "setCodeEn": "ASC",
+        "cardIndexEn": "82",
+        "nameEn": "Togekiss"
+      },
+      "image": "./assets/cards/togekiss.png"
+    },
+    "fezM2c": {
+      "setCode": "CSVM2cC",
+      "cardIndex": "006",
+      "name": "吉雉鸡ex",
+      "effectId": "ab6c3357e2b8a8385a68da738f41e0c1",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "吉雉鸡ex",
+        "cardType": "Pokemon",
+        "mechanic": "ex",
+        "label": null,
+        "description": "特性: 化危为吉\n在上一个对手的回合，如果自己的宝可梦【昏厥】的话，则在自己的回合可以使用1次。从自己牌库上方抽取3张卡牌。在这个回合，如果已经使用了其他的「化危为吉」的话，则无法使用这个特性。\n\n【无】【无】【无】 残忍箭矢 \n给对手的1只宝可梦，造成100伤害。[备战宝可梦不计算弱点、抗性。]\n\n",
+        "yorenCode": "Y1455",
+        "pokemonAttr": {
+          "energyType": "D",
+          "stage": "Basic",
+          "hp": 210,
+          "ability": [
+            {
+              "name": "化危为吉",
+              "text": "在上一个对手的回合，如果自己的宝可梦【昏厥】的话，则在自己的回合可以使用1次。从自己牌库上方抽取3张卡牌。在这个回合，如果已经使用了其他的「化危为吉」的话，则无法使用这个特性。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "F",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "残忍箭矢",
+              "text": "给对手的1只宝可梦，造成100伤害。[备战宝可梦不计算弱点、抗性。]",
+              "cost": "CCC",
+              "damage": "",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSVM2cC",
+        "cardIndex": "006",
+        "setCardsNum": "",
+        "artist": "takuyoa",
+        "rarity": "无标记",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "ab6c3357e2b8a8385a68da738f41e0c1",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVM2aC",
+            "cardIndex": "006",
+            "cardName": "吉雉鸡ex",
+            "rarity": "无标记",
+            "effectId": "ab6c3357e2b8a8385a68da738f41e0c1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1455",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "142",
+            "nameEn": "Fezandipiti ex"
+          },
+          {
+            "setCode": "CSVM2bC",
+            "cardIndex": "004",
+            "cardName": "吉雉鸡ex",
+            "rarity": "无标记",
+            "effectId": "ab6c3357e2b8a8385a68da738f41e0c1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1455",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "142",
+            "nameEn": "Fezandipiti ex"
+          },
+          {
+            "setCode": "CSVM2cC",
+            "cardIndex": "006",
+            "cardName": "吉雉鸡ex",
+            "rarity": "无标记",
+            "effectId": "ab6c3357e2b8a8385a68da738f41e0c1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1455",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "142",
+            "nameEn": "Fezandipiti ex"
+          },
+          {
+            "setCode": "CSVNC",
+            "cardIndex": "027",
+            "cardName": "吉雉鸡ex",
+            "rarity": "无标记",
+            "effectId": "ab6c3357e2b8a8385a68da738f41e0c1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1455",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "142",
+            "nameEn": "Fezandipiti ex"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "135",
+            "cardName": "吉雉鸡ex",
+            "rarity": "RR",
+            "effectId": "ab6c3357e2b8a8385a68da738f41e0c1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1455",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "142",
+            "nameEn": "Fezandipiti ex"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "226",
+            "cardName": "吉雉鸡ex",
+            "rarity": "SR",
+            "effectId": "ab6c3357e2b8a8385a68da738f41e0c1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1455",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "142",
+            "nameEn": "Fezandipiti ex"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "249",
+            "cardName": "吉雉鸡ex",
+            "rarity": "SAR",
+            "effectId": "ab6c3357e2b8a8385a68da738f41e0c1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1455",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "ASC",
+            "cardIndexEn": "142",
+            "nameEn": "Fezandipiti ex"
+          }
+        ],
+        "setCodeEn": "ASC",
+        "cardIndexEn": "142",
+        "nameEn": "Fezandipiti ex"
+      },
+      "image": "./assets/cards/fezM2c.png"
+    },
+    "genesect": {
+      "setCode": "CSV10.5C",
+      "cardIndex": "069",
+      "name": "盖诺赛克特ex",
+      "effectId": "1112c90c568719a1261b5111e369f9f1",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "盖诺赛克特ex",
+        "cardType": "Pokemon",
+        "mechanic": "ex",
+        "label": null,
+        "description": "特性: 金属信号\n在自己的回合可以使用1次。选择自己牌库中最多2张【钢】属性的进化宝可梦，在给对手看过之后加入手牌。并重洗牌库。\n\n【钢】【钢】【无】 防卫充能 150\n在下一个对手的回合，这只宝可梦所受到的招式的伤害「-30」。\n\n",
+        "yorenCode": "Y1663",
+        "pokemonAttr": {
+          "energyType": "M",
+          "stage": "Basic",
+          "hp": 220,
+          "ability": [
+            {
+              "name": "金属信号",
+              "text": "在自己的回合可以使用1次。选择自己牌库中最多2张【钢】属性的进化宝可梦，在给对手看过之后加入手牌。并重洗牌库。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "R",
+            "value": "×2"
+          },
+          "resistance": {
+            "energy": "G",
+            "value": "-30"
+          },
+          "retreatCost": 2,
+          "attack": [
+            {
+              "name": "防卫充能",
+              "text": "在下一个对手的回合，这只宝可梦所受到的招式的伤害「-30」。",
+              "cost": "MMC",
+              "damage": "150",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV10.5C",
+        "cardIndex": "069",
+        "setCardsNum": "",
+        "artist": "5ban Graphics",
+        "rarity": "RR",
+        "releaseDate": "2026-11-05T16:00:00Z",
+        "regulationMark": "I",
+        "effectId": "1112c90c568719a1261b5111e369f9f1",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV10.5C",
+            "cardIndex": "069",
+            "cardName": "盖诺赛克特ex",
+            "rarity": "RR",
+            "effectId": "1112c90c568719a1261b5111e369f9f1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1663",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "BLK",
+            "cardIndexEn": "67",
+            "nameEn": "Genesect ex"
+          },
+          {
+            "setCode": "CSV10.5C",
+            "cardIndex": "164",
+            "cardName": "盖诺赛克特ex",
+            "rarity": "SR",
+            "effectId": "1112c90c568719a1261b5111e369f9f1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1663",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "BLK",
+            "cardIndexEn": "67",
+            "nameEn": "Genesect ex"
+          },
+          {
+            "setCode": "CSV10.5C",
+            "cardIndex": "172",
+            "cardName": "盖诺赛克特ex",
+            "rarity": "SAR",
+            "effectId": "1112c90c568719a1261b5111e369f9f1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1663",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "BLK",
+            "cardIndexEn": "67",
+            "nameEn": "Genesect ex"
+          }
+        ],
+        "setCodeEn": "BLK",
+        "cardIndexEn": "67",
+        "nameEn": "Genesect ex"
+      },
+      "image": "./assets/cards/genesect.png"
+    },
+    "galarMeowth": {
+      "setCode": "30thC",
+      "cardIndex": "080",
+      "name": "伽勒尔 喵喵",
+      "effectId": "2b9a93502964323c8ee21715e1b9d1ff",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "伽勒尔 喵喵",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "【无】 聚宝功 10\n从自己牌库上方抽取1张卡牌。\n\n【钢】 宝物突进 10×\n造成自己手牌张数×10伤害。\n\n",
+        "yorenCode": "Y509",
+        "pokemonAttr": {
+          "energyType": "M",
+          "stage": "Basic",
+          "hp": 70,
+          "ability": [],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "R",
+            "value": "×2"
+          },
+          "resistance": {
+            "energy": "G",
+            "value": "-30"
+          },
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "聚宝功",
+              "text": "从自己牌库上方抽取1张卡牌。",
+              "cost": "C",
+              "damage": "10",
+              "isVStarPower": false
+            },
+            {
+              "name": "宝物突进",
+              "text": "造成自己手牌张数×10伤害。",
+              "cost": "M",
+              "damage": "10×",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "30thC",
+        "cardIndex": "080",
+        "setCardsNum": "",
+        "artist": "Mékayu",
+        "rarity": "C",
+        "releaseDate": "2026-09-15T16:00:00Z",
+        "regulationMark": "J",
+        "effectId": "2b9a93502964323c8ee21715e1b9d1ff",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "30thC",
+            "cardIndex": "080",
+            "cardName": "伽勒尔 喵喵",
+            "rarity": "C",
+            "effectId": "2b9a93502964323c8ee21715e1b9d1ff",
+            "cardType": "Pokemon",
+            "yorenCode": "Y509",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "30C",
+            "cardIndexEn": "101",
+            "nameEn": "Galarian Meowth"
+          },
+          {
+            "setCode": "30thC",
+            "cardIndex": "117",
+            "cardName": "伽勒尔 喵喵",
+            "rarity": "AR",
+            "effectId": "2b9a93502964323c8ee21715e1b9d1ff",
+            "cardType": "Pokemon",
+            "yorenCode": "Y509",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "30C",
+            "cardIndexEn": "101",
+            "nameEn": "Galarian Meowth"
+          }
+        ],
+        "setCodeEn": "30C",
+        "cardIndexEn": "101",
+        "nameEn": "Galarian Meowth"
+      },
+      "image": "./assets/cards/galarMeowth.png"
+    },
+    "gholdengo": {
+      "setCode": "CSVM2cC",
+      "cardIndex": "007",
+      "name": "赛富豪ex",
+      "effectId": "07f01f4f21033a1bbc058e4af555420a",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "赛富豪ex",
+        "cardType": "Pokemon",
+        "mechanic": "ex",
+        "label": null,
+        "description": "特性: 嘉奖硬币\n在自己的回合可以使用1次。从自己牌库上方抽取1张卡牌。如果这只宝可梦在战斗场上的话，则额外抽取1张卡牌。\n\n【钢】 淘金潮 50×\n将自己手牌中任意数量的基本能量放于弃牌区，造成其张数×50伤害。\n\n",
+        "yorenCode": "Y1313",
+        "pokemonAttr": {
+          "energyType": "M",
+          "stage": "Stage 1",
+          "hp": 260,
+          "ability": [
+            {
+              "name": "嘉奖硬币",
+              "text": "在自己的回合可以使用1次。从自己牌库上方抽取1张卡牌。如果这只宝可梦在战斗场上的话，则额外抽取1张卡牌。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "R",
+            "value": "×2"
+          },
+          "resistance": {
+            "energy": "G",
+            "value": "-30"
+          },
+          "retreatCost": 2,
+          "attack": [
+            {
+              "name": "淘金潮",
+              "text": "将自己手牌中任意数量的基本能量放于弃牌区，造成其张数×50伤害。",
+              "cost": "M",
+              "damage": "50×",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": "索财灵"
+        },
+        "setCode": "CSVM2cC",
+        "cardIndex": "007",
+        "setCardsNum": "",
+        "artist": "takuyoa",
+        "rarity": "无标记",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "07f01f4f21033a1bbc058e4af555420a",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVM2cC",
+            "cardIndex": "007",
+            "cardName": "赛富豪ex",
+            "rarity": "无标记",
+            "effectId": "07f01f4f21033a1bbc058e4af555420a",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1313",
+            "is": [
+              "ex",
+              "Stage 1"
+            ],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "139",
+            "nameEn": "Gholdengo ex"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "131",
+            "cardName": "赛富豪ex",
+            "rarity": "RR",
+            "effectId": "07f01f4f21033a1bbc058e4af555420a",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1313",
+            "is": [
+              "ex",
+              "Stage 1"
+            ],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "139",
+            "nameEn": "Gholdengo ex"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "242",
+            "cardName": "赛富豪ex",
+            "rarity": "SAR",
+            "effectId": "07f01f4f21033a1bbc058e4af555420a",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1313",
+            "is": [
+              "ex",
+              "Stage 1"
+            ],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "139",
+            "nameEn": "Gholdengo ex"
+          },
+          {
+            "setCode": "CSV4C",
+            "cardIndex": "089",
+            "cardName": "赛富豪ex",
+            "rarity": "RR",
+            "effectId": "07f01f4f21033a1bbc058e4af555420a",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1313",
+            "is": [
+              "ex",
+              "Stage 1"
+            ],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "139",
+            "nameEn": "Gholdengo ex"
+          },
+          {
+            "setCode": "CSV4C",
+            "cardIndex": "144",
+            "cardName": "赛富豪ex",
+            "rarity": "SR",
+            "effectId": "07f01f4f21033a1bbc058e4af555420a",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1313",
+            "is": [
+              "ex",
+              "Stage 1"
+            ],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "139",
+            "nameEn": "Gholdengo ex"
+          },
+          {
+            "setCode": "CSV4C",
+            "cardIndex": "156",
+            "cardName": "赛富豪ex",
+            "rarity": "SAR",
+            "effectId": "07f01f4f21033a1bbc058e4af555420a",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1313",
+            "is": [
+              "ex",
+              "Stage 1"
+            ],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "139",
+            "nameEn": "Gholdengo ex"
+          },
+          {
+            "setCode": "CSV4C",
+            "cardIndex": "162",
+            "cardName": "赛富豪ex",
+            "rarity": "UR",
+            "effectId": "07f01f4f21033a1bbc058e4af555420a",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1313",
+            "is": [
+              "ex",
+              "Stage 1"
+            ],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "139",
+            "nameEn": "Gholdengo ex"
+          }
+        ],
+        "setCodeEn": "PAR",
+        "cardIndexEn": "139",
+        "nameEn": "Gholdengo ex"
+      },
+      "image": "./assets/cards/gholdengo.png"
+    },
+    "cipher": {
+      "setCode": "CSVM2cC",
+      "cardIndex": "024",
+      "name": "暗码迷的解读",
+      "effectId": "1b5fc2ed2bce98ef93457881c05354e2",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "暗码迷的解读",
+        "cardType": "Supporter",
+        "mechanic": null,
+        "label": [
+          "Future"
+        ],
+        "description": "选择自己牌库中任意2张卡牌。将剩余的牌库重洗，将选择的卡牌以任意顺序重新排列，放回牌库上方。",
+        "yorenCode": "Y1417",
+        "pokemonAttr": null,
+        "setCode": "CSVM2cC",
+        "cardIndex": "024",
+        "setCardsNum": "",
+        "artist": "Taira Akitsu",
+        "rarity": "无标记",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "1b5fc2ed2bce98ef93457881c05354e2",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVM2cC",
+            "cardIndex": "024",
+            "cardName": "暗码迷的解读",
+            "rarity": "无标记",
+            "effectId": "1b5fc2ed2bce98ef93457881c05354e2",
+            "cardType": "Supporter",
+            "yorenCode": "Y1417",
+            "is": [
+              "Future"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "145",
+            "nameEn": "Ciphermaniac's Codebreaking"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "185",
+            "cardName": "暗码迷的解读",
+            "rarity": "U",
+            "effectId": "1b5fc2ed2bce98ef93457881c05354e2",
+            "cardType": "Supporter",
+            "yorenCode": "Y1417",
+            "is": [
+              "Future"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "145",
+            "nameEn": "Ciphermaniac's Codebreaking"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "198",
+            "cardName": "暗码迷的解读",
+            "rarity": "无标记",
+            "effectId": "1b5fc2ed2bce98ef93457881c05354e2",
+            "cardType": "Supporter",
+            "yorenCode": "Y1417",
+            "is": [],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "145",
+            "nameEn": "Ciphermaniac's Codebreaking"
+          },
+          {
+            "setCode": "CSV7C",
+            "cardIndex": "191",
+            "cardName": "暗码迷的解读",
+            "rarity": "U",
+            "effectId": "1b5fc2ed2bce98ef93457881c05354e2",
+            "cardType": "Supporter",
+            "yorenCode": "Y1417",
+            "is": [
+              "Future"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "145",
+            "nameEn": "Ciphermaniac's Codebreaking"
+          },
+          {
+            "setCode": "CSV7C",
+            "cardIndex": "228",
+            "cardName": "暗码迷的解读",
+            "rarity": "SR",
+            "effectId": "1b5fc2ed2bce98ef93457881c05354e2",
+            "cardType": "Supporter",
+            "yorenCode": "Y1417",
+            "is": [
+              "Future"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "145",
+            "nameEn": "Ciphermaniac's Codebreaking"
+          },
+          {
+            "setCode": "CSV7C",
+            "cardIndex": "245",
+            "cardName": "暗码迷的解读",
+            "rarity": "SAR",
+            "effectId": "1b5fc2ed2bce98ef93457881c05354e2",
+            "cardType": "Supporter",
+            "yorenCode": "Y1417",
+            "is": [
+              "Future"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "145",
+            "nameEn": "Ciphermaniac's Codebreaking"
+          }
+        ],
+        "setCodeEn": "TEF",
+        "cardIndexEn": "145",
+        "nameEn": "Ciphermaniac's Codebreaking"
+      },
+      "image": "./assets/cards/cipher.png"
+    },
+    "levincia": {
+      "setCode": "CSV10C",
+      "cardIndex": "217",
+      "name": "酿光市",
+      "effectId": "cf88045d66d42c709157d28d64449c64",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "酿光市",
+        "cardType": "Stadium",
+        "mechanic": null,
+        "label": null,
+        "description": "双方玩家每次在自己的回合有1次机会，可以选择自己弃牌区中最多2张「基本【雷】能量」，在给对手看过之后加入手牌。",
+        "yorenCode": "Y1630",
+        "pokemonAttr": null,
+        "setCode": "CSV10C",
+        "cardIndex": "217",
+        "setCardsNum": "",
+        "artist": "MARINA Chikazawa",
+        "rarity": "U",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "I",
+        "effectId": "cf88045d66d42c709157d28d64449c64",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "217",
+            "cardName": "酿光市",
+            "rarity": "U",
+            "effectId": "cf88045d66d42c709157d28d64449c64",
+            "cardType": "Stadium",
+            "yorenCode": "Y1630",
+            "is": [],
+            "setCodeEn": "JTG",
+            "cardIndexEn": "150",
+            "nameEn": "Levincia"
+          },
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "286",
+            "cardName": "酿光市",
+            "rarity": "UR",
+            "effectId": "cf88045d66d42c709157d28d64449c64",
+            "cardType": "Stadium",
+            "yorenCode": "Y1630",
+            "is": [],
+            "setCodeEn": "JTG",
+            "cardIndexEn": "150",
+            "nameEn": "Levincia"
+          }
+        ],
+        "setCodeEn": "JTG",
+        "cardIndexEn": "150",
+        "nameEn": "Levincia"
+      },
+      "image": "./assets/cards/levincia.png"
+    },
+    "pokegear": {
+      "setCode": "CSVM2cC",
+      "cardIndex": "019",
+      "name": "宝可装置3.0",
+      "effectId": "768b545a38fccd5e265093b5adce10af",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "宝可装置3.0",
+        "cardType": "Item",
+        "mechanic": null,
+        "label": null,
+        "description": "查看自己牌库上方7张卡牌，选择其中1张支援者，在给对手看过之后，加入手牌。将剩余的卡牌放回牌库并重洗牌库。",
+        "yorenCode": "Y287",
+        "pokemonAttr": null,
+        "setCode": "CSVM2cC",
+        "cardIndex": "019",
+        "setCardsNum": "",
+        "artist": "Toyste Beach",
+        "rarity": "无标记",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "768b545a38fccd5e265093b5adce10af",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV10.5C",
+            "cardIndex": "081",
+            "cardName": "宝可装置3.0",
+            "rarity": "U",
+            "effectId": "768b545a38fccd5e265093b5adce10af",
+            "cardType": "Item",
+            "yorenCode": "Y287",
+            "is": [],
+            "setCodeEn": "UNB",
+            "cardIndexEn": "182",
+            "nameEn": "Pokégear 3.0"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "484",
+            "cardName": "宝可装置3.0",
+            "rarity": "无标记",
+            "effectId": "768b545a38fccd5e265093b5adce10af",
+            "cardType": "Item",
+            "yorenCode": "Y287",
+            "is": [],
+            "setCodeEn": "UNB",
+            "cardIndexEn": "182",
+            "nameEn": "Pokégear 3.0"
+          },
+          {
+            "setCode": "CSVM2cC",
+            "cardIndex": "019",
+            "cardName": "宝可装置3.0",
+            "rarity": "无标记",
+            "effectId": "768b545a38fccd5e265093b5adce10af",
+            "cardType": "Item",
+            "yorenCode": "Y287",
+            "is": [],
+            "setCodeEn": "UNB",
+            "cardIndexEn": "182",
+            "nameEn": "Pokégear 3.0"
+          },
+          {
+            "setCode": "CSVE2C",
+            "cardIndex": "159",
+            "cardName": "宝可装置3.0",
+            "rarity": "无标记",
+            "effectId": "768b545a38fccd5e265093b5adce10af",
+            "cardType": "Item",
+            "yorenCode": "Y287",
+            "is": [],
+            "setCodeEn": "UNB",
+            "cardIndexEn": "182",
+            "nameEn": "Pokégear 3.0"
+          },
+          {
+            "setCode": "CSVH3aC",
+            "cardIndex": "012",
+            "cardName": "宝可装置3.0",
+            "rarity": "无标记",
+            "effectId": "768b545a38fccd5e265093b5adce10af",
+            "cardType": "Item",
+            "yorenCode": "Y287",
+            "is": [],
+            "setCodeEn": "UNB",
+            "cardIndexEn": "182",
+            "nameEn": "Pokégear 3.0"
+          },
+          {
+            "setCode": "CSVE1C",
+            "cardIndex": "122",
+            "cardName": "宝可装置3.0",
+            "rarity": "无标记",
+            "effectId": "768b545a38fccd5e265093b5adce10af",
+            "cardType": "Item",
+            "yorenCode": "Y287",
+            "is": [],
+            "setCodeEn": "UNB",
+            "cardIndexEn": "182",
+            "nameEn": "Pokégear 3.0"
+          },
+          {
+            "setCode": "CSV2C",
+            "cardIndex": "113",
+            "cardName": "宝可装置3.0",
+            "rarity": "U",
+            "effectId": "768b545a38fccd5e265093b5adce10af",
+            "cardType": "Item",
+            "yorenCode": "Y287",
+            "is": [],
+            "setCodeEn": "UNB",
+            "cardIndexEn": "182",
+            "nameEn": "Pokégear 3.0"
+          },
+          {
+            "setCode": "CS1DC",
+            "cardIndex": "178",
+            "cardName": "宝可装置3.0",
+            "rarity": "无标记",
+            "effectId": "768b545a38fccd5e265093b5adce10af",
+            "cardType": "Item",
+            "yorenCode": "Y287",
+            "is": [],
+            "setCodeEn": "UNB",
+            "cardIndexEn": "182",
+            "nameEn": "Pokégear 3.0"
+          },
+          {
+            "setCode": "CSAC",
+            "cardIndex": "015",
+            "cardName": "宝可装置3.0",
+            "rarity": "无标记",
+            "effectId": "768b545a38fccd5e265093b5adce10af",
+            "cardType": "Item",
+            "yorenCode": "Y287",
+            "is": [],
+            "setCodeEn": "UNB",
+            "cardIndexEn": "182",
+            "nameEn": "Pokégear 3.0"
+          },
+          {
+            "setCode": "CSM2.1C",
+            "cardIndex": "015",
+            "cardName": "宝可装置3.0",
+            "rarity": "无标记",
+            "effectId": "768b545a38fccd5e265093b5adce10af",
+            "cardType": "Item",
+            "yorenCode": "Y287",
+            "is": [],
+            "setCodeEn": "UNB",
+            "cardIndexEn": "182",
+            "nameEn": "Pokégear 3.0"
+          },
+          {
+            "setCode": "CSMPaC",
+            "cardIndex": "013",
+            "cardName": "宝可装置3.0",
+            "rarity": "无标记",
+            "effectId": "768b545a38fccd5e265093b5adce10af",
+            "cardType": "Item",
+            "yorenCode": "Y287",
+            "is": [],
+            "setCodeEn": "UNB",
+            "cardIndexEn": "182",
+            "nameEn": "Pokégear 3.0"
+          },
+          {
+            "setCode": "CSMPbC",
+            "cardIndex": "013",
+            "cardName": "宝可装置3.0",
+            "rarity": "无标记",
+            "effectId": "768b545a38fccd5e265093b5adce10af",
+            "cardType": "Item",
+            "yorenCode": "Y287",
+            "is": [],
+            "setCodeEn": "UNB",
+            "cardIndexEn": "182",
+            "nameEn": "Pokégear 3.0"
+          },
+          {
+            "setCode": "CSMPcC",
+            "cardIndex": "015",
+            "cardName": "宝可装置3.0",
+            "rarity": "无标记",
+            "effectId": "768b545a38fccd5e265093b5adce10af",
+            "cardType": "Item",
+            "yorenCode": "Y287",
+            "is": [],
+            "setCodeEn": "UNB",
+            "cardIndexEn": "182",
+            "nameEn": "Pokégear 3.0"
+          },
+          {
+            "setCode": "CSMPgC",
+            "cardIndex": "011",
+            "cardName": "宝可装置3.0",
+            "rarity": "无标记",
+            "effectId": "768b545a38fccd5e265093b5adce10af",
+            "cardType": "Item",
+            "yorenCode": "Y287",
+            "is": [],
+            "setCodeEn": "UNB",
+            "cardIndexEn": "182",
+            "nameEn": "Pokégear 3.0"
+          },
+          {
+            "setCode": "CSM2DC",
+            "cardIndex": "262",
+            "cardName": "宝可装置3.0",
+            "rarity": "无标记",
+            "effectId": "768b545a38fccd5e265093b5adce10af",
+            "cardType": "Item",
+            "yorenCode": "Y287",
+            "is": [],
+            "setCodeEn": "UNB",
+            "cardIndexEn": "182",
+            "nameEn": "Pokégear 3.0"
+          },
+          {
+            "setCode": "CSM2aC",
+            "cardIndex": "133",
+            "cardName": "宝可装置3.0",
+            "rarity": "U",
+            "effectId": "768b545a38fccd5e265093b5adce10af",
+            "cardType": "Item",
+            "yorenCode": "Y287",
+            "is": [],
+            "setCodeEn": "UNB",
+            "cardIndexEn": "182",
+            "nameEn": "Pokégear 3.0"
+          },
+          {
+            "setCode": "CSM2aC",
+            "cardIndex": "189",
+            "cardName": "宝可装置3.0",
+            "rarity": "UR",
+            "effectId": "768b545a38fccd5e265093b5adce10af",
+            "cardType": "Item",
+            "yorenCode": "Y287",
+            "is": [],
+            "setCodeEn": "UNB",
+            "cardIndexEn": "182",
+            "nameEn": "Pokégear 3.0"
+          }
+        ],
+        "setCodeEn": "UNB",
+        "cardIndexEn": "182",
+        "nameEn": "Pokégear 3.0"
+      },
+      "image": "./assets/cards/pokegear.png"
+    },
+    "superretrieval": {
+      "setCode": "CSVM2cC",
+      "cardIndex": "012",
+      "name": "超级能量回收",
+      "effectId": "ff7e5670880217816bcf5d34388624cd",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "超级能量回收",
+        "cardType": "Item",
+        "mechanic": null,
+        "label": null,
+        "description": "这张卡牌，只有将自己的2张手牌放于弃牌区后才可使用。\n\n选择自己弃牌区中最多4张基本能量，在给对手看过之后，加入手牌。（无法选择因为这张卡牌的效果而被放于弃牌区的能量。）",
+        "yorenCode": "Y1287",
+        "pokemonAttr": null,
+        "setCode": "CSVM2cC",
+        "cardIndex": "012",
+        "setCardsNum": "",
+        "artist": "Studio Bora Inc.",
+        "rarity": "无标记",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "ff7e5670880217816bcf5d34388624cd",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVM2aC",
+            "cardIndex": "016",
+            "cardName": "超级能量回收",
+            "rarity": "无标记",
+            "effectId": "ff7e5670880217816bcf5d34388624cd",
+            "cardType": "Item",
+            "yorenCode": "Y1287",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "189",
+            "nameEn": "Superior Energy Retrieval"
+          },
+          {
+            "setCode": "CSVM2cC",
+            "cardIndex": "012",
+            "cardName": "超级能量回收",
+            "rarity": "无标记",
+            "effectId": "ff7e5670880217816bcf5d34388624cd",
+            "cardType": "Item",
+            "yorenCode": "Y1287",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "189",
+            "nameEn": "Superior Energy Retrieval"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "161",
+            "cardName": "超级能量回收",
+            "rarity": "U",
+            "effectId": "ff7e5670880217816bcf5d34388624cd",
+            "cardType": "Item",
+            "yorenCode": "Y1287",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "189",
+            "nameEn": "Superior Energy Retrieval"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "236",
+            "cardName": "超级能量回收",
+            "rarity": "无标记",
+            "effectId": "ff7e5670880217816bcf5d34388624cd",
+            "cardType": "Item",
+            "yorenCode": "Y1287",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "189",
+            "nameEn": "Superior Energy Retrieval"
+          },
+          {
+            "setCode": "CSVE2pC",
+            "cardIndex": "021",
+            "cardName": "超级能量回收",
+            "rarity": "无标记",
+            "effectId": "ff7e5670880217816bcf5d34388624cd",
+            "cardType": "Item",
+            "yorenCode": "Y1287",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "189",
+            "nameEn": "Superior Energy Retrieval"
+          },
+          {
+            "setCode": "CSVE2C",
+            "cardIndex": "145",
+            "cardName": "超级能量回收",
+            "rarity": "无标记",
+            "effectId": "ff7e5670880217816bcf5d34388624cd",
+            "cardType": "Item",
+            "yorenCode": "Y1287",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "189",
+            "nameEn": "Superior Energy Retrieval"
+          },
+          {
+            "setCode": "CSV3C",
+            "cardIndex": "115",
+            "cardName": "超级能量回收",
+            "rarity": "U",
+            "effectId": "ff7e5670880217816bcf5d34388624cd",
+            "cardType": "Item",
+            "yorenCode": "Y1287",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "189",
+            "nameEn": "Superior Energy Retrieval"
+          },
+          {
+            "setCode": "CSV3C",
+            "cardIndex": "164",
+            "cardName": "超级能量回收",
+            "rarity": "UR",
+            "effectId": "ff7e5670880217816bcf5d34388624cd",
+            "cardType": "Item",
+            "yorenCode": "Y1287",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "189",
+            "nameEn": "Superior Energy Retrieval"
+          }
+        ],
+        "setCodeEn": "PAL",
+        "cardIndexEn": "189",
+        "nameEn": "Superior Energy Retrieval"
+      },
+      "image": "./assets/cards/superretrieval.png"
+    },
+    "vessel": {
+      "setCode": "CSVM2cC",
+      "cardIndex": "013",
+      "name": "大地容器",
+      "effectId": "e366f56ecd3f805a28294109a1a37453",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "大地容器",
+        "cardType": "Item",
+        "mechanic": null,
+        "label": [
+          "Ancient"
+        ],
+        "description": "这张卡牌，只有将自己的1张手牌放于弃牌区后才可使用。\n\n选择自己牌库中最多2张基本能量，在给对手看过之后，加入手牌。并重洗牌库。",
+        "yorenCode": "Y1371",
+        "pokemonAttr": null,
+        "setCode": "CSVM2cC",
+        "cardIndex": "013",
+        "setCardsNum": "",
+        "artist": "AYUMI ODASHIMA",
+        "rarity": "无标记",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "e366f56ecd3f805a28294109a1a37453",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVM2aC",
+            "cardIndex": "017",
+            "cardName": "大地容器",
+            "rarity": "无标记",
+            "effectId": "e366f56ecd3f805a28294109a1a37453",
+            "cardType": "Item",
+            "yorenCode": "Y1371",
+            "is": [
+              "Ancient"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "106",
+            "nameEn": "Earthen Vessel"
+          },
+          {
+            "setCode": "CSVM2bC",
+            "cardIndex": "012",
+            "cardName": "大地容器",
+            "rarity": "无标记",
+            "effectId": "e366f56ecd3f805a28294109a1a37453",
+            "cardType": "Item",
+            "yorenCode": "Y1371",
+            "is": [
+              "Ancient"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "106",
+            "nameEn": "Earthen Vessel"
+          },
+          {
+            "setCode": "CSVM2cC",
+            "cardIndex": "013",
+            "cardName": "大地容器",
+            "rarity": "无标记",
+            "effectId": "e366f56ecd3f805a28294109a1a37453",
+            "cardType": "Item",
+            "yorenCode": "Y1371",
+            "is": [
+              "Ancient"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "106",
+            "nameEn": "Earthen Vessel"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "162",
+            "cardName": "大地容器",
+            "rarity": "U",
+            "effectId": "e366f56ecd3f805a28294109a1a37453",
+            "cardType": "Item",
+            "yorenCode": "Y1371",
+            "is": [
+              "Ancient"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "106",
+            "nameEn": "Earthen Vessel"
+          },
+          {
+            "setCode": "CSVH4C",
+            "cardIndex": "034",
+            "cardName": "大地容器",
+            "rarity": "无标记",
+            "effectId": "e366f56ecd3f805a28294109a1a37453",
+            "cardType": "Item",
+            "yorenCode": "Y1371",
+            "is": [
+              "Ancient"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "106",
+            "nameEn": "Earthen Vessel"
+          },
+          {
+            "setCode": "CSV7C",
+            "cardIndex": "257",
+            "cardName": "大地容器",
+            "rarity": "UR",
+            "effectId": "e366f56ecd3f805a28294109a1a37453",
+            "cardType": "Item",
+            "yorenCode": "Y1371",
+            "is": [
+              "Ancient"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "106",
+            "nameEn": "Earthen Vessel"
+          },
+          {
+            "setCode": "CSVM1bC",
+            "cardIndex": "017",
+            "cardName": "大地容器",
+            "rarity": "无标记",
+            "effectId": "e366f56ecd3f805a28294109a1a37453",
+            "cardType": "Item",
+            "yorenCode": "Y1371",
+            "is": [
+              "Ancient"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "106",
+            "nameEn": "Earthen Vessel"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "152",
+            "cardName": "大地容器",
+            "rarity": "无标记",
+            "effectId": "e366f56ecd3f805a28294109a1a37453",
+            "cardType": "Item",
+            "yorenCode": "Y1371",
+            "is": [
+              "Ancient"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "106",
+            "nameEn": "Earthen Vessel"
+          },
+          {
+            "setCode": "CSV6C",
+            "cardIndex": "115",
+            "cardName": "大地容器",
+            "rarity": "U",
+            "effectId": "e366f56ecd3f805a28294109a1a37453",
+            "cardType": "Item",
+            "yorenCode": "Y1371",
+            "is": [
+              "Ancient"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "106",
+            "nameEn": "Earthen Vessel"
+          }
+        ],
+        "setCodeEn": "PRE",
+        "cardIndexEn": "106",
+        "nameEn": "Earthen Vessel"
+      },
+      "image": "./assets/cards/vessel.png"
+    },
+    "energypro": {
+      "setCode": "CSV9C",
+      "cardIndex": "176",
+      "name": "能量输送PRO",
+      "effectId": "bccf47163b5058460ec0a00ddb08d0bb",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "能量输送PRO",
+        "cardType": "Item",
+        "mechanic": "ACE SPEC",
+        "label": null,
+        "description": "从自己牌库中，选择任意数量的属性各不相同的基本能量，在给对手看过之后，加入手牌，并重洗牌库。",
+        "yorenCode": "Y1517",
+        "pokemonAttr": null,
+        "setCode": "CSV9C",
+        "cardIndex": "176",
+        "setCardsNum": "",
+        "artist": "Toyste Beach",
+        "rarity": "ACE",
+        "releaseDate": "2026-05-14T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "bccf47163b5058460ec0a00ddb08d0bb",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "176",
+            "cardName": "能量输送PRO",
+            "rarity": "ACE",
+            "effectId": "bccf47163b5058460ec0a00ddb08d0bb",
+            "cardType": "Item",
+            "yorenCode": "Y1517",
+            "is": [
+              "ACE SPEC"
+            ],
+            "setCodeEn": "SSP",
+            "cardIndexEn": "176",
+            "nameEn": "Energy Search Pro"
+          }
+        ],
+        "setCodeEn": "SSP",
+        "cardIndexEn": "176",
+        "nameEn": "Energy Search Pro"
+      },
+      "image": "./assets/cards/energypro.png"
+    },
+    "fighting": {
+      "setCode": "SVP",
+      "cardIndex": "FIG",
+      "name": "基本斗能量",
+      "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "基本斗能量",
+        "cardType": "Basic Energy",
+        "mechanic": null,
+        "label": null,
+        "description": "",
+        "yorenCode": "Y462",
+        "pokemonAttr": null,
+        "setCode": "SVP",
+        "cardIndex": "FIG",
+        "setCardsNum": "",
+        "artist": "",
+        "rarity": "无标记",
+        "releaseDate": "2026-11-05T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "FIG",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CSVH6C",
+            "cardIndex": "FIG",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CSVH6pC",
+            "cardIndex": "FIG",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "30thC",
+            "cardIndex": "FIG",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CSVH4C",
+            "cardIndex": "FIG",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CSVH4pC",
+            "cardIndex": "FIG",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CSVSC",
+            "cardIndex": "FIG",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "FIG-4",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CSVL2C",
+            "cardIndex": "137",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CBB3C",
+            "cardIndex": "2001",
+            "cardName": "基本斗能量",
+            "rarity": "★★★",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CBB3C",
+            "cardIndex": "2004",
+            "cardName": "基本斗能量",
+            "rarity": "★★★",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "FIG-2",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "FIG-3",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CSVL1C",
+            "cardIndex": "131",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CSVL1C",
+            "cardIndex": "FIG",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CSVH1C",
+            "cardIndex": "FIG",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CSVE1C",
+            "cardIndex": "FIG",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "FIG-1",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CSVH1pC",
+            "cardIndex": "FIG",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CSZC",
+            "cardIndex": "064",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CS6bC",
+            "cardIndex": "172",
+            "cardName": "基本斗能量",
+            "rarity": "UR",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CS5.1C",
+            "cardIndex": "006",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CS4DaC",
+            "cardIndex": "431",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CS4DaC",
+            "cardIndex": "FIG",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CS2DaC",
+            "cardIndex": "FIG",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CSM2.1C",
+            "cardIndex": "042",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CSAC",
+            "cardIndex": "FIG",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CSMPiC",
+            "cardIndex": "021",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CSMPiC",
+            "cardIndex": "040",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CSMAC",
+            "cardIndex": "FIG",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          },
+          {
+            "setCode": "CSM1DC",
+            "cardIndex": "FIG",
+            "cardName": "基本斗能量",
+            "rarity": "无标记",
+            "effectId": "9fedb80a97ddd5cc8b8022a21364c326",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y462",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "6",
+            "nameEn": "Fighting Energy"
+          }
+        ],
+        "setCodeEn": "SVE",
+        "cardIndexEn": "6",
+        "nameEn": "Fighting Energy"
+      },
+      "image": "./assets/cards/fighting.png"
+    },
+    "lightning": {
+      "setCode": "SVP",
+      "cardIndex": "LIG",
+      "name": "基本雷能量",
+      "effectId": "45550fd10011f6ade7eef16ba88788cf",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "基本雷能量",
+        "cardType": "Basic Energy",
+        "mechanic": null,
+        "label": null,
+        "description": "",
+        "yorenCode": "Y460",
+        "pokemonAttr": null,
+        "setCode": "SVP",
+        "cardIndex": "LIG",
+        "setCardsNum": "",
+        "artist": "",
+        "rarity": "无标记",
+        "releaseDate": "2026-11-05T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "45550fd10011f6ade7eef16ba88788cf",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "LIG",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CSVH6pC",
+            "cardIndex": "LIG",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "30thDC",
+            "cardIndex": "LIG",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "30thC",
+            "cardIndex": "LIG",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CSVH5C",
+            "cardIndex": "LIG",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CSVH4pC",
+            "cardIndex": "LIG",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CSVH4C",
+            "cardIndex": "LIG",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CSVSC",
+            "cardIndex": "LIG",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CSVL2C",
+            "cardIndex": "135",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "LIG-2",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "LIG-3",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "LIG-4",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CSVL1C",
+            "cardIndex": "129",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CSVL1C",
+            "cardIndex": "LIG",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CBB2C",
+            "cardIndex": "1101",
+            "cardName": "基本雷能量",
+            "rarity": "★★★",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CBB2C",
+            "cardIndex": "1104",
+            "cardName": "基本雷能量",
+            "rarity": "★★★",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CSVE1C",
+            "cardIndex": "LIG",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "LIG-1",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CSVE1pC",
+            "cardIndex": "012",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CSVH1C",
+            "cardIndex": "LIG",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CSVH1pC",
+            "cardIndex": "LIG",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CSZC",
+            "cardIndex": "062",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CS6.1C",
+            "cardIndex": "006",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CS4DaC",
+            "cardIndex": "429",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CS4DaC",
+            "cardIndex": "LIG",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CS4bC",
+            "cardIndex": "176",
+            "cardName": "基本雷能量",
+            "rarity": "UR",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CS2DaC",
+            "cardIndex": "LIG",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CSM2.1C",
+            "cardIndex": "040",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "SSP",
+            "cardIndex": "038",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "SSP",
+            "cardIndex": "076",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CSAC",
+            "cardIndex": "LIG",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CSMPiC",
+            "cardIndex": "019",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CSMPiC",
+            "cardIndex": "038",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CSMAC",
+            "cardIndex": "LIG",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "CSM1DC",
+            "cardIndex": "LIG",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          },
+          {
+            "setCode": "SMP",
+            "cardIndex": "047",
+            "cardName": "基本雷能量",
+            "rarity": "无标记",
+            "effectId": "45550fd10011f6ade7eef16ba88788cf",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y460",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "4",
+            "nameEn": "Lightning Energy"
+          }
+        ],
+        "setCodeEn": "SVE",
+        "cardIndexEn": "4",
+        "nameEn": "Lightning Energy"
+      },
+      "image": "./assets/cards/lightning.png"
+    },
+    "metal": {
+      "setCode": "SVP",
+      "cardIndex": "MET",
+      "name": "基本钢能量",
+      "effectId": "4557c01497b81767fdaa0004089ecfb3",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "基本钢能量",
+        "cardType": "Basic Energy",
+        "mechanic": null,
+        "label": null,
+        "description": "",
+        "yorenCode": "Y464",
+        "pokemonAttr": null,
+        "setCode": "SVP",
+        "cardIndex": "MET",
+        "setCardsNum": "",
+        "artist": "",
+        "rarity": "无标记",
+        "releaseDate": "2026-11-05T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "4557c01497b81767fdaa0004089ecfb3",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "MET",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CSVH6pC",
+            "cardIndex": "MET",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "30thC",
+            "cardIndex": "MET",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CSVH4C",
+            "cardIndex": "MET",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CSVH4pC",
+            "cardIndex": "MET",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CSVSC",
+            "cardIndex": "MET",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "MET-4",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CSVL2C",
+            "cardIndex": "139",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CBB3C",
+            "cardIndex": "2002",
+            "cardName": "基本钢能量",
+            "rarity": "★★★",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CBB3C",
+            "cardIndex": "2005",
+            "cardName": "基本钢能量",
+            "rarity": "★★★",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CSVH3C",
+            "cardIndex": "MET",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "MET-3",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CSVL1C",
+            "cardIndex": "133",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CSVL1C",
+            "cardIndex": "MET",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "MET-1",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "MET-2",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CSVE1C",
+            "cardIndex": "MET",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CSVH1pC",
+            "cardIndex": "MET",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CSVH1C",
+            "cardIndex": "MET",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CSZC",
+            "cardIndex": "066",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CS6.1C",
+            "cardIndex": "007",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CS6aC",
+            "cardIndex": "169",
+            "cardName": "基本钢能量",
+            "rarity": "UR",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CS4DaC",
+            "cardIndex": "433",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CS4DaC",
+            "cardIndex": "MET",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CSM2.1C",
+            "cardIndex": "044",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CSAC",
+            "cardIndex": "MET",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CSMPiC",
+            "cardIndex": "023",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CSMPiC",
+            "cardIndex": "042",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CSMAC",
+            "cardIndex": "MET",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          },
+          {
+            "setCode": "CSM1DC",
+            "cardIndex": "MET",
+            "cardName": "基本钢能量",
+            "rarity": "无标记",
+            "effectId": "4557c01497b81767fdaa0004089ecfb3",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y464",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "8",
+            "nameEn": "Metal Energy"
+          }
+        ],
+        "setCodeEn": "SVE",
+        "cardIndexEn": "8",
+        "nameEn": "Metal Energy"
+      },
+      "image": "./assets/cards/metal.png"
+    },
+    "water": {
+      "setCode": "SVP",
+      "cardIndex": "WAT",
+      "name": "基本水能量",
+      "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "基本水能量",
+        "cardType": "Basic Energy",
+        "mechanic": null,
+        "label": null,
+        "description": "",
+        "yorenCode": "Y459",
+        "pokemonAttr": null,
+        "setCode": "SVP",
+        "cardIndex": "WAT",
+        "setCardsNum": "",
+        "artist": "",
+        "rarity": "无标记",
+        "releaseDate": "2026-11-05T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "WAT",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CSVH6C",
+            "cardIndex": "WAT",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CSVH6pC",
+            "cardIndex": "WAT",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "30thC",
+            "cardIndex": "WAT",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CSVH5C",
+            "cardIndex": "WAT",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CSVH4pC",
+            "cardIndex": "WAT",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CSVSC",
+            "cardIndex": "WAT",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CSVL2C",
+            "cardIndex": "134",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CSVE2pC",
+            "cardIndex": "024",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CSVH3C",
+            "cardIndex": "WAT",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "WAT-1",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "WAT-2",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "WAT-3",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "WAT-4",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CSVL1C",
+            "cardIndex": "128",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CSVL1C",
+            "cardIndex": "WAT",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CSVH1C",
+            "cardIndex": "WAT",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CSVE1C",
+            "cardIndex": "WAT",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CBB1C",
+            "cardIndex": "1803",
+            "cardName": "基本水能量",
+            "rarity": "★★★",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CBB1C",
+            "cardIndex": "1806",
+            "cardName": "基本水能量",
+            "rarity": "★★★",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CSVH1pC",
+            "cardIndex": "WAT",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CSZC",
+            "cardIndex": "061",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CS6bC",
+            "cardIndex": "171",
+            "cardName": "基本水能量",
+            "rarity": "UR",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CS4DaC",
+            "cardIndex": "428",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CS4DaC",
+            "cardIndex": "WAT",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CS4.1C",
+            "cardIndex": "005",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CS2DaC",
+            "cardIndex": "WAT",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CSM2.1C",
+            "cardIndex": "039",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CSAC",
+            "cardIndex": "WAT",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CSMPiC",
+            "cardIndex": "018",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CSMPiC",
+            "cardIndex": "037",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CSMAC",
+            "cardIndex": "WAT",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          },
+          {
+            "setCode": "CSM1DC",
+            "cardIndex": "WAT",
+            "cardName": "基本水能量",
+            "rarity": "无标记",
+            "effectId": "0cf075ae61b8a0b4e9151e5146c3aa26",
+            "cardType": "Basic Energy",
+            "yorenCode": "Y459",
+            "is": [],
+            "setCodeEn": "SVE",
+            "cardIndexEn": "3",
+            "nameEn": "Water Energy"
+          }
+        ],
+        "setCodeEn": "SVE",
+        "cardIndexEn": "3",
+        "nameEn": "Water Energy"
+      },
+      "image": "./assets/cards/water.png"
     }
   }
 }

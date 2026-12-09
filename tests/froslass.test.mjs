@@ -17,8 +17,8 @@ test('Froslass screenshot preset is exactly 60 cards with 19 Pokemon, 32 Trainer
  for(const k of ['marnieImpidimp','marnieMorgrem','marnieGrimmsnarl','maractus'])assert.equal(CARDS[k].set,'CSV10C');assert.equal(CARDS.snorunt.set,'CSV6C');assert.equal(CARDS.froslass.set,'CSV7C');assert.equal(CARDS.bloodmoon.set,'CSV8C');
 });
 test('new Froslass deck migrates once while preserving edited decks and both player selections',()=>{
- const c=initialCollection();c.decks.pop();c.decks[0].name='我的喷火龙';c.selected=['preset-dragapult','preset-festival'];const old=structuredClone(c);
- const next=normalizeCollection(c);assert.deepEqual(next.selected,old.selected);assert.deepEqual(next.decks.slice(0,3).map(d=>({id:d.id,name:d.name,list:d.list})),old.decks.map(d=>({id:d.id,name:d.name,list:d.list})));assert.equal(next.decks.length,4);assert.deepEqual(normalizeCollection(next).decks.map(d=>d.list),next.decks.map(d=>d.list));
+ const c=initialCollection();c.decks=c.decks.filter(d=>d.id!=='preset-froslass');c.decks[0].name='我的喷火龙';c.selected=['preset-dragapult','preset-festival'];const old=structuredClone(c);
+ const next=normalizeCollection(c);assert.deepEqual(next.selected,old.selected);assert.deepEqual(next.decks.slice(0,old.decks.length).map(d=>({id:d.id,name:d.name,list:d.list})),old.decks.map(d=>({id:d.id,name:d.name,list:d.list})));assert.equal(next.decks.length,DECKS.length);assert.deepEqual(normalizeCollection(next).decks.map(d=>d.list),next.decks.map(d=>d.list));
 });
 test('Freezing Shroud stacks from both fields at each checkup and ignores attack-effect protections',async()=>{
  const g=battle(),p=g.p(),o=g.opp();p.bench=[g.makeMon(card('froslass'))];o.bench=[g.makeMon(card('froslass')),g.makeMon(card('rabsca')),g.makeMon(card('snorunt'))];o.active.energies=[card('mist')];

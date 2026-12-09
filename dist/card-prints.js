@@ -1434,5 +1434,327 @@ export const CARD_PRINTS = {
     "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/181",
     "rawText": "身上放有这张卡牌的宝可梦，可以使用这张卡牌上的招式。[需要满足使用招式所需能量。]\n放于宝可梦身上的这张卡牌，将在自己的回合结束时被放于弃牌区。\n\n【无】 退化\n从对手所有已经进化的宝可梦身上，各移除1张「进化卡」使其退化。将被移除的卡牌，放回对手的手牌。",
     "text": "身上放有这张卡牌的宝可梦，可以使用这张卡牌上的招式。[需要满足使用招式所需能量。]\n放于宝可梦身上的这张卡牌，将在自己的回合结束时被放于弃牌区。\n\n【无】 退化\n从对手所有已经进化的宝可梦身上，各移除1张「进化卡」使其退化。将被移除的卡牌，放回对手的手牌。"
+  },
+  "togepi": {
+    "name": "波克比",
+    "set": "CSV4C",
+    "cardIndex": "045",
+    "image": "./assets/cards/togepi.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV4C/045",
+    "rawText": "【无】 撒娇之声 \n在不看正面的前提下选择对手1张手牌，查看该卡牌的正面后，放回对手牌库并重洗牌库。\n\n【无】【无】 滚动冲撞 20\n\n\n",
+    "hp": 50,
+    "type": "P",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "M",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "撒娇之声",
+        "cost": "C",
+        "damageText": "",
+        "damageBase": null,
+        "text": "在不看正面的前提下选择对手1张手牌，查看该卡牌的正面后，放回对手牌库并重洗牌库。"
+      },
+      {
+        "name": "滚动冲撞",
+        "cost": "CC",
+        "damageText": "20",
+        "damageBase": 20,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "munkidoriM2c": {
+    "name": "愿增猿",
+    "set": "CSVM2cC",
+    "cardIndex": "005",
+    "image": "./assets/cards/munkidoriM2c.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM2cC/005",
+    "rawText": "特性: 亢奋脑力\n如果这只宝可梦身上附着了【恶】能量的话，则在自己的回合可以使用1次。选择自己场上1只宝可梦身上放置的最多3个伤害指示物，转放于对手场上1只宝可梦身上。\n\n【超】【无】 精神幻觉 60\n令对手的战斗宝可梦陷入【混乱】状态。\n\n",
+    "hp": 110,
+    "type": "P",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "D",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "精神幻觉",
+        "cost": "PC",
+        "damageText": "60",
+        "damageBase": 60,
+        "text": "令对手的战斗宝可梦陷入【混乱】状态。"
+      }
+    ],
+    "ability": {
+      "name": "亢奋脑力",
+      "text": "如果这只宝可梦身上附着了【恶】能量的话，则在自己的回合可以使用1次。选择自己场上1只宝可梦身上放置的最多3个伤害指示物，转放于对手场上1只宝可梦身上。"
+    }
+  },
+  "gimmighoul": {
+    "name": "索财灵",
+    "set": "CSVM2cC",
+    "cardIndex": "004",
+    "image": "./assets/cards/gimmighoul.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM2cC/004",
+    "rawText": "【无】 小使者 \n选择自己牌库中最多2张基本能量，在给对手看过之后，加入手牌。并重洗牌库。\n\n【无】【无】【无】 撞击 50\n\n\n",
+    "hp": 70,
+    "type": "P",
+    "stage": 0,
+    "from": null,
+    "retreat": 2,
+    "weak": "D",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "小使者",
+        "cost": "C",
+        "damageText": "",
+        "damageBase": null,
+        "text": "选择自己牌库中最多2张基本能量，在给对手看过之后，加入手牌。并重洗牌库。"
+      },
+      {
+        "name": "撞击",
+        "cost": "CCC",
+        "damageText": "50",
+        "damageBase": 50,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "togekiss": {
+    "name": "波克基斯",
+    "set": "SVP",
+    "cardIndex": "367",
+    "image": "./assets/cards/togekiss.png",
+    "sourceUrl": "https://tcg.mik.moe/card/SVP/367",
+    "rawText": "特性: 奇迹之吻\n只要这只宝可梦在场上，每当对手的战斗宝可梦【昏厥】时，自己抛掷1次硬币。如果为正面，则多拿取1张奖赏卡。这个效果，无论拥有这个特性的宝可梦有多少只，都不会叠加。\n\n【无】【无】【无】 高速之翼 140\n\n\n",
+    "hp": 140,
+    "type": "P",
+    "stage": 2,
+    "from": "波克基古",
+    "retreat": 1,
+    "weak": "M",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "高速之翼",
+        "cost": "CCC",
+        "damageText": "140",
+        "damageBase": 140,
+        "text": ""
+      }
+    ],
+    "ability": {
+      "name": "奇迹之吻",
+      "text": "只要这只宝可梦在场上，每当对手的战斗宝可梦【昏厥】时，自己抛掷1次硬币。如果为正面，则多拿取1张奖赏卡。这个效果，无论拥有这个特性的宝可梦有多少只，都不会叠加。"
+    }
+  },
+  "fezM2c": {
+    "name": "吉雉鸡ex",
+    "set": "CSVM2cC",
+    "cardIndex": "006",
+    "image": "./assets/cards/fezM2c.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM2cC/006",
+    "rawText": "特性: 化危为吉\n在上一个对手的回合，如果自己的宝可梦【昏厥】的话，则在自己的回合可以使用1次。从自己牌库上方抽取3张卡牌。在这个回合，如果已经使用了其他的「化危为吉」的话，则无法使用这个特性。\n\n【无】【无】【无】 残忍箭矢 \n给对手的1只宝可梦，造成100伤害。[备战宝可梦不计算弱点、抗性。]\n\n",
+    "hp": 210,
+    "type": "D",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "F",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "残忍箭矢",
+        "cost": "CCC",
+        "damageText": "",
+        "damageBase": null,
+        "text": "给对手的1只宝可梦，造成100伤害。[备战宝可梦不计算弱点、抗性。]"
+      }
+    ],
+    "ability": {
+      "name": "化危为吉",
+      "text": "在上一个对手的回合，如果自己的宝可梦【昏厥】的话，则在自己的回合可以使用1次。从自己牌库上方抽取3张卡牌。在这个回合，如果已经使用了其他的「化危为吉」的话，则无法使用这个特性。"
+    }
+  },
+  "genesect": {
+    "name": "盖诺赛克特ex",
+    "set": "CSV10.5C",
+    "cardIndex": "069",
+    "image": "./assets/cards/genesect.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10.5C/069",
+    "rawText": "特性: 金属信号\n在自己的回合可以使用1次。选择自己牌库中最多2张【钢】属性的进化宝可梦，在给对手看过之后加入手牌。并重洗牌库。\n\n【钢】【钢】【无】 防卫充能 150\n在下一个对手的回合，这只宝可梦所受到的招式的伤害「-30」。\n\n",
+    "hp": 220,
+    "type": "M",
+    "stage": 0,
+    "from": null,
+    "retreat": 2,
+    "weak": "R",
+    "resist": "G",
+    "attacks": [
+      {
+        "name": "防卫充能",
+        "cost": "MMC",
+        "damageText": "150",
+        "damageBase": 150,
+        "text": "在下一个对手的回合，这只宝可梦所受到的招式的伤害「-30」。"
+      }
+    ],
+    "ability": {
+      "name": "金属信号",
+      "text": "在自己的回合可以使用1次。选择自己牌库中最多2张【钢】属性的进化宝可梦，在给对手看过之后加入手牌。并重洗牌库。"
+    }
+  },
+  "galarMeowth": {
+    "name": "伽勒尔 喵喵",
+    "set": "30thC",
+    "cardIndex": "080",
+    "image": "./assets/cards/galarMeowth.png",
+    "sourceUrl": "https://tcg.mik.moe/card/30thC/080",
+    "rawText": "【无】 聚宝功 10\n从自己牌库上方抽取1张卡牌。\n\n【钢】 宝物突进 10×\n造成自己手牌张数×10伤害。\n\n",
+    "hp": 70,
+    "type": "M",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "R",
+    "resist": "G",
+    "attacks": [
+      {
+        "name": "聚宝功",
+        "cost": "C",
+        "damageText": "10",
+        "damageBase": 10,
+        "text": "从自己牌库上方抽取1张卡牌。"
+      },
+      {
+        "name": "宝物突进",
+        "cost": "M",
+        "damageText": "10×",
+        "damageBase": 10,
+        "text": "造成自己手牌张数×10伤害。"
+      }
+    ],
+    "ability": null
+  },
+  "gholdengo": {
+    "name": "赛富豪ex",
+    "set": "CSVM2cC",
+    "cardIndex": "007",
+    "image": "./assets/cards/gholdengo.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM2cC/007",
+    "rawText": "特性: 嘉奖硬币\n在自己的回合可以使用1次。从自己牌库上方抽取1张卡牌。如果这只宝可梦在战斗场上的话，则额外抽取1张卡牌。\n\n【钢】 淘金潮 50×\n将自己手牌中任意数量的基本能量放于弃牌区，造成其张数×50伤害。\n\n",
+    "hp": 260,
+    "type": "M",
+    "stage": 1,
+    "from": "索财灵",
+    "retreat": 2,
+    "weak": "R",
+    "resist": "G",
+    "attacks": [
+      {
+        "name": "淘金潮",
+        "cost": "M",
+        "damageText": "50×",
+        "damageBase": 50,
+        "text": "将自己手牌中任意数量的基本能量放于弃牌区，造成其张数×50伤害。"
+      }
+    ],
+    "ability": {
+      "name": "嘉奖硬币",
+      "text": "在自己的回合可以使用1次。从自己牌库上方抽取1张卡牌。如果这只宝可梦在战斗场上的话，则额外抽取1张卡牌。"
+    }
+  },
+  "cipher": {
+    "name": "暗码迷的解读",
+    "set": "CSVM2cC",
+    "cardIndex": "024",
+    "image": "./assets/cards/cipher.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM2cC/024",
+    "rawText": "选择自己牌库中任意2张卡牌。将剩余的牌库重洗，将选择的卡牌以任意顺序重新排列，放回牌库上方。",
+    "text": "选择自己牌库中任意2张卡牌。将剩余的牌库重洗，将选择的卡牌以任意顺序重新排列，放回牌库上方。"
+  },
+  "levincia": {
+    "name": "酿光市",
+    "set": "CSV10C",
+    "cardIndex": "217",
+    "image": "./assets/cards/levincia.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10C/217",
+    "rawText": "双方玩家每次在自己的回合有1次机会，可以选择自己弃牌区中最多2张「基本【雷】能量」，在给对手看过之后加入手牌。",
+    "text": "双方玩家每次在自己的回合有1次机会，可以选择自己弃牌区中最多2张「基本【雷】能量」，在给对手看过之后加入手牌。"
+  },
+  "pokegear": {
+    "name": "宝可装置3.0",
+    "set": "CSVM2cC",
+    "cardIndex": "019",
+    "image": "./assets/cards/pokegear.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM2cC/019",
+    "rawText": "查看自己牌库上方7张卡牌，选择其中1张支援者，在给对手看过之后，加入手牌。将剩余的卡牌放回牌库并重洗牌库。",
+    "text": "查看自己牌库上方7张卡牌，选择其中1张支援者，在给对手看过之后，加入手牌。将剩余的卡牌放回牌库并重洗牌库。"
+  },
+  "superretrieval": {
+    "name": "超级能量回收",
+    "set": "CSVM2cC",
+    "cardIndex": "012",
+    "image": "./assets/cards/superretrieval.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM2cC/012",
+    "rawText": "这张卡牌，只有将自己的2张手牌放于弃牌区后才可使用。\n\n选择自己弃牌区中最多4张基本能量，在给对手看过之后，加入手牌。（无法选择因为这张卡牌的效果而被放于弃牌区的能量。）",
+    "text": "这张卡牌，只有将自己的2张手牌放于弃牌区后才可使用。\n\n选择自己弃牌区中最多4张基本能量，在给对手看过之后，加入手牌。（无法选择因为这张卡牌的效果而被放于弃牌区的能量。）"
+  },
+  "vessel": {
+    "name": "大地容器",
+    "set": "CSVM2cC",
+    "cardIndex": "013",
+    "image": "./assets/cards/vessel.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM2cC/013",
+    "rawText": "这张卡牌，只有将自己的1张手牌放于弃牌区后才可使用。\n\n选择自己牌库中最多2张基本能量，在给对手看过之后，加入手牌。并重洗牌库。",
+    "text": "这张卡牌，只有将自己的1张手牌放于弃牌区后才可使用。\n\n选择自己牌库中最多2张基本能量，在给对手看过之后，加入手牌。并重洗牌库。"
+  },
+  "energypro": {
+    "name": "能量输送PRO",
+    "set": "CSV9C",
+    "cardIndex": "176",
+    "image": "./assets/cards/energypro.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9C/176",
+    "rawText": "从自己牌库中，选择任意数量的属性各不相同的基本能量，在给对手看过之后，加入手牌，并重洗牌库。",
+    "text": "从自己牌库中，选择任意数量的属性各不相同的基本能量，在给对手看过之后，加入手牌，并重洗牌库。"
+  },
+  "fighting": {
+    "name": "基本斗能量",
+    "set": "SVP",
+    "cardIndex": "FIG",
+    "image": "./assets/cards/fighting.png",
+    "sourceUrl": "https://tcg.mik.moe/card/SVP/FIG",
+    "rawText": ""
+  },
+  "lightning": {
+    "name": "基本雷能量",
+    "set": "SVP",
+    "cardIndex": "LIG",
+    "image": "./assets/cards/lightning.png",
+    "sourceUrl": "https://tcg.mik.moe/card/SVP/LIG",
+    "rawText": ""
+  },
+  "metal": {
+    "name": "基本钢能量",
+    "set": "SVP",
+    "cardIndex": "MET",
+    "image": "./assets/cards/metal.png",
+    "sourceUrl": "https://tcg.mik.moe/card/SVP/MET",
+    "rawText": ""
+  },
+  "water": {
+    "name": "基本水能量",
+    "set": "SVP",
+    "cardIndex": "WAT",
+    "image": "./assets/cards/water.png",
+    "sourceUrl": "https://tcg.mik.moe/card/SVP/WAT",
+    "rawText": ""
   }
 };
