@@ -21619,6 +21619,1262 @@
         "nameEn": "Luminous Energy"
       },
       "image": "./assets/cards/luminous.png"
+    },
+    "ralts": {
+      "setCode": "CSV2C",
+      "cardIndex": "053",
+      "name": "拉鲁拉丝",
+      "effectId": "daccaa8fc34b41e47e77be2143eea71b",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "拉鲁拉丝",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "【超】【无】 精神射击 30\n\n\n",
+        "yorenCode": "P280",
+        "pokemonAttr": {
+          "energyType": "P",
+          "stage": "Basic",
+          "hp": 70,
+          "ability": [],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "D",
+            "value": "×2"
+          },
+          "resistance": {
+            "energy": "F",
+            "value": "-30"
+          },
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "精神射击",
+              "text": "",
+              "cost": "PC",
+              "damage": "30",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV2C",
+        "cardIndex": "053",
+        "setCardsNum": "",
+        "artist": "Tika Matsuno",
+        "rarity": "C",
+        "releaseDate": "2025-03-20T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "daccaa8fc34b41e47e77be2143eea71b",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVL1C",
+            "cardIndex": "024",
+            "cardName": "拉鲁拉丝",
+            "rarity": "无标记",
+            "effectId": "daccaa8fc34b41e47e77be2143eea71b",
+            "cardType": "Pokemon",
+            "yorenCode": "P280",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "PAF",
+            "cardIndexEn": "27",
+            "nameEn": "Ralts"
+          },
+          {
+            "setCode": "CSVL1C",
+            "cardIndex": "066",
+            "cardName": "拉鲁拉丝",
+            "rarity": "无标记",
+            "effectId": "daccaa8fc34b41e47e77be2143eea71b",
+            "cardType": "Pokemon",
+            "yorenCode": "P280",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "PAF",
+            "cardIndexEn": "27",
+            "nameEn": "Ralts"
+          },
+          {
+            "setCode": "CSV2C",
+            "cardIndex": "053",
+            "cardName": "拉鲁拉丝",
+            "rarity": "C",
+            "effectId": "daccaa8fc34b41e47e77be2143eea71b",
+            "cardType": "Pokemon",
+            "yorenCode": "P280",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "PAF",
+            "cardIndexEn": "27",
+            "nameEn": "Ralts"
+          },
+          {
+            "setCode": "CSV2C",
+            "cardIndex": "132",
+            "cardName": "拉鲁拉丝",
+            "rarity": "AR",
+            "effectId": "daccaa8fc34b41e47e77be2143eea71b",
+            "cardType": "Pokemon",
+            "yorenCode": "P280",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "PAF",
+            "cardIndexEn": "27",
+            "nameEn": "Ralts"
+          }
+        ],
+        "setCodeEn": "PAF",
+        "cardIndexEn": "27",
+        "nameEn": "Ralts"
+      },
+      "image": "./assets/cards/ralts.png"
+    },
+    "kirlia": {
+      "setCode": "CSV2C",
+      "cardIndex": "054",
+      "name": "奇鲁莉安",
+      "effectId": "773a7c5bc165bd5d75321bc7c29fdd25",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "奇鲁莉安",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "【超】【无】 魔法射击 30\n\n\n【超】【超】【无】 精神强念 60+\n追加造成对手战斗宝可梦身上附着的能量数量×20伤害。\n\n",
+        "yorenCode": "P281",
+        "pokemonAttr": {
+          "energyType": "P",
+          "stage": "Stage 1",
+          "hp": 90,
+          "ability": [],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "D",
+            "value": "×2"
+          },
+          "resistance": {
+            "energy": "F",
+            "value": "-30"
+          },
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "魔法射击",
+              "text": "",
+              "cost": "PC",
+              "damage": "30",
+              "isVStarPower": false
+            },
+            {
+              "name": "精神强念",
+              "text": "追加造成对手战斗宝可梦身上附着的能量数量×20伤害。",
+              "cost": "PPC",
+              "damage": "60+",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": "拉鲁拉丝"
+        },
+        "setCode": "CSV2C",
+        "cardIndex": "054",
+        "setCardsNum": "",
+        "artist": "kawayoo",
+        "rarity": "C",
+        "releaseDate": "2025-03-20T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "773a7c5bc165bd5d75321bc7c29fdd25",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVL1C",
+            "cardIndex": "025",
+            "cardName": "奇鲁莉安",
+            "rarity": "无标记",
+            "effectId": "773a7c5bc165bd5d75321bc7c29fdd25",
+            "cardType": "Pokemon",
+            "yorenCode": "P281",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "85",
+            "nameEn": "Kirlia"
+          },
+          {
+            "setCode": "CSVL1C",
+            "cardIndex": "067",
+            "cardName": "奇鲁莉安",
+            "rarity": "无标记",
+            "effectId": "773a7c5bc165bd5d75321bc7c29fdd25",
+            "cardType": "Pokemon",
+            "yorenCode": "P281",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "85",
+            "nameEn": "Kirlia"
+          },
+          {
+            "setCode": "CSV2C",
+            "cardIndex": "054",
+            "cardName": "奇鲁莉安",
+            "rarity": "C",
+            "effectId": "773a7c5bc165bd5d75321bc7c29fdd25",
+            "cardType": "Pokemon",
+            "yorenCode": "P281",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "85",
+            "nameEn": "Kirlia"
+          },
+          {
+            "setCode": "CSV2C",
+            "cardIndex": "133",
+            "cardName": "奇鲁莉安",
+            "rarity": "AR",
+            "effectId": "773a7c5bc165bd5d75321bc7c29fdd25",
+            "cardType": "Pokemon",
+            "yorenCode": "P281",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "85",
+            "nameEn": "Kirlia"
+          }
+        ],
+        "setCodeEn": "SVI",
+        "cardIndexEn": "85",
+        "nameEn": "Kirlia"
+      },
+      "image": "./assets/cards/kirlia.png"
+    },
+    "gardevoir": {
+      "setCode": "CSV2C",
+      "cardIndex": "055",
+      "name": "沙奈朵ex",
+      "effectId": "bd134d7d84e9f1a837a74b061fcb5f40",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "沙奈朵ex",
+        "cardType": "Pokemon",
+        "mechanic": "ex",
+        "label": null,
+        "description": "特性: 精神拥抱\n在自己的回合可以使用任意次。选择自己弃牌区中的1张「基本【超】能量」，附着于自己的【超】宝可梦身上。然后，在被附着的宝可梦身上放置2个伤害指示物。（对会被【昏厥】的宝可梦，无法使用这个特性。）\n\n【超】【超】【无】 奇迹之力 190\n将这只宝可梦的特殊状态，全部恢复。\n\n",
+        "yorenCode": "Y1249",
+        "pokemonAttr": {
+          "energyType": "P",
+          "stage": "Stage 2",
+          "hp": 310,
+          "ability": [
+            {
+              "name": "精神拥抱",
+              "text": "在自己的回合可以使用任意次。选择自己弃牌区中的1张「基本【超】能量」，附着于自己的【超】宝可梦身上。然后，在被附着的宝可梦身上放置2个伤害指示物。（对会被【昏厥】的宝可梦，无法使用这个特性。）",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "D",
+            "value": "×2"
+          },
+          "resistance": {
+            "energy": "F",
+            "value": "-30"
+          },
+          "retreatCost": 2,
+          "attack": [
+            {
+              "name": "奇迹之力",
+              "text": "将这只宝可梦的特殊状态，全部恢复。",
+              "cost": "PPC",
+              "damage": "190",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": "奇鲁莉安"
+        },
+        "setCode": "CSV2C",
+        "cardIndex": "055",
+        "setCardsNum": "",
+        "artist": "N-DESIGN Inc.",
+        "rarity": "RR",
+        "releaseDate": "2025-03-20T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "bd134d7d84e9f1a837a74b061fcb5f40",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVM1bC",
+            "cardIndex": "007",
+            "cardName": "沙奈朵ex",
+            "rarity": "无标记",
+            "effectId": "bd134d7d84e9f1a837a74b061fcb5f40",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1249",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "86",
+            "nameEn": "Gardevoir ex"
+          },
+          {
+            "setCode": "CBB3C",
+            "cardIndex": "0607",
+            "cardName": "沙奈朵ex",
+            "rarity": "★",
+            "effectId": "bd134d7d84e9f1a837a74b061fcb5f40",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1249",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "86",
+            "nameEn": "Gardevoir ex"
+          },
+          {
+            "setCode": "CSVL1C",
+            "cardIndex": "026",
+            "cardName": "沙奈朵ex",
+            "rarity": "无标记",
+            "effectId": "bd134d7d84e9f1a837a74b061fcb5f40",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1249",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "86",
+            "nameEn": "Gardevoir ex"
+          },
+          {
+            "setCode": "CSVL1C",
+            "cardIndex": "115",
+            "cardName": "沙奈朵ex",
+            "rarity": "无标记",
+            "effectId": "bd134d7d84e9f1a837a74b061fcb5f40",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1249",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "86",
+            "nameEn": "Gardevoir ex"
+          },
+          {
+            "setCode": "CSVL1C",
+            "cardIndex": "122",
+            "cardName": "沙奈朵ex",
+            "rarity": "无标记",
+            "effectId": "bd134d7d84e9f1a837a74b061fcb5f40",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1249",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "86",
+            "nameEn": "Gardevoir ex"
+          },
+          {
+            "setCode": "CSVE1pC",
+            "cardIndex": "017",
+            "cardName": "沙奈朵ex",
+            "rarity": "无标记",
+            "effectId": "bd134d7d84e9f1a837a74b061fcb5f40",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1249",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "86",
+            "nameEn": "Gardevoir ex"
+          },
+          {
+            "setCode": "CSV2C",
+            "cardIndex": "055",
+            "cardName": "沙奈朵ex",
+            "rarity": "RR",
+            "effectId": "bd134d7d84e9f1a837a74b061fcb5f40",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1249",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "86",
+            "nameEn": "Gardevoir ex"
+          },
+          {
+            "setCode": "CSV2C",
+            "cardIndex": "140",
+            "cardName": "沙奈朵ex",
+            "rarity": "SR",
+            "effectId": "bd134d7d84e9f1a837a74b061fcb5f40",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1249",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "86",
+            "nameEn": "Gardevoir ex"
+          },
+          {
+            "setCode": "CSV2C",
+            "cardIndex": "155",
+            "cardName": "沙奈朵ex",
+            "rarity": "SAR",
+            "effectId": "bd134d7d84e9f1a837a74b061fcb5f40",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1249",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "86",
+            "nameEn": "Gardevoir ex"
+          }
+        ],
+        "setCodeEn": "SVI",
+        "cardIndexEn": "86",
+        "nameEn": "Gardevoir ex"
+      },
+      "image": "./assets/cards/gardevoir.png"
+    },
+    "gardevoirL1": {
+      "setCode": "CSVL1C",
+      "cardIndex": "026",
+      "name": "沙奈朵ex",
+      "effectId": "bd134d7d84e9f1a837a74b061fcb5f40",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "沙奈朵ex",
+        "cardType": "Pokemon",
+        "mechanic": "ex",
+        "label": null,
+        "description": "特性: 精神拥抱\n在自己的回合可以使用任意次。选择自己弃牌区中的1张「基本【超】能量」，附着于自己的【超】宝可梦身上。然后，在被附着的宝可梦身上放置2个伤害指示物。（对会被【昏厥】的宝可梦，无法使用这个特性。）\n\n【超】【超】【无】 奇迹之力 190\n将这只宝可梦的特殊状态，全部恢复。\n\n",
+        "yorenCode": "Y1249",
+        "pokemonAttr": {
+          "energyType": "P",
+          "stage": "Stage 2",
+          "hp": 310,
+          "ability": [
+            {
+              "name": "精神拥抱",
+              "text": "在自己的回合可以使用任意次。选择自己弃牌区中的1张「基本【超】能量」，附着于自己的【超】宝可梦身上。然后，在被附着的宝可梦身上放置2个伤害指示物。（对会被【昏厥】的宝可梦，无法使用这个特性。）",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "D",
+            "value": "×2"
+          },
+          "resistance": {
+            "energy": "F",
+            "value": "-30"
+          },
+          "retreatCost": 2,
+          "attack": [
+            {
+              "name": "奇迹之力",
+              "text": "将这只宝可梦的特殊状态，全部恢复。",
+              "cost": "PPC",
+              "damage": "190",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": "奇鲁莉安"
+        },
+        "setCode": "CSVL1C",
+        "cardIndex": "026",
+        "setCardsNum": "",
+        "artist": "N-DESIGN Inc.",
+        "rarity": "无标记",
+        "releaseDate": "2025-06-12T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "bd134d7d84e9f1a837a74b061fcb5f40",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVM1bC",
+            "cardIndex": "007",
+            "cardName": "沙奈朵ex",
+            "rarity": "无标记",
+            "effectId": "bd134d7d84e9f1a837a74b061fcb5f40",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1249",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "86",
+            "nameEn": "Gardevoir ex"
+          },
+          {
+            "setCode": "CBB3C",
+            "cardIndex": "0607",
+            "cardName": "沙奈朵ex",
+            "rarity": "★",
+            "effectId": "bd134d7d84e9f1a837a74b061fcb5f40",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1249",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "86",
+            "nameEn": "Gardevoir ex"
+          },
+          {
+            "setCode": "CSVL1C",
+            "cardIndex": "026",
+            "cardName": "沙奈朵ex",
+            "rarity": "无标记",
+            "effectId": "bd134d7d84e9f1a837a74b061fcb5f40",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1249",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "86",
+            "nameEn": "Gardevoir ex"
+          },
+          {
+            "setCode": "CSVL1C",
+            "cardIndex": "115",
+            "cardName": "沙奈朵ex",
+            "rarity": "无标记",
+            "effectId": "bd134d7d84e9f1a837a74b061fcb5f40",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1249",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "86",
+            "nameEn": "Gardevoir ex"
+          },
+          {
+            "setCode": "CSVL1C",
+            "cardIndex": "122",
+            "cardName": "沙奈朵ex",
+            "rarity": "无标记",
+            "effectId": "bd134d7d84e9f1a837a74b061fcb5f40",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1249",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "86",
+            "nameEn": "Gardevoir ex"
+          },
+          {
+            "setCode": "CSVE1pC",
+            "cardIndex": "017",
+            "cardName": "沙奈朵ex",
+            "rarity": "无标记",
+            "effectId": "bd134d7d84e9f1a837a74b061fcb5f40",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1249",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "86",
+            "nameEn": "Gardevoir ex"
+          },
+          {
+            "setCode": "CSV2C",
+            "cardIndex": "055",
+            "cardName": "沙奈朵ex",
+            "rarity": "RR",
+            "effectId": "bd134d7d84e9f1a837a74b061fcb5f40",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1249",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "86",
+            "nameEn": "Gardevoir ex"
+          },
+          {
+            "setCode": "CSV2C",
+            "cardIndex": "140",
+            "cardName": "沙奈朵ex",
+            "rarity": "SR",
+            "effectId": "bd134d7d84e9f1a837a74b061fcb5f40",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1249",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "86",
+            "nameEn": "Gardevoir ex"
+          },
+          {
+            "setCode": "CSV2C",
+            "cardIndex": "155",
+            "cardName": "沙奈朵ex",
+            "rarity": "SAR",
+            "effectId": "bd134d7d84e9f1a837a74b061fcb5f40",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1249",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "86",
+            "nameEn": "Gardevoir ex"
+          }
+        ],
+        "setCodeEn": "SVI",
+        "cardIndexEn": "86",
+        "nameEn": "Gardevoir ex"
+      },
+      "image": "./assets/cards/gardevoirL1.png"
+    },
+    "screamTail": {
+      "setCode": "CSVL2C",
+      "cardIndex": "104",
+      "name": "吼叫尾",
+      "effectId": "12c9416c64d1a8cfbbf0a3000a9f3d50",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "吼叫尾",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": [
+          "Ancient"
+        ],
+        "description": "【超】 巴掌 30\n\n\n【超】【无】 凶暴吼叫 \n给对手的1只宝可梦，造成这只宝可梦身上放置的伤害指示物数量×20伤害。[备战宝可梦不计算弱点、抗性。]\n\n",
+        "yorenCode": "P0985",
+        "pokemonAttr": {
+          "energyType": "P",
+          "stage": "Basic",
+          "hp": 90,
+          "ability": [],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "D",
+            "value": "×2"
+          },
+          "resistance": {
+            "energy": "F",
+            "value": "-30"
+          },
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "巴掌",
+              "text": "",
+              "cost": "P",
+              "damage": "30",
+              "isVStarPower": false
+            },
+            {
+              "name": "凶暴吼叫",
+              "text": "给对手的1只宝可梦，造成这只宝可梦身上放置的伤害指示物数量×20伤害。[备战宝可梦不计算弱点、抗性。]",
+              "cost": "PC",
+              "damage": "",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSVL2C",
+        "cardIndex": "104",
+        "setCardsNum": "",
+        "artist": "GIDORA",
+        "rarity": "无标记",
+        "releaseDate": "2025-11-06T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "12c9416c64d1a8cfbbf0a3000a9f3d50",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "078",
+            "cardName": "吼叫尾",
+            "rarity": "U",
+            "effectId": "12c9416c64d1a8cfbbf0a3000a9f3d50",
+            "cardType": "Pokemon",
+            "yorenCode": "P0985",
+            "is": [
+              "Ancient",
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "42",
+            "nameEn": "Scream Tail"
+          },
+          {
+            "setCode": "CSVM1bC",
+            "cardIndex": "011",
+            "cardName": "吼叫尾",
+            "rarity": "无标记",
+            "effectId": "12c9416c64d1a8cfbbf0a3000a9f3d50",
+            "cardType": "Pokemon",
+            "yorenCode": "P0985",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "42",
+            "nameEn": "Scream Tail"
+          },
+          {
+            "setCode": "CSV6C",
+            "cardIndex": "065",
+            "cardName": "吼叫尾",
+            "rarity": "U",
+            "effectId": "12c9416c64d1a8cfbbf0a3000a9f3d50",
+            "cardType": "Pokemon",
+            "yorenCode": "P0985",
+            "is": [
+              "Ancient",
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "42",
+            "nameEn": "Scream Tail"
+          },
+          {
+            "setCode": "CSVL2C",
+            "cardIndex": "104",
+            "cardName": "吼叫尾",
+            "rarity": "无标记",
+            "effectId": "12c9416c64d1a8cfbbf0a3000a9f3d50",
+            "cardType": "Pokemon",
+            "yorenCode": "P0985",
+            "is": [
+              "Ancient",
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "42",
+            "nameEn": "Scream Tail"
+          }
+        ],
+        "setCodeEn": "PRE",
+        "cardIndexEn": "42",
+        "nameEn": "Scream Tail"
+      },
+      "image": "./assets/cards/screamTail.png"
+    },
+    "munkidoriCBB6": {
+      "setCode": "CBB6C",
+      "cardIndex": "2701",
+      "name": "愿增猿",
+      "effectId": "66fee12502043db7d92b97b0d62b0f59",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "愿增猿",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "特性: 亢奋脑力\n如果这只宝可梦身上附着了【恶】能量的话，则在自己的回合可以使用1次。选择自己场上1只宝可梦身上放置的最多3个伤害指示物，转放于对手场上1只宝可梦身上。\n\n【超】【无】 精神幻觉 60\n令对手的战斗宝可梦陷入【混乱】状态。\n\n",
+        "yorenCode": "P1015",
+        "pokemonAttr": {
+          "energyType": "P",
+          "stage": "Basic",
+          "hp": 110,
+          "ability": [
+            {
+              "name": "亢奋脑力",
+              "text": "如果这只宝可梦身上附着了【恶】能量的话，则在自己的回合可以使用1次。选择自己场上1只宝可梦身上放置的最多3个伤害指示物，转放于对手场上1只宝可梦身上。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "D",
+            "value": "×2"
+          },
+          "resistance": {
+            "energy": "F",
+            "value": "-30"
+          },
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "精神幻觉",
+              "text": "令对手的战斗宝可梦陷入【混乱】状态。",
+              "cost": "PC",
+              "damage": "60",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CBB6C",
+        "cardIndex": "2701",
+        "setCardsNum": "",
+        "artist": "kodama",
+        "rarity": "●",
+        "releaseDate": "2026-08-06T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "66fee12502043db7d92b97b0d62b0f59",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "414",
+            "cardName": "愿增猿",
+            "rarity": "无标记",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2701",
+            "cardName": "愿增猿",
+            "rarity": "●",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2702",
+            "cardName": "愿增猿",
+            "rarity": "●",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2703",
+            "cardName": "愿增猿",
+            "rarity": "◆",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2704",
+            "cardName": "愿增猿",
+            "rarity": "◆",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2705",
+            "cardName": "愿增猿",
+            "rarity": "★",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2706",
+            "cardName": "愿增猿",
+            "rarity": "★★",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CBB6C",
+            "cardIndex": "2707",
+            "cardName": "愿增猿",
+            "rarity": "★★★",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CSVM2bC",
+            "cardIndex": "002",
+            "cardName": "愿增猿",
+            "rarity": "无标记",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CSVM2cC",
+            "cardIndex": "005",
+            "cardName": "愿增猿",
+            "rarity": "无标记",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "082",
+            "cardName": "愿增猿",
+            "rarity": "R",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CSVNC",
+            "cardIndex": "019",
+            "cardName": "愿增猿",
+            "rarity": "无标记",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "094",
+            "cardName": "愿增猿",
+            "rarity": "R",
+            "effectId": "66fee12502043db7d92b97b0d62b0f59",
+            "cardType": "Pokemon",
+            "yorenCode": "P1015",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TWM",
+            "cardIndexEn": "95",
+            "nameEn": "Munkidori"
+          }
+        ],
+        "setCodeEn": "TWM",
+        "cardIndexEn": "95",
+        "nameEn": "Munkidori"
+      },
+      "image": "./assets/cards/munkidoriCBB6.png"
+    },
+    "frillish": {
+      "setCode": "CSV10.6C",
+      "cardIndex": "041",
+      "name": "轻飘飘",
+      "effectId": "6aa20dd36da5ea22e147dae24d352983",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "轻飘飘",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "【超】 大海之影 20\n在下一个对手的回合，对手无法从手牌使出物品。\n\n",
+        "yorenCode": "P592",
+        "pokemonAttr": {
+          "energyType": "P",
+          "stage": "Basic",
+          "hp": 80,
+          "ability": [],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "D",
+            "value": "×2"
+          },
+          "resistance": {
+            "energy": "F",
+            "value": "-30"
+          },
+          "retreatCost": 3,
+          "attack": [
+            {
+              "name": "大海之影",
+              "text": "在下一个对手的回合，对手无法从手牌使出物品。",
+              "cost": "P",
+              "damage": "20",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV10.6C",
+        "cardIndex": "041",
+        "setCardsNum": "",
+        "artist": "MARINA Chikazawa",
+        "rarity": "C",
+        "releaseDate": "2026-11-05T16:00:00Z",
+        "regulationMark": "I",
+        "effectId": "6aa20dd36da5ea22e147dae24d352983",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV10.6C",
+            "cardIndex": "041",
+            "cardName": "轻飘飘",
+            "rarity": "C",
+            "effectId": "6aa20dd36da5ea22e147dae24d352983",
+            "cardType": "Pokemon",
+            "yorenCode": "P592",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "WHT",
+            "cardIndexEn": "44",
+            "nameEn": "Frillish"
+          },
+          {
+            "setCode": "CSV10.6C",
+            "cardIndex": "124",
+            "cardName": "轻飘飘",
+            "rarity": "AR",
+            "effectId": "6aa20dd36da5ea22e147dae24d352983",
+            "cardType": "Pokemon",
+            "yorenCode": "P592",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "WHT",
+            "cardIndexEn": "44",
+            "nameEn": "Frillish"
+          }
+        ],
+        "setCodeEn": "WHT",
+        "cardIndexEn": "44",
+        "nameEn": "Frillish"
+      },
+      "image": "./assets/cards/frillish.png"
+    },
+    "jellicent": {
+      "setCode": "CSV10.6C",
+      "cardIndex": "042",
+      "name": "胖嘟嘟ex",
+      "effectId": "f8daef5ac212fcae38e0b1a753dd8cd4",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "胖嘟嘟ex",
+        "cardType": "Pokemon",
+        "mechanic": "ex",
+        "label": null,
+        "description": "特性: 海之咒术\n只要这只宝可梦在战斗场上，对手无法从手牌使出「物品」，也无法使出「宝可梦道具」放于宝可梦身上。\n\n【超】【无】 力量压制 80+\n如果身上附着的能量比使用这个招式所需能量多2个的话，则追加造成80伤害。\n\n",
+        "yorenCode": "Y1684",
+        "pokemonAttr": {
+          "energyType": "P",
+          "stage": "Stage 1",
+          "hp": 270,
+          "ability": [
+            {
+              "name": "海之咒术",
+              "text": "只要这只宝可梦在战斗场上，对手无法从手牌使出「物品」，也无法使出「宝可梦道具」放于宝可梦身上。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "D",
+            "value": "×2"
+          },
+          "resistance": {
+            "energy": "F",
+            "value": "-30"
+          },
+          "retreatCost": 3,
+          "attack": [
+            {
+              "name": "力量压制",
+              "text": "如果身上附着的能量比使用这个招式所需能量多2个的话，则追加造成80伤害。",
+              "cost": "PC",
+              "damage": "80+",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": "轻飘飘"
+        },
+        "setCode": "CSV10.6C",
+        "cardIndex": "042",
+        "setCardsNum": "",
+        "artist": "PLANETA Igarashi",
+        "rarity": "RR",
+        "releaseDate": "2026-11-05T16:00:00Z",
+        "regulationMark": "I",
+        "effectId": "f8daef5ac212fcae38e0b1a753dd8cd4",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV10.6C",
+            "cardIndex": "042",
+            "cardName": "胖嘟嘟ex",
+            "rarity": "RR",
+            "effectId": "f8daef5ac212fcae38e0b1a753dd8cd4",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1684",
+            "is": [
+              "ex",
+              "Stage 1"
+            ],
+            "setCodeEn": "WHT",
+            "cardIndexEn": "45",
+            "nameEn": "Jellicent ex"
+          },
+          {
+            "setCode": "CSV10.6C",
+            "cardIndex": "162",
+            "cardName": "胖嘟嘟ex",
+            "rarity": "SR",
+            "effectId": "f8daef5ac212fcae38e0b1a753dd8cd4",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1684",
+            "is": [
+              "ex",
+              "Stage 1"
+            ],
+            "setCodeEn": "WHT",
+            "cardIndexEn": "45",
+            "nameEn": "Jellicent ex"
+          },
+          {
+            "setCode": "CSV10.6C",
+            "cardIndex": "170",
+            "cardName": "胖嘟嘟ex",
+            "rarity": "SAR",
+            "effectId": "f8daef5ac212fcae38e0b1a753dd8cd4",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1684",
+            "is": [
+              "ex",
+              "Stage 1"
+            ],
+            "setCodeEn": "WHT",
+            "cardIndexEn": "45",
+            "nameEn": "Jellicent ex"
+          }
+        ],
+        "setCodeEn": "WHT",
+        "cardIndexEn": "45",
+        "nameEn": "Jellicent ex"
+      },
+      "image": "./assets/cards/jellicent.png"
     }
   }
 }

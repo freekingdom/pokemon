@@ -2304,5 +2304,231 @@ export const CARD_PRINTS = {
     "sourceUrl": "https://tcg.mik.moe/card/CSVM2bC/034",
     "rawText": "只要这张卡牌，被附着于宝可梦身上，就被视作1个所有属性的能量。\n\n如果身上附着了这张卡牌的宝可梦，身上还附着了除这张卡牌以外的特殊能量的话，则这张卡牌被视作1个【无】能量。",
     "text": "只要这张卡牌，被附着于宝可梦身上，就被视作1个所有属性的能量。\n\n如果身上附着了这张卡牌的宝可梦，身上还附着了除这张卡牌以外的特殊能量的话，则这张卡牌被视作1个【无】能量。"
+  },
+  "ralts": {
+    "name": "拉鲁拉丝",
+    "set": "CSV2C",
+    "cardIndex": "053",
+    "image": "./assets/cards/ralts.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV2C/053",
+    "rawText": "【超】【无】 精神射击 30\n\n\n",
+    "hp": 70,
+    "type": "P",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "D",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "精神射击",
+        "cost": "PC",
+        "damageText": "30",
+        "damageBase": 30,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "kirlia": {
+    "name": "奇鲁莉安",
+    "set": "CSV2C",
+    "cardIndex": "054",
+    "image": "./assets/cards/kirlia.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV2C/054",
+    "rawText": "【超】【无】 魔法射击 30\n\n\n【超】【超】【无】 精神强念 60+\n追加造成对手战斗宝可梦身上附着的能量数量×20伤害。\n\n",
+    "hp": 90,
+    "type": "P",
+    "stage": 1,
+    "from": "拉鲁拉丝",
+    "retreat": 1,
+    "weak": "D",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "魔法射击",
+        "cost": "PC",
+        "damageText": "30",
+        "damageBase": 30,
+        "text": ""
+      },
+      {
+        "name": "精神强念",
+        "cost": "PPC",
+        "damageText": "60+",
+        "damageBase": 60,
+        "text": "追加造成对手战斗宝可梦身上附着的能量数量×20伤害。"
+      }
+    ],
+    "ability": null
+  },
+  "gardevoir": {
+    "name": "沙奈朵ex",
+    "set": "CSV2C",
+    "cardIndex": "055",
+    "image": "./assets/cards/gardevoir.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV2C/055",
+    "rawText": "特性: 精神拥抱\n在自己的回合可以使用任意次。选择自己弃牌区中的1张「基本【超】能量」，附着于自己的【超】宝可梦身上。然后，在被附着的宝可梦身上放置2个伤害指示物。（对会被【昏厥】的宝可梦，无法使用这个特性。）\n\n【超】【超】【无】 奇迹之力 190\n将这只宝可梦的特殊状态，全部恢复。\n\n",
+    "hp": 310,
+    "type": "P",
+    "stage": 2,
+    "from": "奇鲁莉安",
+    "retreat": 2,
+    "weak": "D",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "奇迹之力",
+        "cost": "PPC",
+        "damageText": "190",
+        "damageBase": 190,
+        "text": "将这只宝可梦的特殊状态，全部恢复。"
+      }
+    ],
+    "ability": {
+      "name": "精神拥抱",
+      "text": "在自己的回合可以使用任意次。选择自己弃牌区中的1张「基本【超】能量」，附着于自己的【超】宝可梦身上。然后，在被附着的宝可梦身上放置2个伤害指示物。（对会被【昏厥】的宝可梦，无法使用这个特性。）"
+    }
+  },
+  "gardevoirL1": {
+    "name": "沙奈朵ex",
+    "set": "CSVL1C",
+    "cardIndex": "026",
+    "image": "./assets/cards/gardevoirL1.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVL1C/026",
+    "rawText": "特性: 精神拥抱\n在自己的回合可以使用任意次。选择自己弃牌区中的1张「基本【超】能量」，附着于自己的【超】宝可梦身上。然后，在被附着的宝可梦身上放置2个伤害指示物。（对会被【昏厥】的宝可梦，无法使用这个特性。）\n\n【超】【超】【无】 奇迹之力 190\n将这只宝可梦的特殊状态，全部恢复。\n\n",
+    "hp": 310,
+    "type": "P",
+    "stage": 2,
+    "from": "奇鲁莉安",
+    "retreat": 2,
+    "weak": "D",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "奇迹之力",
+        "cost": "PPC",
+        "damageText": "190",
+        "damageBase": 190,
+        "text": "将这只宝可梦的特殊状态，全部恢复。"
+      }
+    ],
+    "ability": {
+      "name": "精神拥抱",
+      "text": "在自己的回合可以使用任意次。选择自己弃牌区中的1张「基本【超】能量」，附着于自己的【超】宝可梦身上。然后，在被附着的宝可梦身上放置2个伤害指示物。（对会被【昏厥】的宝可梦，无法使用这个特性。）"
+    }
+  },
+  "screamTail": {
+    "name": "吼叫尾",
+    "set": "CSVL2C",
+    "cardIndex": "104",
+    "image": "./assets/cards/screamTail.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVL2C/104",
+    "rawText": "【超】 巴掌 30\n\n\n【超】【无】 凶暴吼叫 \n给对手的1只宝可梦，造成这只宝可梦身上放置的伤害指示物数量×20伤害。[备战宝可梦不计算弱点、抗性。]\n\n",
+    "hp": 90,
+    "type": "P",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "D",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "巴掌",
+        "cost": "P",
+        "damageText": "30",
+        "damageBase": 30,
+        "text": ""
+      },
+      {
+        "name": "凶暴吼叫",
+        "cost": "PC",
+        "damageText": "",
+        "damageBase": null,
+        "text": "给对手的1只宝可梦，造成这只宝可梦身上放置的伤害指示物数量×20伤害。[备战宝可梦不计算弱点、抗性。]"
+      }
+    ],
+    "ability": null
+  },
+  "munkidoriCBB6": {
+    "name": "愿增猿",
+    "set": "CBB6C",
+    "cardIndex": "2701",
+    "image": "./assets/cards/munkidoriCBB6.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CBB6C/2701",
+    "rawText": "特性: 亢奋脑力\n如果这只宝可梦身上附着了【恶】能量的话，则在自己的回合可以使用1次。选择自己场上1只宝可梦身上放置的最多3个伤害指示物，转放于对手场上1只宝可梦身上。\n\n【超】【无】 精神幻觉 60\n令对手的战斗宝可梦陷入【混乱】状态。\n\n",
+    "hp": 110,
+    "type": "P",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "D",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "精神幻觉",
+        "cost": "PC",
+        "damageText": "60",
+        "damageBase": 60,
+        "text": "令对手的战斗宝可梦陷入【混乱】状态。"
+      }
+    ],
+    "ability": {
+      "name": "亢奋脑力",
+      "text": "如果这只宝可梦身上附着了【恶】能量的话，则在自己的回合可以使用1次。选择自己场上1只宝可梦身上放置的最多3个伤害指示物，转放于对手场上1只宝可梦身上。"
+    }
+  },
+  "frillish": {
+    "name": "轻飘飘",
+    "set": "CSV10.6C",
+    "cardIndex": "041",
+    "image": "./assets/cards/frillish.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10.6C/041",
+    "rawText": "【超】 大海之影 20\n在下一个对手的回合，对手无法从手牌使出物品。\n\n",
+    "hp": 80,
+    "type": "P",
+    "stage": 0,
+    "from": null,
+    "retreat": 3,
+    "weak": "D",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "大海之影",
+        "cost": "P",
+        "damageText": "20",
+        "damageBase": 20,
+        "text": "在下一个对手的回合，对手无法从手牌使出物品。"
+      }
+    ],
+    "ability": null
+  },
+  "jellicent": {
+    "name": "胖嘟嘟ex",
+    "set": "CSV10.6C",
+    "cardIndex": "042",
+    "image": "./assets/cards/jellicent.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10.6C/042",
+    "rawText": "特性: 海之咒术\n只要这只宝可梦在战斗场上，对手无法从手牌使出「物品」，也无法使出「宝可梦道具」放于宝可梦身上。\n\n【超】【无】 力量压制 80+\n如果身上附着的能量比使用这个招式所需能量多2个的话，则追加造成80伤害。\n\n",
+    "hp": 270,
+    "type": "P",
+    "stage": 1,
+    "from": "轻飘飘",
+    "retreat": 3,
+    "weak": "D",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "力量压制",
+        "cost": "PC",
+        "damageText": "80+",
+        "damageBase": 80,
+        "text": "如果身上附着的能量比使用这个招式所需能量多2个的话，则追加造成80伤害。"
+      }
+    ],
+    "ability": {
+      "name": "海之咒术",
+      "text": "只要这只宝可梦在战斗场上，对手无法从手牌使出「物品」，也无法使出「宝可梦道具」放于宝可梦身上。"
+    }
   }
 };

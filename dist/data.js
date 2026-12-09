@@ -108,6 +108,12 @@ export const CARDS={
  duskull:P('夜巡灵','CSV8C',355,'P',60,0,null,1,[A('渡魂','P',0,'reviveDuskull'),A('喃喃自语','PP',30)],null,{weak:'D',resist:'F'}),
  dusclops:P('彷徨夜灵','CSV8C',356,'P',90,1,'夜巡灵',2,[A('磷火','PP',50)],B('咒怨炸弹','cursedBlast','令自身昏厥，给对手1只宝可梦放置5个伤害指示物。'),{weak:'D',resist:'F',blastCounters:5}),
  dusknoir:P('黑夜魔灵','CSV8C',477,'P',160,2,'彷徨夜灵',3,[A('影子束缚','PPC',150,'trap')],B('咒怨炸弹','cursedBlast','令自身昏厥，给对手1只宝可梦放置13个伤害指示物。'),{weak:'D',resist:'F',blastCounters:13}),
+ ralts:P('拉鲁拉丝','CSV2C',280,'P',70,0,null,1,[A('精神射击','PC',30)],null,{weak:'D',resist:'F'}),
+ kirlia:P('奇鲁莉安','CSV2C',281,'P',90,1,'拉鲁拉丝',1,[A('魔法射击','PC',30),{...A('精神强念','PPC',60,'psychic'),energyMultiplier:20}],null,{weak:'D',resist:'F'}),
+ gardevoir:P('沙奈朵ex','CSV2C',282,'P',310,2,'奇鲁莉安',2,[A('奇迹之力','PPC',190,'miracleForce')],B('精神拥抱','psychicEmbrace','从弃牌区将1张基本超能量附于己方超宝可梦，放置2个伤害指示物；不能令其昏厥，回合内可使用任意次。'),{weak:'D',resist:'F',ex:true}),
+ screamTail:P('吼叫尾','CSVL2C',985,'P',90,0,null,1,[A('巴掌','P',30),A('凶暴吼叫','PC',0,'scream')],null,{weak:'D',resist:'F',ancient:true}),
+ frillish:P('轻飘飘','CSV10.6C',592,'P',80,0,null,3,[A('大海之影','P',20,'itemlock')],null,{weak:'D',resist:'F'}),
+ jellicent:P('胖嘟嘟ex','CSV10.6C',593,'P',270,1,'轻飘飘',3,[A('力量压制','PC',80,'powerPress')],B('海之咒术','seaCurse','在战斗场时，对手不能从手牌使出物品或附着宝可梦道具。'),{weak:'D',resist:'F',ex:true}),
  hilda:T('斗子','supporter','从牌库选择进化宝可梦和能量各1张，展示后加入手牌，并洗牌。'),
  neoUpper:T('新冲天能量','energy','提供1个无色能量；附着于2阶进化宝可梦时，提供2个所有属性能量。',{energy:'C',type:'C',ace:true}),
  luminous:T('夜光能量','energy','提供1个所有属性能量；附着其他特殊能量时，改为1个无色能量。',{energy:'C',type:'C'}),
@@ -126,6 +132,8 @@ CARDS.munkidoriM2b=structuredClone(CARDS.munkidori);
 CARDS.dreepyM2b=structuredClone(CARDS.dreepy);
 CARDS.drakloakM2b=structuredClone(CARDS.drakloak);
 CARDS.hawlucha95=structuredClone(CARDS.hawlucha);
+CARDS.gardevoirL1=structuredClone(CARDS.gardevoir);
+CARDS.munkidoriCBB6=structuredClone(CARDS.munkidori);
 for(const [key,c] of Object.entries(CARDS)){
  const print=CARD_PRINTS[key];
  if(print){
@@ -142,7 +150,8 @@ export const DECKS=[
  {id:'preset-froslass',name:'雪妖女',subtitle:'冻结帷幕 · 庞克泵感',color:'grass',ace:'secretbox',list:{budew:1,maractus:1,snorunt:3,froslass:2,munkidoriCSV8:4,marnieImpidimp:3,marnieMorgrem:2,marnieGrimmsnarl:2,bloodmoon:1,arven:4,iono:3,boss:3,lillie:4,spikemuth:3,nest:1,candy:1,catcher:2,rod:1,poffin:1,secretbox:1,stretcher:2,pad:2,balloon:1,tmTurbo:1,tm:1,tmDevo:1,dark:9}},
  {id:'preset-gholdengo',name:'赛富豪',subtitle:'淘金潮 · 嘉奖硬币',color:'grass',ace:'energypro',list:{togepi:1,munkidoriM2c:1,gimmighoul:4,togekiss:1,fezM2c:1,genesect:2,galarMeowth:1,gholdengo:4,arven:3,boss:3,turo:1,cipher:4,artazon:1,levincia:1,nest:3,candy:1,pokegear:1,picnic:1,superretrieval:4,vessel:1,poffin:4,stretcher:1,energypro:1,pad:1,balloon:3,dark:1,fighting:1,fire:1,grass:1,lightning:2,metal:3,psychic:1,water:1}},
  {id:'preset-joltik',name:'电电虫',subtitle:'电电充能 · 多谢款待',color:'grass',ace:'prime',list:{ironLeaves:1,galvantula:1,miraidon:2,ironHands:2,joltik:2,pikachu:2,mew:1,latias:1,lillieClefairy:1,fezCSV8:1,genesectPlain:1,bloodmoon:1,arven:4,iono:1,boss:4,crispin:4,nest:4,ultra:3,pokegear:3,vessel:1,prime:1,stretcher:1,expShare:1,braveryCharm:1,balloon:1,futureBooster:1,grass:5,lightning:5,metal:2,psychic:2}},
- {id:'preset-selfdestruct-dragapult',name:'自爆多龙',subtitle:'咒怨炸弹 · 幻影潜袭',color:'dragon',ace:'neoUpper',list:{budew:2,munkidoriM2b:1,duskull:2,latias:1,dusclops:2,dusknoir:1,hawlucha95:1,fezCSV8:1,dreepyM2b:4,drakloakM2b:4,dragapult:3,bloodmoon:1,iono:4,boss:3,turo:1,hilda:1,lillie:4,jamming:2,catcher:3,ultra:3,poffin:4,stretcher:2,pad:3,fire:1,psychic:2,luminous:3,neoUpper:1}}
+ {id:'preset-selfdestruct-dragapult',name:'自爆多龙',subtitle:'咒怨炸弹 · 幻影潜袭',color:'dragon',ace:'neoUpper',list:{budew:2,munkidoriM2b:1,duskull:2,latias:1,dusclops:2,dusknoir:1,hawlucha95:1,fezCSV8:1,dreepyM2b:4,drakloakM2b:4,dragapult:3,bloodmoon:1,iono:4,boss:3,turo:1,hilda:1,lillie:4,jamming:2,catcher:3,ultra:3,poffin:4,stretcher:2,pad:3,fire:1,psychic:2,luminous:3,neoUpper:1}},
+ {id:'preset-gardevoir',name:'沙奈朵',subtitle:'精神拥抱 · 海之咒术',color:'grass',ace:'secretbox',list:{ralts:3,mew:1,screamTail:1,munkidoriCBB6:3,lillieClefairy:1,frillish:2,kirlia:2,jellicent:1,gardevoir:1,gardevoirL1:1,fezCSV8:1,arven:2,iono:4,turo:1,lillie:4,artazon:2,nest:2,candy:2,catcher:1,ultra:4,rod:1,vessel:3,secretbox:1,stretcher:2,braveryCharm:1,balloon:1,tm:1,tmDevo:1,dark:3,psychic:7}}
 ];
 export const TYPES={R:'火',G:'草',W:'水',D:'恶',P:'超',L:'雷',F:'斗',M:'钢',C:'无色',N:'龙'};
 export const KIND={pokemon:'宝可梦',supporter:'支援者',item:'物品',tool:'宝可梦道具',stadium:'竞技场',energy:'能量'};
