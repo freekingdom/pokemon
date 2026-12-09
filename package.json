@@ -4,8 +4,9 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "dev": "python3 -m http.server 4173 --bind 127.0.0.1 --directory dist",
+    "dev": "node server.mjs",
     "start": "python3 launcher.py",
-    "build": "node tools/build-card-prints.mjs && node tools/update-cache-version.mjs"
+    "build": "node tools/build-card-prints.mjs && node tools/update-cache-version.mjs",
+    "test:integration": "node --test tests/room-http.integration.mjs"
   }
 }

@@ -1,6 +1,7 @@
 import concurrent.futures
 import importlib.util
 from pathlib import Path
+import shutil
 import signal
 import socket
 import subprocess
@@ -23,15 +24,16 @@ class LauncherTests(unittest.TestCase):
             browser.assert_called_once_with('http://localhost:4173')
 
     def test_existing_game_on_later_port_is_reused_before_creating_any_server(self):
-        with tempfile.TemporaryDirectory() as directory, patch.object(launcher, 'ROOT', Path(directory)), patch.object(launcher, 'game_running', side_effect=lambda port: port == 4175), patch.object(launcher, 'ThreadingHTTPServer') as server:
+        with tempfile.TemporaryDirectory() as directory, patch.object(launcher, 'ROOT', Path(directory)), patch.object(launcher, 'game_running', side_effect=lambda port: port == 4175), patch.object(launcher, 'NodeService') as server:
             self.assertEqual(launcher.start_or_reuse(), (None, None, 'http://localhost:4175'))
             server.assert_not_called()
 
     def test_occupied_port_uses_next_port_and_starts_only_one_server(self):
-        service, worker = Mock(), Mock()
-        with tempfile.TemporaryDirectory() as directory, patch.object(launcher, 'ROOT', Path(directory)), patch.object(launcher, 'game_running', return_value=False), patch.object(launcher, 'ThreadingHTTPServer', side_effect=[OSError('occupied'), service]), patch.object(launcher.threading, 'Thread', return_value=worker):
+        service = Mock()
+        worker = service
+        with tempfile.TemporaryDirectory() as directory, patch.object(launcher, 'ROOT', Path(directory)), patch.object(launcher, 'game_running', return_value=False), patch.object(launcher, 'NodeService', side_effect=[OSError('occupied'), service]) as server:
             self.assertEqual(launcher.start_or_reuse(), (service, worker, 'http://localhost:4174'))
-            worker.start.assert_called_once()
+            server.assert_any_call(4174)
 
     def test_interrupt_stops_and_closes_original_service(self):
         service, worker = Mock(), Mock()
@@ -46,6 +48,11 @@ class LauncherTests(unittest.TestCase):
             root = Path(directory)
             (root / 'dist').mkdir()
             (root / 'dist/index.html').write_text(launcher.TITLE, encoding='utf-8')
+            shutil.copytree(ROOT / 'server', root / 'server')
+            shutil.copy(ROOT / 'server.mjs', root / 'server.mjs')
+            shutil.copy(ROOT / 'package.json', root / 'package.json')
+            for file in (ROOT / 'dist').glob('*.js'):
+                shutil.copy(file, root / 'dist' / file.name)
             with socket.socket() as probe:
                 probe.bind(('127.0.0.1', 0))
                 port = probe.getsockname()[1]

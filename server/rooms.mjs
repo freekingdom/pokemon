@@ -1,0 +1,96 @@
+import {randomBytes, randomInt} from 'node:crypto';
+import {Game, RuleError, ActionCancelled, CHOICE_BACK, inPlay, top} from '../dist/engine.js';
+import {validateDeck} from '../dist/decks.js';
+
+const check=(ok,message)=>{if(!ok)throw new RuleError(message);};
+const secret=()=>randomBytes(24).toString('hex');
+export const actionKey=a=>`${a.type}:${a.id??''}:${a.index??''}`;
+const masked=cards=>cards.map(()=>({hidden:true}));
+
+// The authoritative state never leaves this process. Browser state is a projection.
+export function projectState(game,seat){
+ const s=structuredClone(game.s);
+ for(const [i,p] of s.players.entries()){
+  p.deck=masked(p.deck);p.prizes=masked(p.prizes);
+  if(i!==seat){p.hand=masked(p.hand);delete p.deckList;delete p.deckId;
+   if(s.phase==='setup'){p.active=null;p.bench=[];}
+  }
+ }
+ return s;
+}
+
+export class Rooms{
+ constructor(){this.rooms=new Map();}
+ create(){
+  for(const [code,r] of this.rooms)if(Date.now()-r.touched>24*60*60*1000&&!r.busy)this.rooms.delete(code);
+  check(this.rooms.size<100,'房间已满，请重启本地服务清理未使用的房间。');
+  let code;do{code=String(randomInt(100000,1000000));}while(this.rooms.has(code));
+  const room={code,tokens:[secret(),null],decks:[null,null],phase:'lobby',coin:null,game:null,busy:false,pending:null,revision:0,listeners:new Set(),errors:[null,null],touched:Date.now()};
+  this.rooms.set(code,room);return {code,token:room.tokens[0],seat:0};
+ }
+ get(code){const r=this.rooms.get(String(code));check(r,'房间不存在或服务已重启，请重新创建房间。');r.touched=Date.now();return r;}
+ join(code){const r=this.get(code);check(!r.tokens[1]&&r.phase==='lobby','房间已有两位训练家，不能再加入。');r.tokens[1]=secret();this.bump(r);return {code:r.code,token:r.tokens[1],seat:1};}
+ auth(code,token){const r=this.get(code),seat=token?r.tokens.indexOf(token):-1;check(seat>=0,'座位凭证无效，请重新加入房间。');return {r,seat};}
+ bump(r){r.revision++;for(const fn of [...r.listeners])fn();}
+ subscribe(r,fn){r.listeners.add(fn);return ()=>r.listeners.delete(fn);}
+ selectDeck(r,seat,deck){
+  check(r.phase==='lobby','对局开始后不能更换卡组。');
+  check(deck&&typeof deck.name==='string'&&deck.name.length<=80&&deck.list&&Object.keys(deck.list).length<=120,'卡组资料无效。');
+  const clean={id:typeof deck.id==='string'?deck.id.slice(0,100):null,name:deck.name.trim(),list:structuredClone(deck.list)};
+  const result=validateDeck(clean);check(result.valid,result.errors.join(' '));r.decks[seat]=clean;
+  if(r.decks.every(Boolean)&&r.tokens.every(Boolean)){r.phase='initiative';r.coin=randomInt(2);}
+  this.bump(r);
+ }
+ initiative(r,seat,first){
+  check(r.phase==='initiative'&&r.coin===seat,'请由投币获胜的训练家选择先后攻。');check(first===0||first===1,'先后攻选择无效。');
+  r.game=new Game();r.game.newGame(first,r.decks);r.phase='battle';this.bump(r);
+ }
+ legal(r,seat){
+  const g=r.game,result={};if(!g)return result;
+  const p=g.p(seat),actions=['ready','end','retreat','stadium'].map(type=>({type}));
+  for(const c of p.hand)actions.push({type:'play',id:c.id});
+  for(const m of inPlay(p)){
+   actions.push({type:'ability',id:m.id},{type:'setupReturn',id:m.id});
+   for(const index of [...top(m).attacks.map((_,i)=>i),99])actions.push({type:'attack',id:m.id,index});
+  }
+  for(const a of actions){try{check(!r.busy,'请先完成当前效果的结算。');check(g.s.current===seat,'正在等待对方操作。');g.check(a);result[actionKey(a)]={ok:true,msg:'使用条件通过 · 确认后继续选择目标'};}catch(e){result[actionKey(a)]={ok:false,msg:e.message};}}
+  return result;
+ }
+ view(r,seat){
+  return {code:r.code,seat,revision:r.revision,phase:r.phase,coin:r.coin,busy:r.busy,
+   players:r.tokens.map((t,i)=>({joined:!!t,ready:!!r.decks[i],name:r.decks[i]?.name||null,...(i===seat?{deckId:r.decks[i]?.id||null}:{})})),
+   state:r.game?projectState(r.game,seat):null,legal:this.legal(r,seat),error:r.errors[seat],
+   waitingFor:r.pending?.spec.owner??(r.busy?r.game?.s.current:null),
+   choice:r.pending?.spec.owner===seat?r.pending.wire:null};
+ }
+ choose(r,spec){
+  return new Promise(resolve=>{
+   const id=secret(),ids=spec.options.map(()=>secret());
+   const wire={...structuredClone(spec),id,options:spec.options.map((o,i)=>spec.hidden?{id:ids[i],card:{hidden:true}}:{...structuredClone(o),id:ids[i]})};
+   r.pending={id,spec,ids,wire,resolve};this.bump(r);
+  });
+ }
+ answer(r,seat,id,answer){
+  const p=r.pending;check(p&&p.id===id,'这一步选择已失效，请等待界面同步。');check(p.spec.owner===seat,'只能完成自己一方的选择。');
+  let value;
+  if(answer===null){check(p.spec.canCancel,'本次效果已经开始结算，需要完成当前选择。');value=null;}
+  else if(answer==='back'){check(p.spec.backLabel,'这一步不能返回。');value=CHOICE_BACK;}
+  else{check(Array.isArray(answer)&&answer.length>=p.spec.min&&answer.length<=p.spec.max&&new Set(answer).size===answer.length&&answer.every(x=>p.ids.includes(x)),'选择数量或目标不符合规则。');value=answer.map(x=>p.spec.options[p.ids.indexOf(x)].id);}
+  r.pending=null;this.bump(r);p.resolve(value);
+ }
+ action(r,seat,action,revision){
+  check(r.game&&r.phase==='battle','对局尚未开始。');check(revision===r.revision,'牌桌已更新，请按最新状态重新操作。');check(!r.busy,'请先完成当前效果的结算。');
+  check(action&&['play','ready','setupReturn','end','retreat','stadium','ability','attack','concede'].includes(action.type),'无效操作。');
+  // Conceding is always attributed to the authenticated seat, even out of turn.
+  if(action.type==='concede'){check(r.game.s.phase!=='finished','对局已经结束。');r.game.finish(1-seat,`${r.game.p(seat).name}认输`);this.bump(r);return;}
+  check(r.game.s.current===seat,'只能在自己的操作阶段出牌。');
+  // Accept an explicit allow-list of command fields. Client state, owner and RNG are ignored.
+  const a=Object.fromEntries(['type','id','index','energyIds','copyIndex'].filter(k=>Object.hasOwn(action,k)).map(k=>[k,action[k]]));
+  r.game.check(a);r.errors=[null,null];r.busy=true;
+  r.task=r.game.act(a,spec=>this.choose(r,spec)).catch(e=>{
+   r.errors[seat]={id:secret(),message:e instanceof RuleError?e.message:'结算未完成，已恢复操作前的牌桌。'};
+   if(!(e instanceof RuleError||e instanceof ActionCancelled))console.error('Room action failed:',e);
+  }).finally(()=>{r.pending=null;r.busy=false;this.bump(r);});
+  this.bump(r);
+ }
+}

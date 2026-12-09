@@ -2,11 +2,12 @@
 """Keep one foreground game server and reuse it on repeated launches."""
 import argparse
 import fcntl
-from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
+import select
+import shutil
+import subprocess
 from pathlib import Path
 import sys
-import threading
 from urllib.request import urlopen
 import webbrowser
 
@@ -16,16 +17,42 @@ TITLE = '炽焰 × 祭典 · 宝可梦对战'
 PORTS = range(4173, 4184)
 
 
-class LocalGameHandler(SimpleHTTPRequestHandler):
-    def end_headers(self):
-        self.send_header('Cache-Control', 'no-cache')
-        super().end_headers()
+class NodeService:
+    """A child process shares this Terminal; it never opens another window."""
+    def __init__(self, port):
+        node = shutil.which('node')
+        if not node:
+            raise RuntimeError('双浏览器服务需要 Node.js 22 或更新版本，请安装后重新启动。')
+        self.process = subprocess.Popen([node, str(ROOT / 'server.mjs'), str(port)],
+                                        stdout=subprocess.PIPE, text=True)
+        ready, _, _ = select.select([self.process.stdout], [], [], 10)
+        message = self.process.stdout.readline().strip() if ready else ''
+        if message != f'ROOM_SERVER_READY {port}':
+            self.shutdown()
+            self.server_close()
+            raise OSError('本地端口被占用或服务无法启动。')
+
+    def join(self):
+        self.process.wait()
+
+    def shutdown(self):
+        if self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.wait()
+
+    def server_close(self):
+        self.process.stdout.close()
 
 
 def game_running(port):
     try:
-        with urlopen(f'http://localhost:{port}/index.html', timeout=1) as response:
-            return TITLE in response.read(4096).decode('utf-8', errors='replace')
+        with urlopen(f'http://localhost:{port}/api/health', timeout=1) as response:
+            data = json.load(response)
+            return isinstance(data, dict) and data.get('service') == 'pokemon-duel-rooms'
     except (OSError, ValueError):
         return False
 
@@ -33,7 +60,7 @@ def game_running(port):
 def start_or_reuse():
     runtime = ROOT / '.runtime'
     runtime.mkdir(exist_ok=True)
-    # Hold the startup lock until a server is listening and its thread is running.
+    # Hold the startup lock until the single room service is listening.
     # Simultaneous double-clicks cannot fall back to several different ports.
     with (runtime / 'launcher.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -42,11 +69,10 @@ def start_or_reuse():
                 return None, None, f'http://localhost:{port}'
         for port in PORTS:
             try:
-                server = ThreadingHTTPServer(('127.0.0.1', port), partial(LocalGameHandler, directory=str(GAME_DIR)))
+                server = NodeService(port)
             except OSError:
                 continue
-            worker = threading.Thread(target=server.serve_forever, daemon=True)
-            worker.start()
+            worker = server
             return server, worker, f'http://localhost:{port}'
     raise RuntimeError('本地端口暂时被占用，请关闭其他游戏启动窗口后重试。')
 
@@ -61,7 +87,7 @@ def launch(reuse_exit_code=0, open_browser=True):
             webbrowser.open(url)
         return reuse_exit_code
     try:
-        print(f'本地游戏已启动：{url}\n请保持此终端窗口打开。关闭窗口或按 Ctrl+C 可停止游戏。\n重复打开启动文件会复用此服务，重复窗口会自动关闭。', flush=True)
+        print(f'本地游戏已启动：{url}\n两个浏览器打开同一地址即可创建／加入房间。\n请保持此终端窗口打开。关闭窗口或按 Ctrl+C 可停止游戏。\n重复打开启动文件会复用此服务，重复窗口会自动关闭。', flush=True)
         if open_browser:
             webbrowser.open(url)
         worker.join()
