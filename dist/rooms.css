@@ -6,3 +6,8 @@
 .room-lobby select{display:block;width:100%;margin:14px 0;padding:14px;font:inherit;background:#10232d;color:#fff;border:1px solid #567174;border-radius:10px}.room-hint{line-height:1.8;color:var(--muted)}
 .room-status{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px 28px;background:#1e3a3a;border-bottom:1px solid #486a66;color:var(--mint)}.room-status.offline{background:#503127;color:#ffd2b3}.room-status small{color:inherit}
 @media(max-width:680px){.room-seats{grid-template-columns:1fr}.room-code{font-size:38px}.room-status{padding:12px;flex-wrap:wrap}.rooms-entry{padding:20px}}
+
+.collection-nav button.active{background:#a8ecc618;border-color:#a8ecc66b;color:var(--mint)}
+.collection-nav{flex-wrap:wrap}.multiplayer-page .rooms-entry{margin-top:0}.multiplayer-page>.room-hint{font-size:14px;max-width:760px}
+@media(max-width:980px){header{height:auto;min-height:76px;flex-wrap:wrap;padding-top:12px;padding-bottom:12px}.header-actions{flex-wrap:wrap;justify-content:flex-end;gap:6px}.collection-nav{gap:3px}}
+@media(max-width:480px){.header-actions{width:100%;justify-content:space-between}.collection-nav{gap:2px}.collection-nav button{padding:7px 8px}.header-actions>.small{font-size:12px;padding:7px 8px}}
