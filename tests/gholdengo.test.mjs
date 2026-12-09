@@ -17,7 +17,7 @@ test('Gholdengo screenshot quantities are exactly 15 Pokemon, 34 Trainers, 11 En
 });
 test('Gholdengo preset is added once while old edits, custom decks, selections and current game survive',()=>{
  const old=initialCollection();old.decks=old.decks.slice(0,4);old.decks[3].name='我的雪妖女';old.decks.push({id:'custom-gold',name:'我的草稿',list:{gholdengo:2,metal:5}});old.selected=['preset-froslass','custom-gold'];const game=battle(),snapshot=structuredClone(game.s),next=normalizeCollection(old);
- assert.deepEqual(next.selected,old.selected);assert.deepEqual(next.decks.slice(0,old.decks.length).map(d=>({id:d.id,name:d.name,list:d.list})),old.decks.map(d=>({id:d.id,name:d.name,list:d.list})));assert.equal(next.decks.length,6);assert.equal(normalizeCollection(next).decks.length,6);assert.deepEqual(game.s,snapshot);
+ assert.deepEqual(next.selected,old.selected);assert.deepEqual(next.decks.slice(0,old.decks.length).map(d=>({id:d.id,name:d.name,list:d.list})),old.decks.map(d=>({id:d.id,name:d.name,list:d.list})));assert.equal(next.decks.length,DECKS.length+1);assert.equal(normalizeCollection(next).decks.length,DECKS.length+1);assert.deepEqual(game.s,snapshot);
 });
 test('Coin Bonus draws two on the Active, one on the bench and is per Pokemon per turn',async()=>{
  const g=battle(),p=g.p();p.active=evolved(g,['gimmighoul','gholdengo']);const m=evolved(g,['gimmighoul','gholdengo']);p.bench=[m];

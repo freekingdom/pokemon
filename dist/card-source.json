@@ -18012,6 +18012,2285 @@
         "nameEn": "Water Energy"
       },
       "image": "./assets/cards/water.png"
+    },
+    "ironLeaves": {
+      "setCode": "SVP",
+      "cardIndex": "223",
+      "name": "铁斑叶ex",
+      "effectId": "2e307380eb013c4e20db0a19816ba3b9",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "铁斑叶ex",
+        "cardType": "Pokemon",
+        "mechanic": "ex",
+        "label": [
+          "Future"
+        ],
+        "description": "特性: 快速游标\n在自己的回合，当将这张卡牌从手牌使出放于备战区时，可使用1次。将这只宝可梦与战斗宝可梦互换。如果成功执行互换了的话，则选择任意数量的自己场上宝可梦身上附着的能量，转附于这只宝可梦身上。\n\n【草】【草】【无】 棱镜利刃 180\n在下一个自己的回合，这只宝可梦无法使用招式。\n\n",
+        "yorenCode": "Y1383",
+        "pokemonAttr": {
+          "energyType": "G",
+          "stage": "Basic",
+          "hp": 220,
+          "ability": [
+            {
+              "name": "快速游标",
+              "text": "在自己的回合，当将这张卡牌从手牌使出放于备战区时，可使用1次。将这只宝可梦与战斗宝可梦互换。如果成功执行互换了的话，则选择任意数量的自己场上宝可梦身上附着的能量，转附于这只宝可梦身上。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "R",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "棱镜利刃",
+              "text": "在下一个自己的回合，这只宝可梦无法使用招式。",
+              "cost": "GGC",
+              "damage": "180",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "SVP",
+        "cardIndex": "223",
+        "setCardsNum": "",
+        "artist": "5ban Graphics",
+        "rarity": "无标记",
+        "releaseDate": "2026-03-12T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "2e307380eb013c4e20db0a19816ba3b9",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "018",
+            "cardName": "铁斑叶ex",
+            "rarity": "RR",
+            "effectId": "2e307380eb013c4e20db0a19816ba3b9",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1383",
+            "is": [
+              "ex",
+              "Future",
+              "Basic"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "25",
+            "nameEn": "Iron Leaves ex"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "255",
+            "cardName": "铁斑叶ex",
+            "rarity": "UR",
+            "effectId": "2e307380eb013c4e20db0a19816ba3b9",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1383",
+            "is": [
+              "ex",
+              "Future",
+              "Basic"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "25",
+            "nameEn": "Iron Leaves ex"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "223",
+            "cardName": "铁斑叶ex",
+            "rarity": "无标记",
+            "effectId": "2e307380eb013c4e20db0a19816ba3b9",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1383",
+            "is": [
+              "ex",
+              "Future",
+              "Basic"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "25",
+            "nameEn": "Iron Leaves ex"
+          },
+          {
+            "setCode": "CSV7C",
+            "cardIndex": "033",
+            "cardName": "铁斑叶ex",
+            "rarity": "RR",
+            "effectId": "2e307380eb013c4e20db0a19816ba3b9",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1383",
+            "is": [
+              "ex",
+              "Future",
+              "Basic"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "25",
+            "nameEn": "Iron Leaves ex"
+          },
+          {
+            "setCode": "CSV7C",
+            "cardIndex": "212",
+            "cardName": "铁斑叶ex",
+            "rarity": "SR",
+            "effectId": "2e307380eb013c4e20db0a19816ba3b9",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1383",
+            "is": [
+              "ex",
+              "Future",
+              "Basic"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "25",
+            "nameEn": "Iron Leaves ex"
+          },
+          {
+            "setCode": "CSV7C",
+            "cardIndex": "237",
+            "cardName": "铁斑叶ex",
+            "rarity": "SAR",
+            "effectId": "2e307380eb013c4e20db0a19816ba3b9",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1383",
+            "is": [
+              "ex",
+              "Future",
+              "Basic"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "25",
+            "nameEn": "Iron Leaves ex"
+          },
+          {
+            "setCode": "CSV7C",
+            "cardIndex": "251",
+            "cardName": "铁斑叶ex",
+            "rarity": "UR",
+            "effectId": "2e307380eb013c4e20db0a19816ba3b9",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1383",
+            "is": [
+              "ex",
+              "Future",
+              "Basic"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "25",
+            "nameEn": "Iron Leaves ex"
+          }
+        ],
+        "setCodeEn": "TEF",
+        "cardIndexEn": "25",
+        "nameEn": "Iron Leaves ex"
+      },
+      "image": "./assets/cards/ironLeaves.png"
+    },
+    "galvantula": {
+      "setCode": "CSV8C",
+      "cardIndex": "010",
+      "name": "电蜘蛛",
+      "effectId": "4aa937bbc437cbfd7b64597b7bcee0d2",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "电蜘蛛",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "特性: 复眼\n这只宝可梦所使用的招式，给对手战斗场上的拥有特性的宝可梦造成的伤害「+50」。\n\n【草】【无】 麻麻网 50+\n如果这只宝可梦身上附着了【雷】能量的话，则追加造成80伤害。\n\n",
+        "yorenCode": "P596",
+        "pokemonAttr": {
+          "energyType": "G",
+          "stage": "Stage 1",
+          "hp": 100,
+          "ability": [
+            {
+              "name": "复眼",
+              "text": "这只宝可梦所使用的招式，给对手战斗场上的拥有特性的宝可梦造成的伤害「+50」。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "R",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "麻麻网",
+              "text": "如果这只宝可梦身上附着了【雷】能量的话，则追加造成80伤害。",
+              "cost": "GC",
+              "damage": "50+",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": "电电虫"
+        },
+        "setCode": "CSV8C",
+        "cardIndex": "010",
+        "setCardsNum": "",
+        "artist": "mashu",
+        "rarity": "U",
+        "releaseDate": "2026-03-12T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "4aa937bbc437cbfd7b64597b7bcee0d2",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "010",
+            "cardName": "电蜘蛛",
+            "rarity": "U",
+            "effectId": "4aa937bbc437cbfd7b64597b7bcee0d2",
+            "cardType": "Pokemon",
+            "yorenCode": "P596",
+            "is": [
+              "Stage 1"
+            ],
+            "setCodeEn": "SFA",
+            "cardIndexEn": "2",
+            "nameEn": "Galvantula"
+          }
+        ],
+        "setCodeEn": "SFA",
+        "cardIndexEn": "2",
+        "nameEn": "Galvantula"
+      },
+      "image": "./assets/cards/galvantula.png"
+    },
+    "miraidon": {
+      "setCode": "CSV1C",
+      "cardIndex": "050",
+      "name": "密勒顿ex",
+      "effectId": "27fbc2c429b05bd8206cd0c7f5d39b11",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "密勒顿ex",
+        "cardType": "Pokemon",
+        "mechanic": "ex",
+        "label": null,
+        "description": "特性: 串联装置\n在自己的回合可以使用1次。选择自己牌库中最多2张【雷】属性的【基础】宝可梦，放于备战区。并重洗牌库。\n\n【雷】【雷】【无】 光子引爆 220\n在下一个自己的回合，这只宝可梦无法使用招式。\n\n",
+        "yorenCode": "Y1196",
+        "pokemonAttr": {
+          "energyType": "L",
+          "stage": "Basic",
+          "hp": 220,
+          "ability": [
+            {
+              "name": "串联装置",
+              "text": "在自己的回合可以使用1次。选择自己牌库中最多2张【雷】属性的【基础】宝可梦，放于备战区。并重洗牌库。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "F",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "光子引爆",
+              "text": "在下一个自己的回合，这只宝可梦无法使用招式。",
+              "cost": "LLC",
+              "damage": "220",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV1C",
+        "cardIndex": "050",
+        "setCardsNum": "",
+        "artist": "5ban Graphics",
+        "rarity": "RR",
+        "releaseDate": "2025-01-16T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "27fbc2c429b05bd8206cd0c7f5d39b11",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVM1cC",
+            "cardIndex": "006",
+            "cardName": "密勒顿ex",
+            "rarity": "无标记",
+            "effectId": "27fbc2c429b05bd8206cd0c7f5d39b11",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1196",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "81",
+            "nameEn": "Miraidon ex"
+          },
+          {
+            "setCode": "CSVL2C",
+            "cardIndex": "028",
+            "cardName": "密勒顿ex",
+            "rarity": "无标记",
+            "effectId": "27fbc2c429b05bd8206cd0c7f5d39b11",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1196",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "81",
+            "nameEn": "Miraidon ex"
+          },
+          {
+            "setCode": "CSVL2C",
+            "cardIndex": "131",
+            "cardName": "密勒顿ex",
+            "rarity": "无标记",
+            "effectId": "27fbc2c429b05bd8206cd0c7f5d39b11",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1196",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "81",
+            "nameEn": "Miraidon ex"
+          },
+          {
+            "setCode": "CSVE1pC",
+            "cardIndex": "016",
+            "cardName": "密勒顿ex",
+            "rarity": "无标记",
+            "effectId": "27fbc2c429b05bd8206cd0c7f5d39b11",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1196",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "81",
+            "nameEn": "Miraidon ex"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "011",
+            "cardName": "密勒顿ex",
+            "rarity": "无标记",
+            "effectId": "27fbc2c429b05bd8206cd0c7f5d39b11",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1196",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "81",
+            "nameEn": "Miraidon ex"
+          },
+          {
+            "setCode": "CSV1C",
+            "cardIndex": "050",
+            "cardName": "密勒顿ex",
+            "rarity": "RR",
+            "effectId": "27fbc2c429b05bd8206cd0c7f5d39b11",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1196",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "81",
+            "nameEn": "Miraidon ex"
+          },
+          {
+            "setCode": "CSV1C",
+            "cardIndex": "138",
+            "cardName": "密勒顿ex",
+            "rarity": "SR",
+            "effectId": "27fbc2c429b05bd8206cd0c7f5d39b11",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1196",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "81",
+            "nameEn": "Miraidon ex"
+          },
+          {
+            "setCode": "CSV1C",
+            "cardIndex": "154",
+            "cardName": "密勒顿ex",
+            "rarity": "SAR",
+            "effectId": "27fbc2c429b05bd8206cd0c7f5d39b11",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1196",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "81",
+            "nameEn": "Miraidon ex"
+          },
+          {
+            "setCode": "CSV1C",
+            "cardIndex": "164",
+            "cardName": "密勒顿ex",
+            "rarity": "UR",
+            "effectId": "27fbc2c429b05bd8206cd0c7f5d39b11",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1196",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SVI",
+            "cardIndexEn": "81",
+            "nameEn": "Miraidon ex"
+          }
+        ],
+        "setCodeEn": "SVI",
+        "cardIndexEn": "81",
+        "nameEn": "Miraidon ex"
+      },
+      "image": "./assets/cards/miraidon.png"
+    },
+    "ironHands": {
+      "setCode": "CSV6C",
+      "cardIndex": "051",
+      "name": "铁臂膀ex",
+      "effectId": "e9f0c124fc2e352af2408a7e61862b95",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "铁臂膀ex",
+        "cardType": "Pokemon",
+        "mechanic": "ex",
+        "label": [
+          "Future"
+        ],
+        "description": "【雷】【雷】【无】 臂膀压制 160\n\n\n【雷】【无】【无】【无】 多谢款待 120\n如果因为这个招式的伤害，对手的宝可梦【昏厥】的话，则多拿取1张奖赏卡。\n\n",
+        "yorenCode": "Y1366",
+        "pokemonAttr": {
+          "energyType": "L",
+          "stage": "Basic",
+          "hp": 230,
+          "ability": [],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "F",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 4,
+          "attack": [
+            {
+              "name": "臂膀压制",
+              "text": "",
+              "cost": "LLC",
+              "damage": "160",
+              "isVStarPower": false
+            },
+            {
+              "name": "多谢款待",
+              "text": "如果因为这个招式的伤害，对手的宝可梦【昏厥】的话，则多拿取1张奖赏卡。",
+              "cost": "LCCC",
+              "damage": "120",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV6C",
+        "cardIndex": "051",
+        "setCardsNum": "",
+        "artist": "PLANETA Mochizuki",
+        "rarity": "RR",
+        "releaseDate": "2025-11-06T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "e9f0c124fc2e352af2408a7e61862b95",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "060",
+            "cardName": "铁臂膀ex",
+            "rarity": "RR",
+            "effectId": "e9f0c124fc2e352af2408a7e61862b95",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1366",
+            "is": [
+              "ex",
+              "Future",
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "31",
+            "nameEn": "Iron Hands ex"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "231",
+            "cardName": "铁臂膀ex",
+            "rarity": "SAR",
+            "effectId": "e9f0c124fc2e352af2408a7e61862b95",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1366",
+            "is": [
+              "ex",
+              "Future",
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "31",
+            "nameEn": "Iron Hands ex"
+          },
+          {
+            "setCode": "CSVM1cC",
+            "cardIndex": "005",
+            "cardName": "铁臂膀ex",
+            "rarity": "无标记",
+            "effectId": "e9f0c124fc2e352af2408a7e61862b95",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1366",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "31",
+            "nameEn": "Iron Hands ex"
+          },
+          {
+            "setCode": "CSV6C",
+            "cardIndex": "051",
+            "cardName": "铁臂膀ex",
+            "rarity": "RR",
+            "effectId": "e9f0c124fc2e352af2408a7e61862b95",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1366",
+            "is": [
+              "ex",
+              "Future",
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "31",
+            "nameEn": "Iron Hands ex"
+          },
+          {
+            "setCode": "CSV6C",
+            "cardIndex": "140",
+            "cardName": "铁臂膀ex",
+            "rarity": "SR",
+            "effectId": "e9f0c124fc2e352af2408a7e61862b95",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1366",
+            "is": [
+              "ex",
+              "Future",
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "31",
+            "nameEn": "Iron Hands ex"
+          },
+          {
+            "setCode": "CSV6C",
+            "cardIndex": "152",
+            "cardName": "铁臂膀ex",
+            "rarity": "SAR",
+            "effectId": "e9f0c124fc2e352af2408a7e61862b95",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1366",
+            "is": [
+              "ex",
+              "Future",
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "31",
+            "nameEn": "Iron Hands ex"
+          },
+          {
+            "setCode": "CSVL2C",
+            "cardIndex": "027",
+            "cardName": "铁臂膀ex",
+            "rarity": "无标记",
+            "effectId": "e9f0c124fc2e352af2408a7e61862b95",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1366",
+            "is": [
+              "ex",
+              "Future",
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "31",
+            "nameEn": "Iron Hands ex"
+          },
+          {
+            "setCode": "CSVL2C",
+            "cardIndex": "126",
+            "cardName": "铁臂膀ex",
+            "rarity": "无标记",
+            "effectId": "e9f0c124fc2e352af2408a7e61862b95",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1366",
+            "is": [
+              "ex",
+              "Future",
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "31",
+            "nameEn": "Iron Hands ex"
+          }
+        ],
+        "setCodeEn": "PRE",
+        "cardIndexEn": "31",
+        "nameEn": "Iron Hands ex"
+      },
+      "image": "./assets/cards/ironHands.png"
+    },
+    "joltik": {
+      "setCode": "CBB5C",
+      "cardIndex": "1501",
+      "name": "电电虫",
+      "effectId": "36d024ba3147200b7a179519b1eb4992",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "电电虫",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "【无】 电电充能 \n选择自己牌库中的「基本【草】能量」和「基本【雷】能量」各最多2张，以任意方式附着于自己宝可梦身上。并重洗牌库。\n\n",
+        "yorenCode": "P595",
+        "pokemonAttr": {
+          "energyType": "L",
+          "stage": "Basic",
+          "hp": 30,
+          "ability": [],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "F",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "电电充能",
+              "text": "选择自己牌库中的「基本【草】能量」和「基本【雷】能量」各最多2张，以任意方式附着于自己宝可梦身上。并重洗牌库。",
+              "cost": "C",
+              "damage": "",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CBB5C",
+        "cardIndex": "1501",
+        "setCardsNum": "",
+        "artist": "Nisota Niso",
+        "rarity": "●",
+        "releaseDate": "2026-04-23T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "36d024ba3147200b7a179519b1eb4992",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "063",
+            "cardName": "电电虫",
+            "rarity": "C",
+            "effectId": "36d024ba3147200b7a179519b1eb4992",
+            "cardType": "Pokemon",
+            "yorenCode": "P595",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SCR",
+            "cardIndexEn": "50",
+            "nameEn": "Joltik"
+          },
+          {
+            "setCode": "CBB5C",
+            "cardIndex": "1501",
+            "cardName": "电电虫",
+            "rarity": "●",
+            "effectId": "36d024ba3147200b7a179519b1eb4992",
+            "cardType": "Pokemon",
+            "yorenCode": "P595",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SCR",
+            "cardIndexEn": "50",
+            "nameEn": "Joltik"
+          },
+          {
+            "setCode": "CBB5C",
+            "cardIndex": "1502",
+            "cardName": "电电虫",
+            "rarity": "●",
+            "effectId": "36d024ba3147200b7a179519b1eb4992",
+            "cardType": "Pokemon",
+            "yorenCode": "P595",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SCR",
+            "cardIndexEn": "50",
+            "nameEn": "Joltik"
+          },
+          {
+            "setCode": "CBB5C",
+            "cardIndex": "1503",
+            "cardName": "电电虫",
+            "rarity": "◆",
+            "effectId": "36d024ba3147200b7a179519b1eb4992",
+            "cardType": "Pokemon",
+            "yorenCode": "P595",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SCR",
+            "cardIndexEn": "50",
+            "nameEn": "Joltik"
+          },
+          {
+            "setCode": "CBB5C",
+            "cardIndex": "1504",
+            "cardName": "电电虫",
+            "rarity": "◆",
+            "effectId": "36d024ba3147200b7a179519b1eb4992",
+            "cardType": "Pokemon",
+            "yorenCode": "P595",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SCR",
+            "cardIndexEn": "50",
+            "nameEn": "Joltik"
+          },
+          {
+            "setCode": "CBB5C",
+            "cardIndex": "1505",
+            "cardName": "电电虫",
+            "rarity": "★",
+            "effectId": "36d024ba3147200b7a179519b1eb4992",
+            "cardType": "Pokemon",
+            "yorenCode": "P595",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SCR",
+            "cardIndexEn": "50",
+            "nameEn": "Joltik"
+          },
+          {
+            "setCode": "CBB5C",
+            "cardIndex": "1506",
+            "cardName": "电电虫",
+            "rarity": "★★",
+            "effectId": "36d024ba3147200b7a179519b1eb4992",
+            "cardType": "Pokemon",
+            "yorenCode": "P595",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SCR",
+            "cardIndexEn": "50",
+            "nameEn": "Joltik"
+          },
+          {
+            "setCode": "CBB5C",
+            "cardIndex": "1507",
+            "cardName": "电电虫",
+            "rarity": "★★★",
+            "effectId": "36d024ba3147200b7a179519b1eb4992",
+            "cardType": "Pokemon",
+            "yorenCode": "P595",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SCR",
+            "cardIndexEn": "50",
+            "nameEn": "Joltik"
+          }
+        ],
+        "setCodeEn": "SCR",
+        "cardIndexEn": "50",
+        "nameEn": "Joltik"
+      },
+      "image": "./assets/cards/joltik.png"
+    },
+    "pikachu": {
+      "setCode": "CSV9C",
+      "cardIndex": "054",
+      "name": "皮卡丘ex",
+      "effectId": "689549e631f4f93ecf618a215c628bd1",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "皮卡丘ex",
+        "cardType": "Pokemon",
+        "mechanic": "ex",
+        "label": null,
+        "description": "特性: 顽强之心\n当这只宝可梦的HP为全满的状态下，这只宝可梦受到招式的伤害而【昏厥】时，这只宝可梦不会【昏厥】，而是以剩余HP为「10」的状态留在场上。\n\n【草】【雷】【钢】 黄晶伏特 300\n选择这只宝可梦身上附着的3个能量，放于弃牌区。\n\n",
+        "yorenCode": "Y1223",
+        "pokemonAttr": {
+          "energyType": "L",
+          "stage": "Basic",
+          "hp": 200,
+          "ability": [
+            {
+              "name": "顽强之心",
+              "text": "当这只宝可梦的HP为全满的状态下，这只宝可梦受到招式的伤害而【昏厥】时，这只宝可梦不会【昏厥】，而是以剩余HP为「10」的状态留在场上。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "Tera",
+          "weakness": {
+            "energy": "F",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "黄晶伏特",
+              "text": "选择这只宝可梦身上附着的3个能量，放于弃牌区。",
+              "cost": "GLM",
+              "damage": "300",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV9C",
+        "cardIndex": "054",
+        "setCardsNum": "",
+        "artist": "aky CG Works",
+        "rarity": "RR",
+        "releaseDate": "2026-05-14T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "689549e631f4f93ecf618a215c628bd1",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVH6pC",
+            "cardIndex": "002",
+            "cardName": "皮卡丘ex",
+            "rarity": "无标记",
+            "effectId": "689549e631f4f93ecf618a215c628bd1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1223",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SSP",
+            "cardIndexEn": "57",
+            "nameEn": "Pikachu ex"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "258",
+            "cardName": "皮卡丘ex",
+            "rarity": "UR",
+            "effectId": "689549e631f4f93ecf618a215c628bd1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1223",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SSP",
+            "cardIndexEn": "57",
+            "nameEn": "Pikachu ex"
+          },
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "054",
+            "cardName": "皮卡丘ex",
+            "rarity": "RR",
+            "effectId": "689549e631f4f93ecf618a215c628bd1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1223",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SSP",
+            "cardIndexEn": "57",
+            "nameEn": "Pikachu ex"
+          },
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "221",
+            "cardName": "皮卡丘ex",
+            "rarity": "SR",
+            "effectId": "689549e631f4f93ecf618a215c628bd1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1223",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SSP",
+            "cardIndexEn": "57",
+            "nameEn": "Pikachu ex"
+          },
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "245",
+            "cardName": "皮卡丘ex",
+            "rarity": "SAR",
+            "effectId": "689549e631f4f93ecf618a215c628bd1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1223",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SSP",
+            "cardIndexEn": "57",
+            "nameEn": "Pikachu ex"
+          },
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "260",
+            "cardName": "皮卡丘ex",
+            "rarity": "UR",
+            "effectId": "689549e631f4f93ecf618a215c628bd1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1223",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SSP",
+            "cardIndexEn": "57",
+            "nameEn": "Pikachu ex"
+          }
+        ],
+        "setCodeEn": "SSP",
+        "cardIndexEn": "57",
+        "nameEn": "Pikachu ex"
+      },
+      "image": "./assets/cards/pikachu.png"
+    },
+    "mew": {
+      "setCode": "151C",
+      "cardIndex": "151",
+      "name": "梦幻ex",
+      "effectId": "49669fcf461deacebeb5755c11ec51f1",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "梦幻ex",
+        "cardType": "Pokemon",
+        "mechanic": "ex",
+        "label": null,
+        "description": "特性: 再起动\n在自己的回合可以使用1次。从牌库上方抽取卡牌，直到自己的手牌变为3张为止。\n\n【无】【无】【无】 基因侵入 \n选择对手战斗宝可梦所拥有的1个招式，作为这个招式使用。\n\n",
+        "yorenCode": "Y1191",
+        "pokemonAttr": {
+          "energyType": "P",
+          "stage": "Basic",
+          "hp": 180,
+          "ability": [
+            {
+              "name": "再起动",
+              "text": "在自己的回合可以使用1次。从牌库上方抽取卡牌，直到自己的手牌变为3张为止。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "D",
+            "value": "×2"
+          },
+          "resistance": {
+            "energy": "F",
+            "value": "-30"
+          },
+          "retreatCost": 0,
+          "attack": [
+            {
+              "name": "基因侵入",
+              "text": "选择对手战斗宝可梦所拥有的1个招式，作为这个招式使用。",
+              "cost": "CCC",
+              "damage": "",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "151C",
+        "cardIndex": "151",
+        "setCardsNum": "",
+        "artist": "aky CG Works",
+        "rarity": "RR",
+        "releaseDate": "2025-01-16T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "49669fcf461deacebeb5755c11ec51f1",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVM2cC",
+            "cardIndex": "003",
+            "cardName": "梦幻ex",
+            "rarity": "无标记",
+            "effectId": "49669fcf461deacebeb5755c11ec51f1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1191",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "MEW",
+            "cardIndexEn": "151",
+            "nameEn": "Mew ex"
+          },
+          {
+            "setCode": "CSVM1bC",
+            "cardIndex": "004",
+            "cardName": "梦幻ex",
+            "rarity": "无标记",
+            "effectId": "49669fcf461deacebeb5755c11ec51f1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1191",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "MEW",
+            "cardIndexEn": "151",
+            "nameEn": "Mew ex"
+          },
+          {
+            "setCode": "CSVL2C",
+            "cardIndex": "029",
+            "cardName": "梦幻ex",
+            "rarity": "无标记",
+            "effectId": "49669fcf461deacebeb5755c11ec51f1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1191",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "MEW",
+            "cardIndexEn": "151",
+            "nameEn": "Mew ex"
+          },
+          {
+            "setCode": "CSVL2C",
+            "cardIndex": "127",
+            "cardName": "梦幻ex",
+            "rarity": "无标记",
+            "effectId": "49669fcf461deacebeb5755c11ec51f1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1191",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "MEW",
+            "cardIndexEn": "151",
+            "nameEn": "Mew ex"
+          },
+          {
+            "setCode": "151C",
+            "cardIndex": "151",
+            "cardName": "梦幻ex",
+            "rarity": "RR",
+            "effectId": "49669fcf461deacebeb5755c11ec51f1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1191",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "MEW",
+            "cardIndexEn": "151",
+            "nameEn": "Mew ex"
+          },
+          {
+            "setCode": "151C",
+            "cardIndex": "185",
+            "cardName": "梦幻ex",
+            "rarity": "SR",
+            "effectId": "49669fcf461deacebeb5755c11ec51f1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1191",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "MEW",
+            "cardIndexEn": "151",
+            "nameEn": "Mew ex"
+          },
+          {
+            "setCode": "151C",
+            "cardIndex": "188",
+            "cardName": "梦幻ex",
+            "rarity": "SSR",
+            "effectId": "49669fcf461deacebeb5755c11ec51f1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1191",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "MEW",
+            "cardIndexEn": "151",
+            "nameEn": "Mew ex"
+          },
+          {
+            "setCode": "151C",
+            "cardIndex": "191",
+            "cardName": "梦幻ex",
+            "rarity": "SAR",
+            "effectId": "49669fcf461deacebeb5755c11ec51f1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1191",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "MEW",
+            "cardIndexEn": "151",
+            "nameEn": "Mew ex"
+          },
+          {
+            "setCode": "CSVE1C",
+            "cardIndex": "056",
+            "cardName": "梦幻ex",
+            "rarity": "无标记",
+            "effectId": "49669fcf461deacebeb5755c11ec51f1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1191",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "MEW",
+            "cardIndexEn": "151",
+            "nameEn": "Mew ex"
+          },
+          {
+            "setCode": "151C",
+            "cardIndex": "192",
+            "cardName": "梦幻ex",
+            "rarity": "UR",
+            "effectId": "49669fcf461deacebeb5755c11ec51f1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1191",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "MEW",
+            "cardIndexEn": "151",
+            "nameEn": "Mew ex"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "003",
+            "cardName": "梦幻ex",
+            "rarity": "无标记",
+            "effectId": "49669fcf461deacebeb5755c11ec51f1",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1191",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "MEW",
+            "cardIndexEn": "151",
+            "nameEn": "Mew ex"
+          }
+        ],
+        "setCodeEn": "MEW",
+        "cardIndexEn": "151",
+        "nameEn": "Mew ex"
+      },
+      "image": "./assets/cards/mew.png"
+    },
+    "latias": {
+      "setCode": "CSV9C",
+      "cardIndex": "078",
+      "name": "拉帝亚斯ex",
+      "effectId": "a92ab1fcfe663d2a56b267a34307fad4",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "拉帝亚斯ex",
+        "cardType": "Pokemon",
+        "mechanic": "ex",
+        "label": null,
+        "description": "特性: 天际线\n只要这只宝可梦在场上，自己所有【基础】宝可梦【撤退】所需能量，全部消除。\n\n【超】【超】【无】 无限之刃 200\n在下一个自己的回合，这只宝可梦无法使用招式。\n\n",
+        "yorenCode": "Y1506",
+        "pokemonAttr": {
+          "energyType": "P",
+          "stage": "Basic",
+          "hp": 210,
+          "ability": [
+            {
+              "name": "天际线",
+              "text": "只要这只宝可梦在场上，自己所有【基础】宝可梦【撤退】所需能量，全部消除。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "D",
+            "value": "×2"
+          },
+          "resistance": {
+            "energy": "F",
+            "value": "-30"
+          },
+          "retreatCost": 2,
+          "attack": [
+            {
+              "name": "无限之刃",
+              "text": "在下一个自己的回合，这只宝可梦无法使用招式。",
+              "cost": "PPC",
+              "damage": "200",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV9C",
+        "cardIndex": "078",
+        "setCardsNum": "",
+        "artist": "takuyoa",
+        "rarity": "RR",
+        "releaseDate": "2026-05-14T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "a92ab1fcfe663d2a56b267a34307fad4",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "078",
+            "cardName": "拉帝亚斯ex",
+            "rarity": "RR",
+            "effectId": "a92ab1fcfe663d2a56b267a34307fad4",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1506",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SSP",
+            "cardIndexEn": "76",
+            "nameEn": "Latias ex"
+          },
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "223",
+            "cardName": "拉帝亚斯ex",
+            "rarity": "SR",
+            "effectId": "a92ab1fcfe663d2a56b267a34307fad4",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1506",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SSP",
+            "cardIndexEn": "76",
+            "nameEn": "Latias ex"
+          },
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "247",
+            "cardName": "拉帝亚斯ex",
+            "rarity": "SAR",
+            "effectId": "a92ab1fcfe663d2a56b267a34307fad4",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1506",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SSP",
+            "cardIndexEn": "76",
+            "nameEn": "Latias ex"
+          }
+        ],
+        "setCodeEn": "SSP",
+        "cardIndexEn": "76",
+        "nameEn": "Latias ex"
+      },
+      "image": "./assets/cards/latias.png"
+    },
+    "lillieClefairy": {
+      "setCode": "CSV10C",
+      "cardIndex": "082",
+      "name": "莉莉艾的皮皮ex",
+      "effectId": "c82dc9185c27908490f8a00cfdc75765",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "莉莉艾的皮皮ex",
+        "cardType": "Pokemon",
+        "mechanic": "ex",
+        "label": null,
+        "description": "特性: 妖精领域\n只要这只宝可梦在场上，对手场上所有【龙】宝可梦的弱点全部变为【超】属性。［弱点按「×2」计算伤害。］\n\n【超】【无】 满月回旋曲 20+\n追加造成双方备战宝可梦数量×20伤害。\n\n",
+        "yorenCode": "Y1583",
+        "pokemonAttr": {
+          "energyType": "P",
+          "stage": "Basic",
+          "hp": 190,
+          "ability": [
+            {
+              "name": "妖精领域",
+              "text": "只要这只宝可梦在场上，对手场上所有【龙】宝可梦的弱点全部变为【超】属性。［弱点按「×2」计算伤害。］",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "M",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "满月回旋曲",
+              "text": "追加造成双方备战宝可梦数量×20伤害。",
+              "cost": "PC",
+              "damage": "20+",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV10C",
+        "cardIndex": "082",
+        "setCardsNum": "",
+        "artist": "5ban Graphics",
+        "rarity": "RR",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "I",
+        "effectId": "c82dc9185c27908490f8a00cfdc75765",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "082",
+            "cardName": "莉莉艾的皮皮ex",
+            "rarity": "RR",
+            "effectId": "c82dc9185c27908490f8a00cfdc75765",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1583",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "JTG",
+            "cardIndexEn": "56",
+            "nameEn": "Lillie's Clefairy ex"
+          },
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "238",
+            "cardName": "莉莉艾的皮皮ex",
+            "rarity": "SR",
+            "effectId": "c82dc9185c27908490f8a00cfdc75765",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1583",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "JTG",
+            "cardIndexEn": "56",
+            "nameEn": "Lillie's Clefairy ex"
+          },
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "267",
+            "cardName": "莉莉艾的皮皮ex",
+            "rarity": "SAR",
+            "effectId": "c82dc9185c27908490f8a00cfdc75765",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1583",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "JTG",
+            "cardIndexEn": "56",
+            "nameEn": "Lillie's Clefairy ex"
+          }
+        ],
+        "setCodeEn": "JTG",
+        "cardIndexEn": "56",
+        "nameEn": "Lillie's Clefairy ex"
+      },
+      "image": "./assets/cards/lillieClefairy.png"
+    },
+    "genesectPlain": {
+      "setCode": "CSV9C",
+      "cardIndex": "133",
+      "name": "盖诺赛克特",
+      "effectId": "cd6b5456da3f4e586959e20ca1b413a0",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "盖诺赛克特",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "特性: ACE消除器\n如果这只宝可梦身上放有「宝可梦道具」的话，则对手无法从手牌使出「【ACE SPEC】」卡牌。\n\n【钢】【无】【无】 磁力爆破 100\n\n\n",
+        "yorenCode": "P649",
+        "pokemonAttr": {
+          "energyType": "M",
+          "stage": "Basic",
+          "hp": 110,
+          "ability": [
+            {
+              "name": "ACE消除器",
+              "text": "如果这只宝可梦身上放有「宝可梦道具」的话，则对手无法从手牌使出「【ACE SPEC】」卡牌。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "R",
+            "value": "×2"
+          },
+          "resistance": {
+            "energy": "G",
+            "value": "-30"
+          },
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "磁力爆破",
+              "text": "",
+              "cost": "MCC",
+              "damage": "100",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV9C",
+        "cardIndex": "133",
+        "setCardsNum": "",
+        "artist": "Kazumasa Yasukuni",
+        "rarity": "U",
+        "releaseDate": "2026-05-14T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "cd6b5456da3f4e586959e20ca1b413a0",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "415",
+            "cardName": "盖诺赛克特",
+            "rarity": "无标记",
+            "effectId": "cd6b5456da3f4e586959e20ca1b413a0",
+            "cardType": "Pokemon",
+            "yorenCode": "P649",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SFA",
+            "cardIndexEn": "40",
+            "nameEn": "Genesect"
+          },
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "133",
+            "cardName": "盖诺赛克特",
+            "rarity": "U",
+            "effectId": "cd6b5456da3f4e586959e20ca1b413a0",
+            "cardType": "Pokemon",
+            "yorenCode": "P649",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SFA",
+            "cardIndexEn": "40",
+            "nameEn": "Genesect"
+          }
+        ],
+        "setCodeEn": "SFA",
+        "cardIndexEn": "40",
+        "nameEn": "Genesect"
+      },
+      "image": "./assets/cards/genesectPlain.png"
+    },
+    "prime": {
+      "setCode": "CSVM2cC",
+      "cardIndex": "018",
+      "name": "顶尖捕捉器",
+      "effectId": "4ec261453212280d0eb03ed8254ca97f",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "顶尖捕捉器",
+        "cardType": "Item",
+        "mechanic": "ACE SPEC",
+        "label": null,
+        "description": "选择对手的1只备战宝可梦，将其与战斗宝可梦互换。然后，将自己的战斗宝可梦与备战宝可梦互换。",
+        "yorenCode": "Y1406",
+        "pokemonAttr": null,
+        "setCode": "CSVM2cC",
+        "cardIndex": "018",
+        "setCardsNum": "",
+        "artist": "Toyste Beach",
+        "rarity": "无标记",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "4ec261453212280d0eb03ed8254ca97f",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVM2aC",
+            "cardIndex": "021",
+            "cardName": "顶尖捕捉器",
+            "rarity": "无标记",
+            "effectId": "4ec261453212280d0eb03ed8254ca97f",
+            "cardType": "Item",
+            "yorenCode": "Y1406",
+            "is": [
+              "ACE SPEC"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "157",
+            "nameEn": "Prime Catcher"
+          },
+          {
+            "setCode": "CSVM2cC",
+            "cardIndex": "018",
+            "cardName": "顶尖捕捉器",
+            "rarity": "无标记",
+            "effectId": "4ec261453212280d0eb03ed8254ca97f",
+            "cardType": "Item",
+            "yorenCode": "Y1406",
+            "is": [
+              "ACE SPEC"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "157",
+            "nameEn": "Prime Catcher"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "168",
+            "cardName": "顶尖捕捉器",
+            "rarity": "ACE",
+            "effectId": "4ec261453212280d0eb03ed8254ca97f",
+            "cardType": "Item",
+            "yorenCode": "Y1406",
+            "is": [
+              "ACE SPEC"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "157",
+            "nameEn": "Prime Catcher"
+          },
+          {
+            "setCode": "CSV7C",
+            "cardIndex": "180",
+            "cardName": "顶尖捕捉器",
+            "rarity": "ACE",
+            "effectId": "4ec261453212280d0eb03ed8254ca97f",
+            "cardType": "Item",
+            "yorenCode": "Y1406",
+            "is": [
+              "ACE SPEC"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "157",
+            "nameEn": "Prime Catcher"
+          }
+        ],
+        "setCodeEn": "TEF",
+        "cardIndexEn": "157",
+        "nameEn": "Prime Catcher"
+      },
+      "image": "./assets/cards/prime.png"
+    },
+    "expShare": {
+      "setCode": "CSVH5C",
+      "cardIndex": "046",
+      "name": "学习装置",
+      "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "学习装置",
+        "cardType": "Tool",
+        "mechanic": null,
+        "label": null,
+        "description": "每当自己的战斗宝可梦，受到对手宝可梦的招式的伤害而【昏厥】时，可选择该战斗宝可梦身上附着的1张基本能量，转附于身上放有这张卡牌的宝可梦身上。",
+        "yorenCode": "Y37",
+        "pokemonAttr": null,
+        "setCode": "CSVH5C",
+        "cardIndex": "046",
+        "setCardsNum": "",
+        "artist": "Toyste Beach",
+        "rarity": "无标记",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVH6C",
+            "cardIndex": "040",
+            "cardName": "学习装置",
+            "rarity": "无标记",
+            "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+            "cardType": "Tool",
+            "yorenCode": "Y37",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "118",
+            "nameEn": "Exp. Share"
+          },
+          {
+            "setCode": "CSVH5C",
+            "cardIndex": "046",
+            "cardName": "学习装置",
+            "rarity": "无标记",
+            "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+            "cardType": "Tool",
+            "yorenCode": "Y37",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "118",
+            "nameEn": "Exp. Share"
+          },
+          {
+            "setCode": "CSVM2bC",
+            "cardIndex": "019",
+            "cardName": "学习装置",
+            "rarity": "无标记",
+            "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+            "cardType": "Tool",
+            "yorenCode": "Y37",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "118",
+            "nameEn": "Exp. Share"
+          },
+          {
+            "setCode": "CSVM1cC",
+            "cardIndex": "016",
+            "cardName": "学习装置",
+            "rarity": "无标记",
+            "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+            "cardType": "Tool",
+            "yorenCode": "Y37",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "118",
+            "nameEn": "Exp. Share"
+          },
+          {
+            "setCode": "CSVE2C",
+            "cardIndex": "165",
+            "cardName": "学习装置",
+            "rarity": "无标记",
+            "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+            "cardType": "Tool",
+            "yorenCode": "Y37",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "118",
+            "nameEn": "Exp. Share"
+          },
+          {
+            "setCode": "CSVH2C",
+            "cardIndex": "048",
+            "cardName": "学习装置",
+            "rarity": "无标记",
+            "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+            "cardType": "Tool",
+            "yorenCode": "Y37",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "118",
+            "nameEn": "Exp. Share"
+          },
+          {
+            "setCode": "CSVH2aC",
+            "cardIndex": "013",
+            "cardName": "学习装置",
+            "rarity": "无标记",
+            "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+            "cardType": "Tool",
+            "yorenCode": "Y37",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "118",
+            "nameEn": "Exp. Share"
+          },
+          {
+            "setCode": "CSVE1C",
+            "cardIndex": "129",
+            "cardName": "学习装置",
+            "rarity": "无标记",
+            "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+            "cardType": "Tool",
+            "yorenCode": "Y37",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "118",
+            "nameEn": "Exp. Share"
+          },
+          {
+            "setCode": "CSV1C",
+            "cardIndex": "115",
+            "cardName": "学习装置",
+            "rarity": "U",
+            "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+            "cardType": "Tool",
+            "yorenCode": "Y37",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "118",
+            "nameEn": "Exp. Share"
+          },
+          {
+            "setCode": "CSVH1C",
+            "cardIndex": "048",
+            "cardName": "学习装置",
+            "rarity": "无标记",
+            "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+            "cardType": "Tool",
+            "yorenCode": "Y37",
+            "is": [
+              "Single Strike"
+            ],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "118",
+            "nameEn": "Exp. Share"
+          },
+          {
+            "setCode": "CSVH1aC",
+            "cardIndex": "014",
+            "cardName": "学习装置",
+            "rarity": "无标记",
+            "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+            "cardType": "Tool",
+            "yorenCode": "Y37",
+            "is": [
+              "Single Strike"
+            ],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "118",
+            "nameEn": "Exp. Share"
+          },
+          {
+            "setCode": "CS5DC",
+            "cardIndex": "134",
+            "cardName": "学习装置",
+            "rarity": "无标记",
+            "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+            "cardType": "Tool",
+            "yorenCode": "Y37",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "118",
+            "nameEn": "Exp. Share"
+          },
+          {
+            "setCode": "CS4DaC",
+            "cardIndex": "383",
+            "cardName": "学习装置",
+            "rarity": "无标记",
+            "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+            "cardType": "Tool",
+            "yorenCode": "Y37",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "118",
+            "nameEn": "Exp. Share"
+          },
+          {
+            "setCode": "CS3DC",
+            "cardIndex": "144",
+            "cardName": "学习装置",
+            "rarity": "无标记",
+            "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+            "cardType": "Tool",
+            "yorenCode": "Y37",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "118",
+            "nameEn": "Exp. Share"
+          },
+          {
+            "setCode": "CS3aC",
+            "cardIndex": "112",
+            "cardName": "学习装置",
+            "rarity": "U",
+            "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+            "cardType": "Tool",
+            "yorenCode": "Y37",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "118",
+            "nameEn": "Exp. Share"
+          },
+          {
+            "setCode": "CS3aC",
+            "cardIndex": "183",
+            "cardName": "学习装置",
+            "rarity": "UR",
+            "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+            "cardType": "Tool",
+            "yorenCode": "Y37",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "118",
+            "nameEn": "Exp. Share"
+          },
+          {
+            "setCode": "CSBC",
+            "cardIndex": "013",
+            "cardName": "学习装置",
+            "rarity": "无标记",
+            "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+            "cardType": "Tool",
+            "yorenCode": "Y37",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "118",
+            "nameEn": "Exp. Share"
+          },
+          {
+            "setCode": "CSMPnC",
+            "cardIndex": "008",
+            "cardName": "学习装置",
+            "rarity": "无标记",
+            "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+            "cardType": "Tool",
+            "yorenCode": "Y37",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "118",
+            "nameEn": "Exp. Share"
+          },
+          {
+            "setCode": "CSMPgC",
+            "cardIndex": "016",
+            "cardName": "学习装置",
+            "rarity": "无标记",
+            "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+            "cardType": "Tool",
+            "yorenCode": "Y37",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "118",
+            "nameEn": "Exp. Share"
+          },
+          {
+            "setCode": "CSM2DC",
+            "cardIndex": "277",
+            "cardName": "学习装置",
+            "rarity": "无标记",
+            "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+            "cardType": "Tool",
+            "yorenCode": "Y37",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "118",
+            "nameEn": "Exp. Share"
+          },
+          {
+            "setCode": "CSM1DC",
+            "cardIndex": "268",
+            "cardName": "学习装置",
+            "rarity": "无标记",
+            "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+            "cardType": "Tool",
+            "yorenCode": "Y37",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "118",
+            "nameEn": "Exp. Share"
+          },
+          {
+            "setCode": "CSM1aC",
+            "cardIndex": "130",
+            "cardName": "学习装置",
+            "rarity": "U",
+            "effectId": "40d67cc66ad153ee1d54c6213c50b4a1",
+            "cardType": "Tool",
+            "yorenCode": "Y37",
+            "is": [],
+            "setCodeEn": "SUM",
+            "cardIndexEn": "118",
+            "nameEn": "Exp. Share"
+          }
+        ],
+        "setCodeEn": "SUM",
+        "cardIndexEn": "118",
+        "nameEn": "Exp. Share"
+      },
+      "image": "./assets/cards/expShare.png"
+    },
+    "braveryCharm": {
+      "setCode": "CSV8C",
+      "cardIndex": "260",
+      "name": "勇气护符",
+      "effectId": "d1c2f018a644e662f2b6895fdfc29281",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "勇气护符",
+        "cardType": "Tool",
+        "mechanic": null,
+        "label": null,
+        "description": "身上放有这张卡牌的【基础】宝可梦的最大HP「+50」。",
+        "yorenCode": "Y1211",
+        "pokemonAttr": null,
+        "setCode": "CSV8C",
+        "cardIndex": "260",
+        "setCardsNum": "",
+        "artist": "Toyste Beach",
+        "rarity": "UR",
+        "releaseDate": "2026-03-12T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "d1c2f018a644e662f2b6895fdfc29281",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVH5aC",
+            "cardIndex": "016",
+            "cardName": "勇气护符",
+            "rarity": "无标记",
+            "effectId": "d1c2f018a644e662f2b6895fdfc29281",
+            "cardType": "Tool",
+            "yorenCode": "Y1211",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "173",
+            "nameEn": "Bravery Charm"
+          },
+          {
+            "setCode": "CSVM2aC",
+            "cardIndex": "024",
+            "cardName": "勇气护符",
+            "rarity": "无标记",
+            "effectId": "d1c2f018a644e662f2b6895fdfc29281",
+            "cardType": "Tool",
+            "yorenCode": "Y1211",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "173",
+            "nameEn": "Bravery Charm"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "295",
+            "cardName": "勇气护符",
+            "rarity": "无标记",
+            "effectId": "d1c2f018a644e662f2b6895fdfc29281",
+            "cardType": "Tool",
+            "yorenCode": "Y1211",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "173",
+            "nameEn": "Bravery Charm"
+          },
+          {
+            "setCode": "CSVH4aC",
+            "cardIndex": "014",
+            "cardName": "勇气护符",
+            "rarity": "无标记",
+            "effectId": "d1c2f018a644e662f2b6895fdfc29281",
+            "cardType": "Tool",
+            "yorenCode": "Y1211",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "173",
+            "nameEn": "Bravery Charm"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "260",
+            "cardName": "勇气护符",
+            "rarity": "UR",
+            "effectId": "d1c2f018a644e662f2b6895fdfc29281",
+            "cardType": "Tool",
+            "yorenCode": "Y1211",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "173",
+            "nameEn": "Bravery Charm"
+          },
+          {
+            "setCode": "CSVM1bC",
+            "cardIndex": "024",
+            "cardName": "勇气护符",
+            "rarity": "无标记",
+            "effectId": "d1c2f018a644e662f2b6895fdfc29281",
+            "cardType": "Tool",
+            "yorenCode": "Y1211",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "173",
+            "nameEn": "Bravery Charm"
+          },
+          {
+            "setCode": "CSVM1cC",
+            "cardIndex": "021",
+            "cardName": "勇气护符",
+            "rarity": "无标记",
+            "effectId": "d1c2f018a644e662f2b6895fdfc29281",
+            "cardType": "Tool",
+            "yorenCode": "Y1211",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "173",
+            "nameEn": "Bravery Charm"
+          },
+          {
+            "setCode": "CSVH3C",
+            "cardIndex": "049",
+            "cardName": "勇气护符",
+            "rarity": "无标记",
+            "effectId": "d1c2f018a644e662f2b6895fdfc29281",
+            "cardType": "Tool",
+            "yorenCode": "Y1211",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "173",
+            "nameEn": "Bravery Charm"
+          },
+          {
+            "setCode": "CSVE2C",
+            "cardIndex": "170",
+            "cardName": "勇气护符",
+            "rarity": "无标记",
+            "effectId": "d1c2f018a644e662f2b6895fdfc29281",
+            "cardType": "Tool",
+            "yorenCode": "Y1211",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "173",
+            "nameEn": "Bravery Charm"
+          },
+          {
+            "setCode": "CSVE2pC",
+            "cardIndex": "010",
+            "cardName": "勇气护符",
+            "rarity": "无标记",
+            "effectId": "d1c2f018a644e662f2b6895fdfc29281",
+            "cardType": "Tool",
+            "yorenCode": "Y1211",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "173",
+            "nameEn": "Bravery Charm"
+          },
+          {
+            "setCode": "CSV1C",
+            "cardIndex": "118",
+            "cardName": "勇气护符",
+            "rarity": "U",
+            "effectId": "d1c2f018a644e662f2b6895fdfc29281",
+            "cardType": "Tool",
+            "yorenCode": "Y1211",
+            "is": [],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "173",
+            "nameEn": "Bravery Charm"
+          },
+          {
+            "setCode": "CSVH1aC",
+            "cardIndex": "017",
+            "cardName": "勇气护符",
+            "rarity": "无标记",
+            "effectId": "d1c2f018a644e662f2b6895fdfc29281",
+            "cardType": "Tool",
+            "yorenCode": "Y1211",
+            "is": [
+              "Single Strike"
+            ],
+            "setCodeEn": "PAL",
+            "cardIndexEn": "173",
+            "nameEn": "Bravery Charm"
+          }
+        ],
+        "setCodeEn": "PAL",
+        "cardIndexEn": "173",
+        "nameEn": "Bravery Charm"
+      },
+      "image": "./assets/cards/braveryCharm.png"
+    },
+    "futureBooster": {
+      "setCode": "CSV6C",
+      "cardIndex": "119",
+      "name": "驱劲能量 未来",
+      "effectId": "54920a273edba38ce45f3bc8f6e8ff25",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "驱劲能量 未来",
+        "cardType": "Tool",
+        "mechanic": null,
+        "label": [
+          "Future"
+        ],
+        "description": "身上放有这张卡牌的「未来」宝可梦，【撤退】所需能量全部消除，所使用的招式，给对手的战斗宝可梦造成的伤害「+20」。",
+        "yorenCode": "Y1374",
+        "pokemonAttr": null,
+        "setCode": "CSV6C",
+        "cardIndex": "119",
+        "setCardsNum": "",
+        "artist": "5ban Graphics",
+        "rarity": "U",
+        "releaseDate": "2025-11-06T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "54920a273edba38ce45f3bc8f6e8ff25",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "178",
+            "cardName": "驱劲能量 未来",
+            "rarity": "U",
+            "effectId": "54920a273edba38ce45f3bc8f6e8ff25",
+            "cardType": "Tool",
+            "yorenCode": "Y1374",
+            "is": [
+              "Future"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "149",
+            "nameEn": "Future Booster Energy Capsule"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "257",
+            "cardName": "驱劲能量 未来",
+            "rarity": "无标记",
+            "effectId": "54920a273edba38ce45f3bc8f6e8ff25",
+            "cardType": "Tool",
+            "yorenCode": "Y1374",
+            "is": [
+              "Future"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "149",
+            "nameEn": "Future Booster Energy Capsule"
+          },
+          {
+            "setCode": "CSVH4C",
+            "cardIndex": "044",
+            "cardName": "驱劲能量 未来",
+            "rarity": "无标记",
+            "effectId": "54920a273edba38ce45f3bc8f6e8ff25",
+            "cardType": "Tool",
+            "yorenCode": "Y1374",
+            "is": [
+              "Future"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "149",
+            "nameEn": "Future Booster Energy Capsule"
+          },
+          {
+            "setCode": "CSVM1cC",
+            "cardIndex": "018",
+            "cardName": "驱劲能量 未来",
+            "rarity": "无标记",
+            "effectId": "54920a273edba38ce45f3bc8f6e8ff25",
+            "cardType": "Tool",
+            "yorenCode": "Y1374",
+            "is": [
+              "Future"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "149",
+            "nameEn": "Future Booster Energy Capsule"
+          },
+          {
+            "setCode": "CSV6C",
+            "cardIndex": "119",
+            "cardName": "驱劲能量 未来",
+            "rarity": "U",
+            "effectId": "54920a273edba38ce45f3bc8f6e8ff25",
+            "cardType": "Tool",
+            "yorenCode": "Y1374",
+            "is": [
+              "Future"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "149",
+            "nameEn": "Future Booster Energy Capsule"
+          }
+        ],
+        "setCodeEn": "TEF",
+        "cardIndexEn": "149",
+        "nameEn": "Future Booster Energy Capsule"
+      },
+      "image": "./assets/cards/futureBooster.png"
     }
   }
 }

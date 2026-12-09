@@ -61,6 +61,20 @@ export const CARDS={
  lightning:T('基本雷能量','energy','提供1个雷能量。',{energy:'L',basic:true,type:'L'}),
  metal:T('基本钢能量','energy','提供1个钢能量。',{energy:'M',basic:true,type:'M'}),
  water:T('基本水能量','energy','提供1个水能量。',{energy:'W',basic:true,type:'W'}),
+ ironLeaves:P('铁斑叶ex','SVP',1010,'G',220,0,null,1,[A('棱镜利刃','GGC',180,'nextLock')],B('快速游标','vernier','从手牌放入备战区时可换入战斗场，将己方场上任意数量能量转附给自己。'),{weak:'R',ex:true,future:true}),
+ galvantula:P('电蜘蛛','CSV8C',596,'G',100,1,'电电虫',1,[A('麻麻网','GC',50,'shockingWeb')],B('复眼','compound','对拥有特性的对手战斗宝可梦造成伤害增加50。'),{weak:'R'}),
+ miraidon:P('密勒顿ex','CSV1C',1008,'L',220,0,null,1,[A('光子引爆','LLC',220,'nextLock')],B('串联装置','tandem','每回合1次，检索最多2只雷属性基础宝可梦直接放入备战区并洗牌。'),{weak:'F',ex:true}),
+ ironHands:P('铁臂膀ex','CSV6C',992,'L',230,0,null,4,[A('臂膀压制','LLC',160),A('多谢款待','LCCC',120,'amp')],null,{weak:'F',ex:true,future:true}),
+ joltik:P('电电虫','CBB5C',595,'L',30,0,null,1,[A('电电充能','C',0,'joltCharge')],null,{weak:'F'}),
+ pikachu:P('皮卡丘ex','CSV9C',25,'L',200,0,null,1,[A('黄晶伏特','GLM',300,'discard3')],B('顽强之心','endure','满HP受到招式伤害昏厥时，改为剩余10HP。'),{weak:'F',ex:true,tera:true}),
+ mew:P('梦幻ex','151C',151,'P',180,0,null,0,[A('基因侵入','CCC',0,'copy')],B('再起动','restart','每回合1次抽牌直到手牌3张。'),{weak:'D',resist:'F',ex:true}),
+ latias:P('拉帝亚斯ex','CSV9C',380,'P',210,0,null,2,[A('无限之刃','PPC',200,'nextLock')],B('天际线','skyline','己方基础宝可梦撤退费用全免。'),{weak:'D',resist:'F',ex:true}),
+ lillieClefairy:P('莉莉艾的皮皮ex','CSV10C',35,'P',190,0,null,1,[A('满月回旋曲','PC',20,'fullMoon')],B('妖精领域','fairyZone','对手龙属性宝可梦弱点变为超×2。'),{weak:'M',ex:true}),
+ genesectPlain:P('盖诺赛克特','CSV9C',649,'M',110,0,null,1,[A('磁力爆破','MCC',100)],B('ACE消除器','aceCancel','附有道具时，对手不能从手牌使出ACE SPEC。'),{weak:'R',resist:'G'}),
+ prime:T('顶尖捕捉器','item','交换对方战斗宝可梦后，交换自己战斗宝可梦。',{ace:true}),
+ expShare:T('学习装置','tool','己方战斗宝可梦受到对手招式伤害昏厥时，可将它的1张基本能量转附给携带者。'),
+ braveryCharm:T('勇气护符','tool','携带者为基础宝可梦时，最大HP增加50。'),
+ futureBooster:T('驱劲能量 未来','tool','未来宝可梦撤退费用全免，对对方战斗场的招式伤害增加20。'),
  crispin:T('赤松','supporter','从牌库选择属性各不相同的基本能量最多2张，展示后将其中1张加入手牌，剩余的附着给自己的宝可梦，之后洗牌。'),
  jamming:T('阻碍之塔','stadium','双方所有宝可梦身上附着的宝可梦道具的效果全部消除。'),
  hammer:T('粉碎之锤','item','投1次硬币，正面则弃掉对手场上1只宝可梦身上的1个能量。'),
@@ -116,7 +130,8 @@ export const DECKS=[
  {id:'preset-festival',name:'祭典乐舞',subtitle:'朋友环 · 咚咚大鼓',color:'grass',ace:'stamp',list:{applinDragon:2,applinGrass:2,shaymin:1,grookey:4,dipplin:3,thwackey:4,goldeen:2,psyduckPromo:1,seaking:1,iono:1,boss:2,lana:1,kieran:3,blackbelt:1,lillie:4,grounds:4,picnic:1,poffin:4,stamp:1,bug:3,stretcher:1,pad:4,balloon:1,vitality:1,brave:2,grass:5,jet:1}},
  {id:'preset-dragapult',name:'多龙巴鲁托',subtitle:'幻影潜袭 · 侦察指令',color:'dragon',ace:'stamp',list:{budew:2,munkidoriCSV8:2,hawlucha:1,fezCSV8:1,dreepy:4,drakloak:4,dragapult:3,iono:3,boss:3,crispin:3,lillie:4,jamming:2,catcher:2,ultra:3,hammer:3,poffin:4,stamp:1,stretcher:2,pad:4,dark:3,fire:3,psychic:3}},
  {id:'preset-froslass',name:'雪妖女',subtitle:'冻结帷幕 · 庞克泵感',color:'grass',ace:'secretbox',list:{budew:1,maractus:1,snorunt:3,froslass:2,munkidoriCSV8:4,marnieImpidimp:3,marnieMorgrem:2,marnieGrimmsnarl:2,bloodmoon:1,arven:4,iono:3,boss:3,lillie:4,spikemuth:3,nest:1,candy:1,catcher:2,rod:1,poffin:1,secretbox:1,stretcher:2,pad:2,balloon:1,tmTurbo:1,tm:1,tmDevo:1,dark:9}},
- {id:'preset-gholdengo',name:'赛富豪',subtitle:'淘金潮 · 嘉奖硬币',color:'grass',ace:'energypro',list:{togepi:1,munkidoriM2c:1,gimmighoul:4,togekiss:1,fezM2c:1,genesect:2,galarMeowth:1,gholdengo:4,arven:3,boss:3,turo:1,cipher:4,artazon:1,levincia:1,nest:3,candy:1,pokegear:1,picnic:1,superretrieval:4,vessel:1,poffin:4,stretcher:1,energypro:1,pad:1,balloon:3,dark:1,fighting:1,fire:1,grass:1,lightning:2,metal:3,psychic:1,water:1}}
+ {id:'preset-gholdengo',name:'赛富豪',subtitle:'淘金潮 · 嘉奖硬币',color:'grass',ace:'energypro',list:{togepi:1,munkidoriM2c:1,gimmighoul:4,togekiss:1,fezM2c:1,genesect:2,galarMeowth:1,gholdengo:4,arven:3,boss:3,turo:1,cipher:4,artazon:1,levincia:1,nest:3,candy:1,pokegear:1,picnic:1,superretrieval:4,vessel:1,poffin:4,stretcher:1,energypro:1,pad:1,balloon:3,dark:1,fighting:1,fire:1,grass:1,lightning:2,metal:3,psychic:1,water:1}},
+ {id:'preset-joltik',name:'电电虫',subtitle:'电电充能 · 多谢款待',color:'grass',ace:'prime',list:{ironLeaves:1,galvantula:1,miraidon:2,ironHands:2,joltik:2,pikachu:2,mew:1,latias:1,lillieClefairy:1,fezCSV8:1,genesectPlain:1,bloodmoon:1,arven:4,iono:1,boss:4,crispin:4,nest:4,ultra:3,pokegear:3,vessel:1,prime:1,stretcher:1,expShare:1,braveryCharm:1,balloon:1,futureBooster:1,grass:5,lightning:5,metal:2,psychic:2}}
 ];
 export const TYPES={R:'火',G:'草',W:'水',D:'恶',P:'超',L:'雷',F:'斗',M:'钢',C:'无色',N:'龙'};
 export const KIND={pokemon:'宝可梦',supporter:'支援者',item:'物品',tool:'宝可梦道具',stadium:'竞技场',energy:'能量'};

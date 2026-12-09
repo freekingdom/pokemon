@@ -1756,5 +1756,322 @@ export const CARD_PRINTS = {
     "image": "./assets/cards/water.png",
     "sourceUrl": "https://tcg.mik.moe/card/SVP/WAT",
     "rawText": ""
+  },
+  "ironLeaves": {
+    "name": "铁斑叶ex",
+    "set": "SVP",
+    "cardIndex": "223",
+    "image": "./assets/cards/ironLeaves.png",
+    "sourceUrl": "https://tcg.mik.moe/card/SVP/223",
+    "rawText": "特性: 快速游标\n在自己的回合，当将这张卡牌从手牌使出放于备战区时，可使用1次。将这只宝可梦与战斗宝可梦互换。如果成功执行互换了的话，则选择任意数量的自己场上宝可梦身上附着的能量，转附于这只宝可梦身上。\n\n【草】【草】【无】 棱镜利刃 180\n在下一个自己的回合，这只宝可梦无法使用招式。\n\n",
+    "hp": 220,
+    "type": "G",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "R",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "棱镜利刃",
+        "cost": "GGC",
+        "damageText": "180",
+        "damageBase": 180,
+        "text": "在下一个自己的回合，这只宝可梦无法使用招式。"
+      }
+    ],
+    "ability": {
+      "name": "快速游标",
+      "text": "在自己的回合，当将这张卡牌从手牌使出放于备战区时，可使用1次。将这只宝可梦与战斗宝可梦互换。如果成功执行互换了的话，则选择任意数量的自己场上宝可梦身上附着的能量，转附于这只宝可梦身上。"
+    }
+  },
+  "galvantula": {
+    "name": "电蜘蛛",
+    "set": "CSV8C",
+    "cardIndex": "010",
+    "image": "./assets/cards/galvantula.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV8C/010",
+    "rawText": "特性: 复眼\n这只宝可梦所使用的招式，给对手战斗场上的拥有特性的宝可梦造成的伤害「+50」。\n\n【草】【无】 麻麻网 50+\n如果这只宝可梦身上附着了【雷】能量的话，则追加造成80伤害。\n\n",
+    "hp": 100,
+    "type": "G",
+    "stage": 1,
+    "from": "电电虫",
+    "retreat": 1,
+    "weak": "R",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "麻麻网",
+        "cost": "GC",
+        "damageText": "50+",
+        "damageBase": 50,
+        "text": "如果这只宝可梦身上附着了【雷】能量的话，则追加造成80伤害。"
+      }
+    ],
+    "ability": {
+      "name": "复眼",
+      "text": "这只宝可梦所使用的招式，给对手战斗场上的拥有特性的宝可梦造成的伤害「+50」。"
+    }
+  },
+  "miraidon": {
+    "name": "密勒顿ex",
+    "set": "CSV1C",
+    "cardIndex": "050",
+    "image": "./assets/cards/miraidon.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV1C/050",
+    "rawText": "特性: 串联装置\n在自己的回合可以使用1次。选择自己牌库中最多2张【雷】属性的【基础】宝可梦，放于备战区。并重洗牌库。\n\n【雷】【雷】【无】 光子引爆 220\n在下一个自己的回合，这只宝可梦无法使用招式。\n\n",
+    "hp": 220,
+    "type": "L",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "F",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "光子引爆",
+        "cost": "LLC",
+        "damageText": "220",
+        "damageBase": 220,
+        "text": "在下一个自己的回合，这只宝可梦无法使用招式。"
+      }
+    ],
+    "ability": {
+      "name": "串联装置",
+      "text": "在自己的回合可以使用1次。选择自己牌库中最多2张【雷】属性的【基础】宝可梦，放于备战区。并重洗牌库。"
+    }
+  },
+  "ironHands": {
+    "name": "铁臂膀ex",
+    "set": "CSV6C",
+    "cardIndex": "051",
+    "image": "./assets/cards/ironHands.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV6C/051",
+    "rawText": "【雷】【雷】【无】 臂膀压制 160\n\n\n【雷】【无】【无】【无】 多谢款待 120\n如果因为这个招式的伤害，对手的宝可梦【昏厥】的话，则多拿取1张奖赏卡。\n\n",
+    "hp": 230,
+    "type": "L",
+    "stage": 0,
+    "from": null,
+    "retreat": 4,
+    "weak": "F",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "臂膀压制",
+        "cost": "LLC",
+        "damageText": "160",
+        "damageBase": 160,
+        "text": ""
+      },
+      {
+        "name": "多谢款待",
+        "cost": "LCCC",
+        "damageText": "120",
+        "damageBase": 120,
+        "text": "如果因为这个招式的伤害，对手的宝可梦【昏厥】的话，则多拿取1张奖赏卡。"
+      }
+    ],
+    "ability": null
+  },
+  "joltik": {
+    "name": "电电虫",
+    "set": "CBB5C",
+    "cardIndex": "1501",
+    "image": "./assets/cards/joltik.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CBB5C/1501",
+    "rawText": "【无】 电电充能 \n选择自己牌库中的「基本【草】能量」和「基本【雷】能量」各最多2张，以任意方式附着于自己宝可梦身上。并重洗牌库。\n\n",
+    "hp": 30,
+    "type": "L",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "F",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "电电充能",
+        "cost": "C",
+        "damageText": "",
+        "damageBase": null,
+        "text": "选择自己牌库中的「基本【草】能量」和「基本【雷】能量」各最多2张，以任意方式附着于自己宝可梦身上。并重洗牌库。"
+      }
+    ],
+    "ability": null
+  },
+  "pikachu": {
+    "name": "皮卡丘ex",
+    "set": "CSV9C",
+    "cardIndex": "054",
+    "image": "./assets/cards/pikachu.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9C/054",
+    "rawText": "特性: 顽强之心\n当这只宝可梦的HP为全满的状态下，这只宝可梦受到招式的伤害而【昏厥】时，这只宝可梦不会【昏厥】，而是以剩余HP为「10」的状态留在场上。\n\n【草】【雷】【钢】 黄晶伏特 300\n选择这只宝可梦身上附着的3个能量，放于弃牌区。\n\n",
+    "hp": 200,
+    "type": "L",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "F",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "黄晶伏特",
+        "cost": "GLM",
+        "damageText": "300",
+        "damageBase": 300,
+        "text": "选择这只宝可梦身上附着的3个能量，放于弃牌区。"
+      }
+    ],
+    "ability": {
+      "name": "顽强之心",
+      "text": "当这只宝可梦的HP为全满的状态下，这只宝可梦受到招式的伤害而【昏厥】时，这只宝可梦不会【昏厥】，而是以剩余HP为「10」的状态留在场上。"
+    }
+  },
+  "mew": {
+    "name": "梦幻ex",
+    "set": "151C",
+    "cardIndex": "151",
+    "image": "./assets/cards/mew.png",
+    "sourceUrl": "https://tcg.mik.moe/card/151C/151",
+    "rawText": "特性: 再起动\n在自己的回合可以使用1次。从牌库上方抽取卡牌，直到自己的手牌变为3张为止。\n\n【无】【无】【无】 基因侵入 \n选择对手战斗宝可梦所拥有的1个招式，作为这个招式使用。\n\n",
+    "hp": 180,
+    "type": "P",
+    "stage": 0,
+    "from": null,
+    "retreat": 0,
+    "weak": "D",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "基因侵入",
+        "cost": "CCC",
+        "damageText": "",
+        "damageBase": null,
+        "text": "选择对手战斗宝可梦所拥有的1个招式，作为这个招式使用。"
+      }
+    ],
+    "ability": {
+      "name": "再起动",
+      "text": "在自己的回合可以使用1次。从牌库上方抽取卡牌，直到自己的手牌变为3张为止。"
+    }
+  },
+  "latias": {
+    "name": "拉帝亚斯ex",
+    "set": "CSV9C",
+    "cardIndex": "078",
+    "image": "./assets/cards/latias.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9C/078",
+    "rawText": "特性: 天际线\n只要这只宝可梦在场上，自己所有【基础】宝可梦【撤退】所需能量，全部消除。\n\n【超】【超】【无】 无限之刃 200\n在下一个自己的回合，这只宝可梦无法使用招式。\n\n",
+    "hp": 210,
+    "type": "P",
+    "stage": 0,
+    "from": null,
+    "retreat": 2,
+    "weak": "D",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "无限之刃",
+        "cost": "PPC",
+        "damageText": "200",
+        "damageBase": 200,
+        "text": "在下一个自己的回合，这只宝可梦无法使用招式。"
+      }
+    ],
+    "ability": {
+      "name": "天际线",
+      "text": "只要这只宝可梦在场上，自己所有【基础】宝可梦【撤退】所需能量，全部消除。"
+    }
+  },
+  "lillieClefairy": {
+    "name": "莉莉艾的皮皮ex",
+    "set": "CSV10C",
+    "cardIndex": "082",
+    "image": "./assets/cards/lillieClefairy.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10C/082",
+    "rawText": "特性: 妖精领域\n只要这只宝可梦在场上，对手场上所有【龙】宝可梦的弱点全部变为【超】属性。［弱点按「×2」计算伤害。］\n\n【超】【无】 满月回旋曲 20+\n追加造成双方备战宝可梦数量×20伤害。\n\n",
+    "hp": 190,
+    "type": "P",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "M",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "满月回旋曲",
+        "cost": "PC",
+        "damageText": "20+",
+        "damageBase": 20,
+        "text": "追加造成双方备战宝可梦数量×20伤害。"
+      }
+    ],
+    "ability": {
+      "name": "妖精领域",
+      "text": "只要这只宝可梦在场上，对手场上所有【龙】宝可梦的弱点全部变为【超】属性。［弱点按「×2」计算伤害。］"
+    }
+  },
+  "genesectPlain": {
+    "name": "盖诺赛克特",
+    "set": "CSV9C",
+    "cardIndex": "133",
+    "image": "./assets/cards/genesectPlain.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9C/133",
+    "rawText": "特性: ACE消除器\n如果这只宝可梦身上放有「宝可梦道具」的话，则对手无法从手牌使出「【ACE SPEC】」卡牌。\n\n【钢】【无】【无】 磁力爆破 100\n\n\n",
+    "hp": 110,
+    "type": "M",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "R",
+    "resist": "G",
+    "attacks": [
+      {
+        "name": "磁力爆破",
+        "cost": "MCC",
+        "damageText": "100",
+        "damageBase": 100,
+        "text": ""
+      }
+    ],
+    "ability": {
+      "name": "ACE消除器",
+      "text": "如果这只宝可梦身上放有「宝可梦道具」的话，则对手无法从手牌使出「【ACE SPEC】」卡牌。"
+    }
+  },
+  "prime": {
+    "name": "顶尖捕捉器",
+    "set": "CSVM2cC",
+    "cardIndex": "018",
+    "image": "./assets/cards/prime.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM2cC/018",
+    "rawText": "选择对手的1只备战宝可梦，将其与战斗宝可梦互换。然后，将自己的战斗宝可梦与备战宝可梦互换。",
+    "text": "选择对手的1只备战宝可梦，将其与战斗宝可梦互换。然后，将自己的战斗宝可梦与备战宝可梦互换。"
+  },
+  "expShare": {
+    "name": "学习装置",
+    "set": "CSVH5C",
+    "cardIndex": "046",
+    "image": "./assets/cards/expShare.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVH5C/046",
+    "rawText": "每当自己的战斗宝可梦，受到对手宝可梦的招式的伤害而【昏厥】时，可选择该战斗宝可梦身上附着的1张基本能量，转附于身上放有这张卡牌的宝可梦身上。",
+    "text": "每当自己的战斗宝可梦，受到对手宝可梦的招式的伤害而【昏厥】时，可选择该战斗宝可梦身上附着的1张基本能量，转附于身上放有这张卡牌的宝可梦身上。"
+  },
+  "braveryCharm": {
+    "name": "勇气护符",
+    "set": "CSV8C",
+    "cardIndex": "260",
+    "image": "./assets/cards/braveryCharm.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV8C/260",
+    "rawText": "身上放有这张卡牌的【基础】宝可梦的最大HP「+50」。",
+    "text": "身上放有这张卡牌的【基础】宝可梦的最大HP「+50」。"
+  },
+  "futureBooster": {
+    "name": "驱劲能量 未来",
+    "set": "CSV6C",
+    "cardIndex": "119",
+    "image": "./assets/cards/futureBooster.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV6C/119",
+    "rawText": "身上放有这张卡牌的「未来」宝可梦，【撤退】所需能量全部消除，所使用的招式，给对手的战斗宝可梦造成的伤害「+20」。",
+    "text": "身上放有这张卡牌的「未来」宝可梦，【撤退】所需能量全部消除，所使用的招式，给对手的战斗宝可梦造成的伤害「+20」。"
   }
 };
