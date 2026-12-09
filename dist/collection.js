@@ -44,5 +44,5 @@ export function createCollectionUI({app,header,cardHTML,esc,toast,dialog,confirm
  }
  app.addEventListener('click',e=>{const el=e.target.closest('[data-lib]');if(el)handle(el).catch(e=>toast('操作未完成：'+e.message));});
  app.addEventListener('input',e=>{if(e.target.id==='card-search'){query=e.target.value;app.querySelector('#catalog-results').innerHTML=results();}if(e.target.id==='deck-name'&&draft){draft.name=e.target.value;const status=app.querySelector('.deck-validation');if(status){const r=validateDeck(draft);status.classList.toggle('valid',r.valid);status.innerHTML=r.valid?'✓ 卡组检查通过，可以用于对战':`<b>草稿 · ${r.errors.length} 项待完成</b><ul>${r.errors.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;}}});
- return {open,canLeave,isEditing:()=>mode==='editor'&&!!draft};
+ return {open,canLeave,reset(){mode='catalog';draft=null;baseline='';},isEditing:()=>mode==='editor'&&!!draft};
 }

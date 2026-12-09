@@ -5,9 +5,11 @@ import {createCollectionUI} from './collection.js';
 import {choiceGroups,choicePosition} from './choices.js';
 import {RoomClient} from './room-client.js';
 import {RoomTurnTracker} from './room-turn.js';
+import {createAuthUI} from './auth.js';
 const $=s=>document.querySelector(s),app=$('#app'),root=$('#modal-root');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const storage={getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)};
+let currentUser=null;
 let collection=loadCollection(storage),screen='home',preferredMode=null;
 const MODE_KEY='pokemon-duel-mode';
 try{preferredMode=sessionStorage.getItem(MODE_KEY);if(preferredMode==='multiplayer')screen='multiplayer';}catch{}
@@ -26,9 +28,9 @@ function updateTurnNotice(view){
  notice.innerHTML=`<div class="eyebrow">YOUR TURN · ${view.seat?'B':'A'} 方</div><h2 id="room-turn-title">轮到你了</h2><div class="room-turn-count">第 ${status.turn} 回合</div><p id="room-turn-description">回合开始已自动抽牌，现在可以操作你的宝可梦与手牌。</p><button class="primary" autofocus>开始我的回合</button>`;
  notice.querySelector('button').onclick=clearTurnNotice;notice.addEventListener('cancel',e=>{e.preventDefault();clearTurnNotice();});document.body.append(notice);notice.showModal();
 }
-const roomClient=new RoomClient({onView:receiveRoom,onStatus:roomConnection,onMembership:roomMembershipChanged});
+const roomClient=new RoomClient({onView:receiveRoom,onStatus:roomConnection,onMembership:roomMembershipChanged,onUnauthorized:()=>authUI.signedOut('登录已失效，请重新登录。')});
 const roomActionKey=a=>`${a.type}:${a.id??''}:${a.index??''}`;
-function roomMembershipChanged(){if(!online&&!game.s&&screen==='multiplayer')multiplayerLanding();}
+function roomMembershipChanged(){if(!currentUser)return;if(!online&&!game.s&&screen==='multiplayer')multiplayerLanding();}
 function roomEntry(){const active=roomClient.occupied?roomClient.saved():null;return `<section class="rooms-entry"><div class="eyebrow">TWO BROWSERS · PRIVATE HANDS</div><h2>${active?'你已有一个未结束的房间':'创建或加入房间'}</h2><p>${active?`房间 ${esc(active.code)} 尚未结束。请返回原房间，结束对战或由房主取消房间后再开始新房间。`:'只需启动一次服务。两个浏览器打开当前地址，各自选择卡组，手牌仅自己可见。'}</p><div class="room-actions"><button class="primary" data-cmd="createRoom" ${active?'disabled':''}>创建房间</button><input id="join-room-code" aria-label="6位房间号" placeholder="6位房间号" inputmode="numeric" maxlength="6" ${active?'disabled':''}><button data-cmd="joinRoom" ${active?'disabled':''}>加入房间</button>${roomClient.saved()?'<button class="quiet" data-cmd="restoreRoom">返回我的房间</button>':''}</div></section>`;}
 
 function roomConnection(connected,error=''){
@@ -46,6 +48,7 @@ function roomLobby(){
 }
 function roomHome(){clearTurnNotice();roomTurnTracker.reset();setMode('multiplayer');roomClient.stop();online=null;roomView=null;roomChoiceId=null;pendingChoice=null;root.innerHTML='';game=new Game();selected=null;actionRunning=false;document.body.dataset.private='false';landing();}
 function receiveRoom(view){
+ if(!currentUser)return;
  if(view.phase==='cancelled'){roomClient.forget(view.code);roomHome();toast('房主已取消房间，此房间号已失效。');return;}
  const previousChoice=roomChoiceId;const finishedNow=view.state?.phase==='finished'&&game.s?.phase!=='finished';if(finishedNow){pendingChoice=null;root.innerHTML='';}
  setMode('multiplayer');online={...roomClient.credentials};roomView=view;viewOwner=online.seat;document.body.dataset.private='false';
@@ -71,7 +74,8 @@ function cardHTML(card,{mon=null,hidden=false,click='',extra='',labelSuffix=''}=
  const art=c.kind==='pokemon'?`<img src="./assets/${c.num}.png" alt="${esc(c.name)}" draggable="false">`:`<span class="trainer-symbol">${c.kind==='energy'?(TYPES[c.energy]?.slice(0,1)||'✺'):symbols[c.kind]}</span>`;
  return `<button class="card ${c.kind==='pokemon'?type:c.kind==='energy'?'energy '+type:'trainer'} ${extra}" ${click} title="${esc(title)}" aria-label="${esc(title)}"><span class="card-head"><span class="card-name">${esc(c.name)}</span>${c.hp?`<span class="card-hp">${mon?Math.max(0,maxHp-mon.damage):maxHp}<small>HP</small></span>`:''}</span><span class="card-art">${art}</span><span class="card-kind">${c.kind==='pokemon'?(c.stage?c.stage+'阶进化':'基础宝可梦'):KIND[c.kind]} ${c.ex?'· ex':''}${c.ace?' · ACE SPEC':''}</span>${mon?.damage?`<span class="damage-badge">−${mon.damage}</span>`:''}${mon?.status?'<span class="chip">混乱</span>':''}${mon?`<span class="attachments">${mon.energies.map(e=>attachedEnergyHTML(mon,e)).join('')}${mon.tool?'<span class="energy-dot" title="'+esc(def(mon.tool).name)+'">✦</span>':''}</span><span class="hpbar"><i style="width:${Math.max(0,100*(maxHp-mon.damage)/maxHp)}%"></i></span>`:`<span class="card-foot">${c.kind==='pokemon'?c.ability?'特性 · '+c.ability.name:c.attacks[0]?.name:c.kind==='energy'?TYPES[c.energy]+'能量':c.ace?'ACE SPEC':'TRAINER'}</span>`}</button>`;
 }
-function header(){const active=online?'multiplayer':screen;return `<header${game.s?' class="battle-header"':''}><div class="brand"><span class="ball"></span><div><strong>炽焰 × 祭典</strong><small>POKÉMON CARD BATTLE</small></div></div><div class="header-actions">${!game.s?`<nav class="collection-nav" aria-label="主导航">${[['home','练习'],['multiplayer','双人对战'],['catalog','卡牌商场'],['myDecks','我的卡组']].map(([cmd,label])=>`<button class="quiet small ${active===cmd?'active':''}" data-cmd="${cmd}" ${active===cmd?'aria-current="page"':''}>${label}</button>`).join('')}</nav>`:''}<button class="quiet small" data-cmd="rules">规则说明</button>${game.s?`<nav class="battle-actions" aria-label="对战操作"><button class="quiet small" data-cmd="battleHome">回到首页</button>${online?'':'<button class="quiet small" data-cmd="exportSave">导出存档</button>'}${game.s.phase!=='finished'?`<button class="quiet small danger" data-cmd="concede" ${online&&roomView?.busy?'disabled':''}>认输</button>`:''}</nav>`:''}</div></header>`;}
+function accountTools(){if(!currentUser)return '';return `<div class="account-tools"><span class="account-name" title="${esc(currentUser.username)}">${esc(currentUser.username)}</span>${!game.s?`${currentUser.role==='admin'?'<button class="quiet small" data-auth="admin">用户管理</button>':''}<button class="quiet small" data-auth="password">修改密码</button><button class="quiet small" data-auth="logout">退出登录</button>`:''}</div>`;}
+function header(){const active=online?'multiplayer':screen;return `<header${game.s?' class="battle-header"':''}><div class="brand"><span class="ball"></span><div><strong>炽焰 × 祭典</strong><small>POKÉMON CARD BATTLE</small></div></div><div class="header-actions">${!game.s?`<nav class="collection-nav" aria-label="主导航">${[['home','练习'],['multiplayer','双人对战'],['catalog','卡牌商场'],['myDecks','我的卡组']].map(([cmd,label])=>`<button class="quiet small ${active===cmd?'active':''}" data-cmd="${cmd}" ${active===cmd?'aria-current="page"':''}>${label}</button>`).join('')}</nav>`:''}<button class="quiet small" data-cmd="rules">规则说明</button>${game.s?`<nav class="battle-actions" aria-label="对战操作"><button class="quiet small" data-cmd="battleHome">回到首页</button>${online?'':'<button class="quiet small" data-cmd="exportSave">导出存档</button>'}${game.s.phase!=='finished'?`<button class="quiet small danger" data-cmd="concede" ${online&&roomView?.busy?'disabled':''}>认输</button>`:''}</nav>`:''}${accountTools()}</div></header>`;}
 function multiplayerLanding(){
  screen='multiplayer';
  app.innerHTML=header()+`<main class="landing multiplayer-page"><section class="intro"><div><div class="eyebrow">MULTIPLAYER · PRIVATE HANDS</div><h1>双人对战</h1><p>两位训练家，各自在自己的浏览器操作。<br>通过房间号相遇，分别选择卡组，开始对战。</p></div><span class="mode-label">双人对战 · 独立手牌</span></section>${roomEntry()}<p class="room-hint">双方打开同一个服务地址，一方创建房间，另一方输入房间号加入。每位训练家只能查看自己的手牌，所有出牌按规则检查。</p></main>`;
@@ -203,7 +207,7 @@ function rules(){dialog('对战规则与操作方式',`<p class="dialog-desc">�
 function showLogs(){dialog('对战记录',`<div class="log-list">${game.s.logs.map(l=>`<p><small>${l.turn?'回合 '+l.turn:'准备'}</small>${esc(l.text)}</p>`).reverse().join('')}</div>`,'<button data-export class="quiet">导出记录</button> <button data-close class="primary">关闭</button>');root.querySelector('[data-export]').onclick=()=>download('对战记录.txt',game.s.logs.map(l=>`[${l.turn?'回合'+l.turn:'准备'}] ${l.text}`).join('\n'),'text/plain');}
 function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function showWinner(){const s=game.s;dialog('对局结束',`<div class="winner">${s.winner==='tie'?'需要加赛':esc(game.p(s.winner).name)+' 获胜'}</div><p class="effect-text" style="text-align:center">${esc(s.reason)}</p>`,'<button data-review>查看记录</button> <button class="primary" data-new>再来一局</button>');root.querySelector('[data-review]').onclick=showLogs;root.querySelector('[data-new]').onclick=()=>{root.innerHTML='';if(online){roomHome();return;}start();};}
-async function handle(el){const cmd=el.dataset.cmd;
+async function handle(el){if(!currentUser)return;const cmd=el.dataset.cmd;
  if(cmd==='createRoom'||cmd==='joinRoom'||cmd==='restoreRoom'){
   if(roomSending)return;roomSending=true;try{if(cmd==='createRoom')await roomClient.create();else if(cmd==='joinRoom')await roomClient.join($('#join-room-code').value.trim());else{const seat=roomClient.saved();if(!seat)return toast('没有可恢复的房间。');roomClient.connect(seat);}online={...roomClient.credentials};roomView=null;game=new Game();roomLobby();}catch(e){toast(e.message);}finally{roomSending=false;}return;
  }
@@ -256,5 +260,9 @@ async function handle(el){const cmd=el.dataset.cmd;
 const library=createCollectionUI({app,header,cardHTML,esc,toast,dialog,confirmDialog,getCollection:()=>collection,updateCollection});
 app.addEventListener('change',e=>{const el=e.target.closest('[data-select-deck]');if(!el)return;const d=collection.decks.find(d=>d.id===el.value);if(!d||!validateDeck(d).valid)return;const next=structuredClone(collection);next.selected[+el.dataset.selectDeck]=d.id;if(updateCollection(next))landing();});
 app.addEventListener('click',e=>{const el=e.target.closest('[data-cmd]');if(el)handle(el).catch(e=>toast(e.message));});
-render();
-roomClient.current().then(seat=>{if(seat&&preferredMode!=='home'&&!online&&!game.s){online={...seat};roomClient.connect(seat);}else if(!online&&!game.s&&screen==='multiplayer')multiplayerLanding();}).catch(()=>{});
+const authUI=createAuthUI({app,header,esc,confirmDialog,async canLeave(){if(!await library.canLeave())return false;library.reset();if(online){roomClient.stop();online=null;roomView=null;roomChoiceId=null;pendingChoice=null;root.innerHTML='';}return true;},
+ async onLogin(user){currentUser=user;roomClient.stop();roomClient.forget();game=new Game();selected=null;collection=loadCollection(storage);render();try{const seat=await roomClient.current();if(currentUser?.id!==user.id)return;if(seat&&preferredMode!=='home'&&!online&&!game.s){online={...seat};roomClient.connect(seat);}else if(!online&&!game.s&&screen==='multiplayer')multiplayerLanding();}catch(e){if(e.status===401)await authUI.signedOut(e.message);}},
+ onLogout(){library.reset();currentUser=null;roomClient.stop();roomClient.forget();clearTurnNotice();roomTurnTracker.reset();online=null;roomView=null;roomChoiceId=null;pendingChoice=null;actionRunning=false;root.innerHTML='';game=new Game();selected=null;document.body.dataset.private='false';}
+});
+app.innerHTML='<main class="account-page"><p class="auth-feedback" role="status">正在检查登录状态…</p></main>';
+authUI.init();

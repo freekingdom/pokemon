@@ -1,19 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
 import {createGameServer} from '../server.mjs';
 import {DECKS,CARDS} from '../dist/data.js';
 
-async function service(run,options={publicOrigin:''}){const server=createGameServer(undefined,options);await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));try{await run(`http://127.0.0.1:${server.address().port}`);}finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}}
-function browser(base){let cookie='';return async(path,body,token,extraHeaders={})=>{
- const response=await fetch(base+path,{method:body===undefined?'GET':'POST',headers:{...(body===undefined?{}:{'Content-Type':'application/json'}),...(token?{Authorization:'Bearer '+token}:{}),...(cookie?{Cookie:cookie}:{}),...extraHeaders},...(body===undefined?{}:{body:JSON.stringify(body)})});
- const set=response.headers.get('set-cookie');if(set)cookie=set.split(';')[0];
- return {status:response.status,headers:response.headers,data:response.headers.get('content-type')?.startsWith('application/json')?await response.json():await response.text()};
+async function service(run,options={publicOrigin:''}){const dir=await mkdtemp(path.join(tmpdir(),'pokemon-http-')),server=createGameServer(undefined,{...options,usersFile:path.join(dir,'users.json')});await server.authReady;await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));try{await run(`http://127.0.0.1:${server.address().port}`);}finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true});}}
+let userCounter=0;
+function browser(base,autoLogin=true){let cookie='',initialized=false,cookieHeader=null;return async function client(route,body,token,extraHeaders={}){
+ if(autoLogin&&!initialized){initialized=true;const username='tester'+(++userCounter),post=async(route,body,cookie='')=>{const r=await fetch(base+route,{method:'POST',headers:{'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},body:JSON.stringify(body)});return {response:r,data:await r.json()};};
+  const admin=await post('/api/auth/login',{username:'admin',password:'123456'});assert.equal(admin.response.status,200);const adminCookie=admin.response.headers.get('set-cookie').split(';')[0];
+  assert.equal((await post('/api/auth/register',{username,password:'abcdef'})).response.status,201);
+  const list=await fetch(base+'/api/admin/users',{headers:{Cookie:adminCookie}}).then(r=>r.json()),user=list.users.find(u=>u.username===username);
+  assert.equal((await post(`/api/admin/users/${user.id}/review`,{status:'approved'},adminCookie)).response.status,200);
+  const login=await post('/api/auth/login',{username,password:'abcdef'});assert.equal(login.response.status,200);cookieHeader=login.response.headers.get('set-cookie');cookie=cookieHeader.split(';')[0];
+ }
+ const response=await fetch(base+route,{method:body===undefined?'GET':'POST',headers:{...(body===undefined?{}:{'Content-Type':'application/json'}),...(token?{Authorization:'Bearer '+token}:{}),...(cookie?{Cookie:cookie}:{}),...extraHeaders},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ const set=response.headers.get('set-cookie');if(set){cookie=set.split(';')[0];cookieHeader=set;}
+ return {status:response.status,headers:response.headers,cookieHeader,data:response.headers.get('content-type')?.startsWith('application/json')?await response.json():await response.text()};
 };}
 const basic=view=>view.state.players[view.seat].hand.find(c=>CARDS[c.key].kind==='pokemon'&&CARDS[c.key].stage===0);
 
 test('one server isolates two cookie identities, supports concurrent preparation and restores seats',()=>service(async base=>{
- const a=browser(base),b=browser(base),page=await a('/');assert.equal(page.status,200);assert.equal(page.headers.get('cache-control'),'no-cache');assert.match(page.data,/room-client.js/);assert.match(page.headers.get('set-cookie'),/HttpOnly; SameSite=Strict/);
+ const a=browser(base),b=browser(base),page=await a('/');assert.equal(page.status,200);assert.equal(page.headers.get('cache-control'),'no-cache');assert.match(page.data,/room-client.js/);assert.match(page.cookieHeader,/HttpOnly; SameSite=Strict/);
  assert.equal((await a('/server/rooms.mjs')).status,404);assert.equal((await a('/api/health')).data.service,'pokemon-duel-rooms');
  const host=(await a('/api/rooms',{})).data,guest=(await b(`/api/rooms/${host.code}/join`,{})).data,endpoint=`/api/rooms/${host.code}`;
  assert.equal((await a(endpoint+'/state')).status,400);assert.equal((await a(endpoint+'/state',undefined,'guessed')).status,400);assert.equal((await b(endpoint+'/state',undefined,host.token)).status,400);
@@ -63,7 +74,7 @@ test('simultaneous room creation requests with the same browser cookie can claim
 }));
 
 test('default local HTTP keeps exact same-origin checks and ignores spoofed proxy headers',()=>service(async base=>{
- const a=browser(base),created=await a('/api/rooms',{},undefined,{Origin:base});assert.equal(created.status,201);assert.ok(!created.headers.get('set-cookie').includes('; Secure'));
+ const a=browser(base),created=await a('/api/rooms',{},undefined,{Origin:base});assert.equal(created.status,201);assert.ok(!created.cookieHeader.includes('; Secure'));
  const origin=base.replace('http:','https:');assert.equal((await browser(base)('/api/rooms',{},undefined,{Origin:origin,'X-Forwarded-Proto':'https','X-Forwarded-Host':new URL(base).host})).status,403);
  assert.equal((await browser(base)('/api/rooms',{},undefined,{Origin:'https://other.example','X-Forwarded-Proto':'https','X-Forwarded-Host':'other.example'})).status,403);
 }));
@@ -77,7 +88,7 @@ test('configured HTTPS origin admits create, join, deck, action and private choi
  await new Promise(resolve=>proxy.listen(0,'127.0.0.1',resolve));
  try{
   const endpoint=`http://127.0.0.1:${proxy.address().port}`,origin='https://game.example:8443',request=client=>(path,body,token)=>client(path,body,token,{Origin:origin}),a=request(browser(endpoint)),b=request(browser(endpoint));
-  const made=await a('/api/rooms',{});assert.equal(made.status,201);assert.match(made.headers.get('set-cookie'),/; Secure/);const host=made.data;
+  const made=await a('/api/rooms',{});assert.equal(made.status,201);assert.match(made.cookieHeader,/; Secure/);const host=made.data;
   const joined=await b(`/api/rooms/${host.code}/join`,{});assert.equal(joined.status,200);const guest=joined.data,room=`/api/rooms/${host.code}`;
   assert.equal((await a(room+'/deck',{deck:{name:'HTTPS附能测试',list:{ralts:4,psychic:56}}},host.token)).status,200);assert.equal((await b(room+'/deck',{deck:DECKS[1]},guest.token)).status,200);
   let view=(await a(room+'/state',undefined,host.token)).data;
@@ -104,12 +115,53 @@ test('configured HTTPS origin admits create, join, deck, action and private choi
 
 test('HTTPS origin rejects other sites, schemes, ports, null and forged forwarding without issuing identities',()=>service(async base=>{
  for(const origin of ['https://evil.example','http://game.example','https://game.example:8443','https://sub.game.example','https://game.example.evil.example','null','https://game.example/path']){
-  const rejected=await browser(base)('/api/rooms',{},undefined,{Origin:origin,'X-Forwarded-Host':new URL(origin==='null'?'https://evil.example':origin).host,'X-Forwarded-Proto':origin.startsWith('https:')?'https':'http'});assert.equal(rejected.status,403,origin);assert.equal(rejected.headers.get('set-cookie'),null);
+  const rejected=await browser(base,false)('/api/rooms',{},undefined,{Origin:origin,'X-Forwarded-Host':new URL(origin==='null'?'https://evil.example':origin).host,'X-Forwarded-Proto':origin.startsWith('https:')?'https':'http'});assert.equal(rejected.status,403,origin);assert.equal(rejected.headers.get('set-cookie'),null);
  }
- const client=browser(base),page=await client('/');assert.match(page.headers.get('set-cookie'),/; Secure/);assert.equal((await client('/api/health')).status,200);assert.equal((await client('/api/rooms',{},undefined,{Origin:'https://game.example'})).status,201);
+ const client=browser(base),page=await client('/');assert.match(page.cookieHeader,/; Secure/);assert.equal((await client('/api/health')).status,200);assert.equal((await client('/api/rooms',{},undefined,{Origin:'https://game.example'})).status,201);
 },{publicOrigin:'https://game.example:443'}));
 
 test('invalid public origin fails at startup; an HTTP public origin is supported without Secure cookies',async()=>{
  for(const publicOrigin of ['game.example','ftp://game.example','https://user:pass@game.example','https://game.example/game','https://game.example?x=1','https://game.example#test'])assert.throws(()=>createGameServer(undefined,{publicOrigin}),/PUBLIC_ORIGIN/);
- await service(async base=>{const result=await browser(base)('/api/rooms',{},undefined,{Origin:'http://game.example'});assert.equal(result.status,201);assert.ok(!result.headers.get('set-cookie').includes('; Secure'));},{publicOrigin:'http://game.example/'});
+ await service(async base=>{const result=await browser(base)('/api/rooms',{},undefined,{Origin:'http://game.example'});assert.equal(result.status,201);assert.ok(!result.cookieHeader.includes('; Secure'));},{publicOrigin:'http://game.example/'});
 });
+
+test('registration, admin approval, session cookies, password reset and password change work end to end',()=>service(async base=>{
+ const anonymous=browser(base,false),admin=browser(base,false),user=browser(base,false),other=browser(base,false);
+ assert.equal((await anonymous('/api/rooms',{})).status,401);assert.equal((await anonymous('/api/admin/users')).status,401);assert.equal((await anonymous('/api/auth/me')).data.user,null);
+ for(const route of ['/data/users.json','/users.json','/server/users.mjs'])assert.equal((await anonymous(route)).status,404);
+ assert.equal((await user('/api/auth/register',{username:'newplayer',password:'abcdef',role:'admin',status:'approved'})).status,201);
+ assert.equal((await user('/api/auth/login',{username:'newplayer',password:'abcdef'})).status,403);assert.equal((await user('/api/rooms',{})).status,401);
+ const logged=await admin('/api/auth/login',{username:'admin',password:'123456'});assert.equal(logged.status,200);assert.match(logged.headers.get('set-cookie'),/HttpOnly; SameSite=Strict/);assert.equal(logged.headers.get('cache-control'),'no-store');assert.ok(!JSON.stringify(logged.data).includes('hash'));
+ const users=(await admin('/api/admin/users')).data.users,newUser=users.find(u=>u.username==='newplayer');assert.equal(newUser.role,'user');assert.equal(newUser.status,'pending');assert.ok(!JSON.stringify(users).includes('password'));
+ assert.equal((await admin(`/api/admin/users/${newUser.id}/review`,{status:'approved'})).status,200);
+ assert.equal((await user('/api/auth/login',{username:'newplayer',password:'abcdef'})).status,200);assert.equal((await user('/api/auth/me')).data.user.username,'newplayer');assert.equal((await user('/api/admin/users')).status,403);assert.equal((await user(`/api/admin/users/${newUser.id}/reset`,{})).status,403);
+ const host=(await user('/api/rooms',{})).data,roomPath=`/api/rooms/${host.code}`,beforeReset=(await user(roomPath+'/state',undefined,host.token)).data,oldPoll=user(roomPath+`/state?after=${beforeReset.revision}`,undefined,host.token);assert.equal((await admin(`/api/rooms/${host.code}/state`,undefined,host.token)).status,400);
+ assert.equal((await other('/api/auth/login',{username:'newplayer',password:'abcdef'})).status,200);assert.equal((await other('/api/rooms/current')).data.room.code,host.code);assert.equal((await other('/api/rooms',{})).status,400);
+ assert.equal((await admin(`/api/admin/users/${newUser.id}/reset`,{})).status,200);assert.equal((await user('/api/auth/me')).data.user,null);assert.equal((await user(`/api/rooms/${host.code}/state`,undefined,host.token)).status,401);assert.equal((await other('/api/auth/me')).data.user,null);
+ assert.equal((await user('/api/auth/login',{username:'newplayer',password:'abcdef'})).status,401);assert.equal((await user('/api/auth/login',{username:'newplayer',password:'111111'})).status,200);
+ assert.equal((await user(roomPath+'/cancel',{},host.token)).status,200);assert.equal((await oldPoll).status,401);
+ assert.equal((await user('/api/auth/password',{username:'admin',password:'123456',newPassword:'qwerty'})).status,403);
+ assert.equal((await user('/api/auth/password',{username:'newplayer',password:'wrong!',newPassword:'qwerty'})).status,401);
+ assert.equal((await user('/api/auth/password',{username:'newplayer',password:'111111',newPassword:'qwerty'})).status,200);assert.equal((await user('/api/rooms/current')).status,401);assert.equal((await user('/api/auth/login',{username:'newplayer',password:'111111'})).status,401);assert.equal((await user('/api/auth/login',{username:'newplayer',password:'qwerty'})).status,200);
+ assert.equal((await user('/api/auth/logout',{})).status,200);assert.equal((await user('/api/rooms/current')).status,401);
+ // The logged-out change-password page still requires the original credentials.
+ assert.equal((await user('/api/auth/password',{username:'newplayer',password:'qwerty',newPassword:'zxcvbn'})).status,200);assert.equal((await user('/api/auth/login',{username:'newplayer',password:'zxcvbn'})).status,200);
+}));
+
+test('auth mutations require same origin and JSON; malformed requests fail without granting a session',()=>service(async base=>{
+ const a=browser(base,false);assert.equal((await a('/api/auth/login',{username:'admin',password:'123456'},undefined,{Origin:'https://evil.example'})).status,403);
+ const noJson=await fetch(base+'/api/auth/login',{method:'POST',body:'username=admin&password=123456'});assert.equal(noJson.status,415);
+ assert.equal((await a('/api/auth/register',null)).status,400);assert.equal((await a('/api/auth/login',[])).status,400);assert.equal((await a('/api/auth/me')).data.user,null);
+ assert.equal((await a('/api/auth/login',{username:'admin',password:'123456'})).status,200);
+}));
+
+test('failed login attempts are rate limited per username',()=>service(async base=>{
+ const a=browser(base,false);for(let i=0;i<30;i++)assert.equal((await a('/api/auth/login',{username:i%2?'UNKNOWN':'unknown',password:'abcdef'})).status,401);
+ assert.equal((await a('/api/auth/login',{username:'unknown',password:'abcdef'})).status,429);assert.equal((await a('/api/auth/me')).data.user,null);
+}));
+
+
+test('global login attempt limit also bounds attempts spread across usernames',()=>service(async base=>{
+ const a=browser(base,false);for(let i=0;i<300;i++)assert.equal((await a('/api/auth/login',{username:'name'+i,password:'short'})).status,400);
+ assert.equal((await a('/api/auth/login',{username:'admin',password:'123456'})).status,429);
+}));
