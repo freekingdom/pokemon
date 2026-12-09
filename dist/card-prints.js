@@ -2770,5 +2770,32 @@ export const CARD_PRINTS = {
     "sourceUrl": "https://tcg.mik.moe/card/CSV2C/128",
     "rawText": "只要这张卡牌，被附着于宝可梦身上，就被视作1个【无】能量。\n\n如果自己的剩余奖赏卡张数，比对手的剩余奖赏卡张数多的话，则这张卡牌，只要被附着于进化宝可梦身上（除「拥有规则的宝可梦」外），就被视作3个所有属性的能量。",
     "text": "只要这张卡牌，被附着于宝可梦身上，就被视作1个【无】能量。\n\n如果自己的剩余奖赏卡张数，比对手的剩余奖赏卡张数多的话，则这张卡牌，只要被附着于进化宝可梦身上（除「拥有规则的宝可梦」外），就被视作3个所有属性的能量。"
+  },
+  "switch": {
+    "name": "宝可梦交替",
+    "set": "CSVM1aC",
+    "cardIndex": "017",
+    "image": "./assets/cards/switch.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM1aC/017",
+    "rawText": "将自己的战斗宝可梦与备战宝可梦互换。",
+    "text": "将自己的战斗宝可梦与备战宝可梦互换。"
+  },
+  "energyRetrieval": {
+    "name": "能量回收",
+    "set": "CSVM2cC",
+    "cardIndex": "010",
+    "image": "./assets/cards/energyRetrieval.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM2cC/010",
+    "rawText": "选择自己弃牌区中最多2张基本能量，在给对手看过之后，加入手牌。",
+    "text": "选择自己弃牌区中最多2张基本能量，在给对手看过之后，加入手牌。"
+  },
+  "research": {
+    "name": "博士的研究",
+    "set": "CSVM1aC",
+    "cardIndex": "026",
+    "image": "./assets/cards/research.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM1aC/026",
+    "rawText": "将自己的手牌全部放于弃牌区，从牌库上方抽取7张卡牌。",
+    "text": "将自己的手牌全部放于弃牌区，从牌库上方抽取7张卡牌。"
   }
 };

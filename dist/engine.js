@@ -142,6 +142,9 @@ export class Game{
   if(c.kind==='supporter'){assert(!p.flags.supporter,'每回合最多使用1张支援者。');assert(!(p.turns===1&&s.current===s.first),'先攻玩家第一个回合不能使用支援者。');}
   if(c.kind==='tool')assert(inPlay(p).some(m=>!m.tool),'每只宝可梦只能附着1张宝可梦道具。');
   if(c.kind==='stadium'){assert(!p.flags.stadium,'每回合最多从手牌使用1张竞技场。');assert(s.stadium?.card.key!==key,'不能打出与场上同名的竞技场。');}
+  if(key==='switch')assert(p.bench.length,'备战区没有可交换的宝可梦。');
+  if(key==='energyRetrieval')assert(p.discard.some(c=>def(c).kind==='energy'&&def(c).basic),'弃牌区没有基本能量，不能使用能量回收。');
+  if(key==='research')assert(p.deck.length||p.hand.length>1,'没有可弃掉的其他手牌或可抽取的卡牌。');
   if(key==='palPad')assert(p.discard.some(c=>def(c).kind==='supporter'),'弃牌区没有支援者可放回牌库。');
   if(key==='nPP'){assert(p.discard.some(c=>def(c).basic),'弃牌区没有基本能量。');assert(p.bench.some(m=>top(m).n),'备战区没有N的宝可梦。');}
   if(key==='ultra')assert(p.hand.length>=3,'高级球需要弃掉另外2张手牌。');
@@ -201,7 +204,12 @@ export class Game{
   // Trainer effects are one transaction: a cancelled selection restores every zone.
   p.discard.push(remove(p.hand,card.id));if(c.kind==='supporter')p.flags.supporter=true;this.log(`${p.name}使用${c.name}。`);
   const pok=c=>def(c).kind==='pokemon',basic=c=>pok(c)&&def(c).stage===0;
-  if(key==='arven'){
+  if(key==='switch')this.switchTo(p,await this.pickMon(choose,'宝可梦交替：选择新的战斗宝可梦（不弃能、不消耗撤退次数）',p.bench));
+  else if(key==='energyRetrieval'){
+   const found=await this.pickCards(choose,'能量回收：选择最多2张基本能量加入手牌',p.discard.filter(c=>def(c).kind==='energy'&&def(c).basic),1,2);for(const card of found)p.hand.push(remove(p.discard,card.id));this.log(`能量回收展示并加入手牌：${found.map(card=>def(card).name).join('、')}。`);
+  }else if(key==='research'){
+   this.commitAction();const discarded=p.hand.splice(0);p.discard.push(...discarded);this.log(`博士的研究弃掉${discarded.length}张手牌${discarded.length?'：'+discarded.map(card=>def(card).name).join('、'):''}。`);const drawn=this.draw(p,7);this.log(`${p.name}通过博士的研究抽${drawn}张牌${drawn<7?'（牌库不足，尽量抽取）':''}。`);
+  }else if(key==='arven'){
    this.commitAction();
    const picked=[];for(const kind of ['item','tool'])picked.push(...await this.pickCards(choose,`派帕：选择最多1张${kind==='item'?'物品':'宝可梦道具'}`,p.deck.filter(c=>def(c).kind===kind),0,1));for(const c of picked)p.hand.push(remove(p.deck,c.id));this.shuffle(p.deck);this.log(`派帕找到${picked.map(c=>def(c).name).join('、')||'0张卡牌'}。`);
   }else if(key==='cilan')await this.search(choose,'席蓝：选择最多3张宝可梦ex',c=>def(c).kind==='pokemon'&&def(c).ex,3);

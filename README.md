@@ -294,3 +294,13 @@ location / {
 - 简中卡图与原文：用户指定的 Bingtuu/ptcg-cn-db 仓库文档中的公开来源 `tcg.mik.moe`。角色及卡图版权归 Pokémon 等权利人所有，本项目为非官方同人作品。
 
 仓库用于保存和分享项目代码，下载后可在本地游玩，无需部署到公网。
+
+## 通用训练家卡补充
+
+商场新增3张简中卡，总计144种：宝可梦交替（CSVM1aC / 017）、能量回收（CSVM2cC / 010）、博士的研究（CSVM1aC / 026）。卡面原文与完整来源记录保存在 `dist/card-source.json`，卡图保存在本地 `dist/assets/cards/`。沿用 [ptcg-cn-db](https://github.com/Bingtuu/ptcg-cn-db) 所列 [Cryst 卡牌数据库](https://tcg.mik.moe) 数据源，不改动现有预组卡表或用户卡组。
+
+- 宝可梦交替：手动选自己的1只备战宝可梦换入战斗场，不弃能、不消耗撤退次数；受睡眠、麻痹或不能撤退影响时仍可交替，保留伤害、能量和道具，清除原战斗宝可梦的特殊状态与招式效果。无备战目标时不能使用。
+- 能量回收：手动选择自己弃牌区1至2张基本能量，展示后加入手牌；不能回收特殊能量。无基本能量时不能使用。
+- 博士的研究：弃掉所有其余手牌，再按牌库顺序抽7张；牌库不足时尽量抽取，不会因效果抽空牌库而立刻判负。遵守支援者使用次数及先攻首回合限制。
+
+规则参照 [官方上级规则指南](https://www.pokemon-card.com/assets/document/advanced_manual.pdf) 的交替、最多选择与部分效果处理条款，以及 [博士的研究官方问答](https://www.pokemon-card.com/rules/faq/search.php?freeword=%E5%8D%9A%E5%A3%AB%E3%81%AE%E7%A0%94%E7%A9%B6&regulation_faq_main_item1=all)。练习和双人对战共用这些规则；双人对战只向本人发送选牌窗口和抽到的手牌。
