@@ -3257,5 +3257,285 @@ export const CARD_PRINTS = {
     "sourceUrl": "https://tcg.mik.moe/card/CSVH5C/035",
     "rawText": "选择自己场上宝可梦身上附着的1个基本能量，转附于自己其他宝可梦身上。",
     "text": "选择自己场上宝可梦身上附着的1个基本能量，转附于自己其他宝可梦身上。"
+  },
+  "leafeon": {
+    "name": "叶伊布ex",
+    "set": "CSV9.5C",
+    "cardIndex": "006",
+    "image": "./assets/cards/leafeon.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/006",
+    "rawText": "【草】【无】 绿叶风暴 60×\n造成对手所有宝可梦身上附着的能量数量×60伤害。\n\n【草】【火】【水】 苔纹玛瑙 230\n将自己所有备战宝可梦的HP，各回复「100」。\n\n",
+    "hp": 270,
+    "type": "G",
+    "stage": 1,
+    "from": "伊布",
+    "retreat": 2,
+    "weak": "R",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "绿叶风暴",
+        "cost": "GC",
+        "damageText": "60×",
+        "damageBase": 60,
+        "text": "造成对手所有宝可梦身上附着的能量数量×60伤害。"
+      },
+      {
+        "name": "苔纹玛瑙",
+        "cost": "GRW",
+        "damageText": "230",
+        "damageBase": 230,
+        "text": "将自己所有备战宝可梦的HP，各回复「100」。"
+      }
+    ],
+    "ability": null
+  },
+  "flareon": {
+    "name": "火伊布ex",
+    "set": "CSV9.5C",
+    "cardIndex": "023",
+    "image": "./assets/cards/flareon.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/023",
+    "rawText": "【火】【无】 燃烧充能 130\n选择自己牌库中最多2张基本能量，附着于自己的1只宝可梦身上。并重洗牌库。\n\n【火】【水】【雷】 红玉髓 280\n在下一个自己的回合，这只宝可梦无法使用招式。\n\n",
+    "hp": 270,
+    "type": "R",
+    "stage": 1,
+    "from": "伊布",
+    "retreat": 2,
+    "weak": "W",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "燃烧充能",
+        "cost": "RC",
+        "damageText": "130",
+        "damageBase": 130,
+        "text": "选择自己牌库中最多2张基本能量，附着于自己的1只宝可梦身上。并重洗牌库。"
+      },
+      {
+        "name": "红玉髓",
+        "cost": "RWL",
+        "damageText": "280",
+        "damageBase": 280,
+        "text": "在下一个自己的回合，这只宝可梦无法使用招式。"
+      }
+    ],
+    "ability": null
+  },
+  "wellspring": {
+    "name": "厄诡椪 水井面具ex",
+    "set": "CSV8C",
+    "cardIndex": "067",
+    "image": "./assets/cards/wellspring.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV8C/067",
+    "rawText": "【无】 啜泣 20\n在下一个对手的回合，受到这个招式影响的宝可梦，无法撤退。\n\n【水】【无】【无】 激流水泵 100\n若希望，可选择这只宝可梦身上附着的3个能量，放回牌库并重洗牌库。在这种情况下，给对手的1只备战宝可梦，也造成120伤害。[备战宝可梦不计算弱点、抗性。]\n\n",
+    "hp": 210,
+    "type": "W",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "L",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "啜泣",
+        "cost": "C",
+        "damageText": "20",
+        "damageBase": 20,
+        "text": "在下一个对手的回合，受到这个招式影响的宝可梦，无法撤退。"
+      },
+      {
+        "name": "激流水泵",
+        "cost": "WCC",
+        "damageText": "100",
+        "damageBase": 100,
+        "text": "若希望，可选择这只宝可梦身上附着的3个能量，放回牌库并重洗牌库。在这种情况下，给对手的1只备战宝可梦，也造成120伤害。[备战宝可梦不计算弱点、抗性。]"
+      }
+    ],
+    "ability": null
+  },
+  "pidgey151": {
+    "name": "波波",
+    "set": "151C",
+    "cardIndex": "016",
+    "image": "./assets/cards/pidgey151.png",
+    "sourceUrl": "https://tcg.mik.moe/card/151C/016",
+    "rawText": "【无】 呼朋引伴 \n选择自己牌库中最多2张【基础】宝可梦，放于备战区。并重洗牌库。\n\n【无】【无】 撞击 20\n\n\n",
+    "hp": 50,
+    "type": "C",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "L",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "呼朋引伴",
+        "cost": "C",
+        "damageText": "",
+        "damageBase": null,
+        "text": "选择自己牌库中最多2张【基础】宝可梦，放于备战区。并重洗牌库。"
+      },
+      {
+        "name": "撞击",
+        "cost": "CC",
+        "damageText": "20",
+        "damageBase": 20,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "terapagos": {
+    "name": "太乐巴戈斯ex",
+    "set": "CSV9.5C",
+    "cardIndex": "156",
+    "image": "./assets/cards/terapagos.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/156",
+    "rawText": "【无】【无】 同盟打击 30×\n这个招式，在后攻玩家的最初回合无法使用。造成自己备战宝可梦数量×30伤害。\n\n【草】【水】【雷】 皇冠蛋白石 180\n在下一个对手的回合，这只宝可梦不会受到【基础】宝可梦（除【无】宝可梦外）的招式的伤害。\n\n",
+    "hp": 230,
+    "type": "C",
+    "stage": 0,
+    "from": null,
+    "retreat": 2,
+    "weak": "F",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "同盟打击",
+        "cost": "CC",
+        "damageText": "30×",
+        "damageBase": 30,
+        "text": "这个招式，在后攻玩家的最初回合无法使用。造成自己备战宝可梦数量×30伤害。"
+      },
+      {
+        "name": "皇冠蛋白石",
+        "cost": "GWL",
+        "damageText": "180",
+        "damageBase": 180,
+        "text": "在下一个对手的回合，这只宝可梦不会受到【基础】宝可梦（除【无】宝可梦外）的招式的伤害。"
+      }
+    ],
+    "ability": null
+  },
+  "eevee": {
+    "name": "伊布",
+    "set": "CSV9.5C",
+    "cardIndex": "139",
+    "image": "./assets/cards/eevee.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/139",
+    "rawText": "特性: 突进进化\n只要这只宝可梦，在战斗场上，则即使是最初的自己的回合，以及刚被放出的回合也可进行进化。\n\n【无】【无】 突击 30\n给这只宝可梦也造成10伤害。\n\n",
+    "hp": 50,
+    "type": "C",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "F",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "突击",
+        "cost": "CC",
+        "damageText": "30",
+        "damageBase": 30,
+        "text": "给这只宝可梦也造成10伤害。"
+      }
+    ],
+    "ability": {
+      "name": "突进进化",
+      "text": "只要这只宝可梦，在战斗场上，则即使是最初的自己的回合，以及刚被放出的回合也可进行进化。"
+    }
+  },
+  "eeveeEx": {
+    "name": "伊布ex",
+    "set": "CSV9.5C",
+    "cardIndex": "140",
+    "image": "./assets/cards/eeveeEx.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/140",
+    "rawText": "特性: 虹色因子\n这只宝可梦，可以从手牌中使出从「伊布」进化而来的「宝可梦【ex】」，放于这只宝可梦身上进行进化。（在自己最初的回合，以及刚出场的回合无法进化。）\n\n【火】【水】【雷】 石英闪耀 200\n\n\n",
+    "hp": 200,
+    "type": "C",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "F",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "石英闪耀",
+        "cost": "RWL",
+        "damageText": "200",
+        "damageBase": 200,
+        "text": ""
+      }
+    ],
+    "ability": {
+      "name": "虹色因子",
+      "text": "这只宝可梦，可以从手牌中使出从「伊布」进化而来的「宝可梦【ex】」，放于这只宝可梦身上进行进化。（在自己最初的回合，以及刚出场的回合无法进化。）"
+    }
+  },
+  "pidgeot4": {
+    "name": "大比鸟ex",
+    "set": "CSV4C",
+    "cardIndex": "101",
+    "image": "./assets/cards/pidgeot4.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV4C/101",
+    "rawText": "特性: 音速搜索\n在自己的回合可以使用1次。选择自己牌库中任意1张卡牌，加入手牌。并重洗牌库。在这个回合，如果已经使用了其他的「音速搜索」的话，则无法使用这个特性。\n\n【无】【无】 狂风呼啸 120\n若希望，可将场上的竞技场放于弃牌区。\n\n",
+    "hp": 280,
+    "type": "C",
+    "stage": 2,
+    "from": "比比鸟",
+    "retreat": 0,
+    "weak": "L",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "狂风呼啸",
+        "cost": "CC",
+        "damageText": "120",
+        "damageBase": 120,
+        "text": "若希望，可将场上的竞技场放于弃牌区。"
+      }
+    ],
+    "ability": {
+      "name": "音速搜索",
+      "text": "在自己的回合可以使用1次。选择自己牌库中任意1张卡牌，加入手牌。并重洗牌库。在这个回合，如果已经使用了其他的「音速搜索」的话，则无法使用这个特性。"
+    }
+  },
+  "briar": {
+    "name": "白蕾雅",
+    "set": "CSV9.5C",
+    "cardIndex": "197",
+    "image": "./assets/cards/briar.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/197",
+    "rawText": "这张卡牌，只有在对手的剩余奖赏卡张数为2张时才可使用。\n\n在这个回合，如果因为自己「太晶」宝可梦所使用的招式的伤害，而导致对手战斗宝可梦【昏厥】了的话，则多拿取1张奖赏卡。",
+    "text": "这张卡牌，只有在对手的剩余奖赏卡张数为2张时才可使用。\n\n在这个回合，如果因为自己「太晶」宝可梦所使用的招式的伤害，而导致对手战斗宝可梦【昏厥】了的话，则多拿取1张奖赏卡。"
+  },
+  "gravityMountain": {
+    "name": "重力山",
+    "set": "CSV8C",
+    "cardIndex": "261",
+    "image": "./assets/cards/gravityMountain.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV8C/261",
+    "rawText": "双方场上的所有【2阶进化】宝可梦的最大HP，各「-30」。",
+    "text": "双方场上的所有【2阶进化】宝可梦的最大HP，各「-30」。"
+  },
+  "glassTrumpet": {
+    "name": "玻璃喇叭",
+    "set": "CSV9.5C",
+    "cardIndex": "160",
+    "image": "./assets/cards/glassTrumpet.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/160",
+    "rawText": "这张卡牌，只有在自己场上有「太晶」宝可梦时才可使用。\n\n选择自己备战区中最多2只【无】宝可梦，各附着1张弃牌区中的基本能量。",
+    "text": "这张卡牌，只有在自己场上有「太晶」宝可梦时才可使用。\n\n选择自己备战区中最多2只【无】宝可梦，各附着1张弃牌区中的基本能量。"
+  },
+  "sparklingCrystal": {
+    "name": "璀璨结晶",
+    "set": "CSV9.5C",
+    "cardIndex": "172",
+    "image": "./assets/cards/sparklingCrystal.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/172",
+    "rawText": "身上放有这张卡牌的「太晶」宝可梦使用招式时，使用那个招式所需能量，减少1个。（减少的可以是任意属性的能量。）",
+    "text": "身上放有这张卡牌的「太晶」宝可梦使用招式时，使用那个招式所需能量，减少1个。（减少的可以是任意属性的能量。）"
   }
 };

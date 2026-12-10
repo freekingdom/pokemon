@@ -21,7 +21,7 @@ test('three new Trainers retain exact Simplified Chinese prints, local images an
   const c=CARDS[key];assert.equal(c.name,name);assert.equal(c.kind,kind);assert.equal(c.set,set);assert.equal(c.cardIndex,index);assert.equal(c.text,source.cards[key].data.description);assert.equal(c.sourceUrl,`https://tcg.mik.moe/card/${set}/${index}`);
   const png=readFileSync(new URL('../dist/'+c.image,import.meta.url));assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');assert.equal(png.readUInt32BE(16),300);assert.equal(png.readUInt32BE(20),419);
  }
- assert.equal(DECKS.length,10);assert.ok(DECKS.every(d=>validateDeck(d).valid));
+ assert.equal(DECKS.length,11);assert.ok(DECKS.every(d=>validateDeck(d).valid));
 });
 test('Switch swaps the selected own bench Pokemon, clears effects and keeps damage, attachments and turn allowances',async()=>{
  const g=battle(),p=g.p(),old=p.active,target=p.bench[1],c=card('switch');p.hand=[c];old.energies=[card('fire'),card('fire')];old.tool=card('balloon');old.damage=20;old.used=5;old.status='confused';old.attackBlockedTurn=5;old.attackBlockedReason='血月';old.retreatBlockedTurn=5;target.energies=[card('lightning')];target.damage=10;const cards=allCards(g).map(c=>c.id).sort(),opponent=structuredClone(g.opp());

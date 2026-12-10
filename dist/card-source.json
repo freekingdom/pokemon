@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/Bingtuu/ptcg-cn-db",
-  "retrieved": "2026-12-09",
+  "retrieved": "2026-12-10",
   "cards": {
     "charmander": {
       "setCode": "CSVM1aC",
@@ -28863,6 +28863,1374 @@
         "nameEn": "Energy Switch"
       },
       "image": "./assets/cards/energySwitch.png"
+    },
+    "leafeon": {
+      "setCode": "CSV9.5C",
+      "cardIndex": "006",
+      "name": "叶伊布ex",
+      "effectId": "930f07ef177d44b0e1084343b66b13af",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "叶伊布ex",
+        "cardType": "Pokemon",
+        "mechanic": "ex",
+        "label": null,
+        "description": "【草】【无】 绿叶风暴 60×\n造成对手所有宝可梦身上附着的能量数量×60伤害。\n\n【草】【火】【水】 苔纹玛瑙 230\n将自己所有备战宝可梦的HP，各回复「100」。\n\n",
+        "yorenCode": "Y1555",
+        "pokemonAttr": {
+          "energyType": "G",
+          "stage": "Stage 1",
+          "hp": 270,
+          "ability": [],
+          "ancientTrait": "Tera",
+          "weakness": {
+            "energy": "R",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 2,
+          "attack": [
+            {
+              "name": "绿叶风暴",
+              "text": "造成对手所有宝可梦身上附着的能量数量×60伤害。",
+              "cost": "GC",
+              "damage": "60×",
+              "isVStarPower": false
+            },
+            {
+              "name": "苔纹玛瑙",
+              "text": "将自己所有备战宝可梦的HP，各回复「100」。",
+              "cost": "GRW",
+              "damage": "230",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": "伊布"
+        },
+        "setCode": "CSV9.5C",
+        "cardIndex": "006",
+        "setCardsNum": "",
+        "artist": "5ban Graphics",
+        "rarity": "RR",
+        "releaseDate": "2026-06-11T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "930f07ef177d44b0e1084343b66b13af",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "006",
+            "cardName": "叶伊布ex",
+            "rarity": "RR",
+            "effectId": "930f07ef177d44b0e1084343b66b13af",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1555",
+            "is": [
+              "ex",
+              "Stage 1"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "6",
+            "nameEn": "Leafeon ex"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "221",
+            "cardName": "叶伊布ex",
+            "rarity": "SAR",
+            "effectId": "930f07ef177d44b0e1084343b66b13af",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1555",
+            "is": [
+              "ex",
+              "Stage 1"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "6",
+            "nameEn": "Leafeon ex"
+          }
+        ],
+        "setCodeEn": "PRE",
+        "cardIndexEn": "6",
+        "nameEn": "Leafeon ex"
+      },
+      "image": "./assets/cards/leafeon.png"
+    },
+    "flareon": {
+      "setCode": "CSV9.5C",
+      "cardIndex": "023",
+      "name": "火伊布ex",
+      "effectId": "313cc7781c8489ce8c45d3597dfce241",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "火伊布ex",
+        "cardType": "Pokemon",
+        "mechanic": "ex",
+        "label": null,
+        "description": "【火】【无】 燃烧充能 130\n选择自己牌库中最多2张基本能量，附着于自己的1只宝可梦身上。并重洗牌库。\n\n【火】【水】【雷】 红玉髓 280\n在下一个自己的回合，这只宝可梦无法使用招式。\n\n",
+        "yorenCode": "Y1556",
+        "pokemonAttr": {
+          "energyType": "R",
+          "stage": "Stage 1",
+          "hp": 270,
+          "ability": [],
+          "ancientTrait": "Tera",
+          "weakness": {
+            "energy": "W",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 2,
+          "attack": [
+            {
+              "name": "燃烧充能",
+              "text": "选择自己牌库中最多2张基本能量，附着于自己的1只宝可梦身上。并重洗牌库。",
+              "cost": "RC",
+              "damage": "130",
+              "isVStarPower": false
+            },
+            {
+              "name": "红玉髓",
+              "text": "在下一个自己的回合，这只宝可梦无法使用招式。",
+              "cost": "RWL",
+              "damage": "280",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": "伊布"
+        },
+        "setCode": "CSV9.5C",
+        "cardIndex": "023",
+        "setCardsNum": "",
+        "artist": "5ban Graphics",
+        "rarity": "RR",
+        "releaseDate": "2026-06-11T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "313cc7781c8489ce8c45d3597dfce241",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "372",
+            "cardName": "火伊布ex",
+            "rarity": "无标记",
+            "effectId": "313cc7781c8489ce8c45d3597dfce241",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1556",
+            "is": [
+              "ex",
+              "Stage 1"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "14",
+            "nameEn": "Flareon ex"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "023",
+            "cardName": "火伊布ex",
+            "rarity": "RR",
+            "effectId": "313cc7781c8489ce8c45d3597dfce241",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1556",
+            "is": [
+              "ex",
+              "Stage 1"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "14",
+            "nameEn": "Flareon ex"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "223",
+            "cardName": "火伊布ex",
+            "rarity": "SAR",
+            "effectId": "313cc7781c8489ce8c45d3597dfce241",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1556",
+            "is": [
+              "ex",
+              "Stage 1"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "14",
+            "nameEn": "Flareon ex"
+          }
+        ],
+        "setCodeEn": "PRE",
+        "cardIndexEn": "14",
+        "nameEn": "Flareon ex"
+      },
+      "image": "./assets/cards/flareon.png"
+    },
+    "wellspring": {
+      "setCode": "CSV8C",
+      "cardIndex": "067",
+      "name": "厄诡椪 水井面具ex",
+      "effectId": "14cf8080c35f652fe13a579f1b50542a",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "厄诡椪 水井面具ex",
+        "cardType": "Pokemon",
+        "mechanic": "ex",
+        "label": null,
+        "description": "【无】 啜泣 20\n在下一个对手的回合，受到这个招式影响的宝可梦，无法撤退。\n\n【水】【无】【无】 激流水泵 100\n若希望，可选择这只宝可梦身上附着的3个能量，放回牌库并重洗牌库。在这种情况下，给对手的1只备战宝可梦，也造成120伤害。[备战宝可梦不计算弱点、抗性。]\n\n",
+        "yorenCode": "Y1449",
+        "pokemonAttr": {
+          "energyType": "W",
+          "stage": "Basic",
+          "hp": 210,
+          "ability": [],
+          "ancientTrait": "Tera",
+          "weakness": {
+            "energy": "L",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "啜泣",
+              "text": "在下一个对手的回合，受到这个招式影响的宝可梦，无法撤退。",
+              "cost": "C",
+              "damage": "20",
+              "isVStarPower": false
+            },
+            {
+              "name": "激流水泵",
+              "text": "若希望，可选择这只宝可梦身上附着的3个能量，放回牌库并重洗牌库。在这种情况下，给对手的1只备战宝可梦，也造成120伤害。[备战宝可梦不计算弱点、抗性。]",
+              "cost": "WCC",
+              "damage": "100",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV8C",
+        "cardIndex": "067",
+        "setCardsNum": "",
+        "artist": "5ban Graphics",
+        "rarity": "RR",
+        "releaseDate": "2026-03-12T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "14cf8080c35f652fe13a579f1b50542a",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "462",
+            "cardName": "厄诡椪 水井面具ex",
+            "rarity": "无标记",
+            "effectId": "14cf8080c35f652fe13a579f1b50542a",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1449",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "27",
+            "nameEn": "Wellspring Mask Ogerpon ex"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "056",
+            "cardName": "厄诡椪 水井面具ex",
+            "rarity": "RR",
+            "effectId": "14cf8080c35f652fe13a579f1b50542a",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1449",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "27",
+            "nameEn": "Wellspring Mask Ogerpon ex"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "229",
+            "cardName": "厄诡椪 水井面具ex",
+            "rarity": "SAR",
+            "effectId": "14cf8080c35f652fe13a579f1b50542a",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1449",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "27",
+            "nameEn": "Wellspring Mask Ogerpon ex"
+          },
+          {
+            "setCode": "CSVNC",
+            "cardIndex": "017",
+            "cardName": "厄诡椪 水井面具ex",
+            "rarity": "无标记",
+            "effectId": "14cf8080c35f652fe13a579f1b50542a",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1449",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "27",
+            "nameEn": "Wellspring Mask Ogerpon ex"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "067",
+            "cardName": "厄诡椪 水井面具ex",
+            "rarity": "RR",
+            "effectId": "14cf8080c35f652fe13a579f1b50542a",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1449",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "27",
+            "nameEn": "Wellspring Mask Ogerpon ex"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "220",
+            "cardName": "厄诡椪 水井面具ex",
+            "rarity": "SR",
+            "effectId": "14cf8080c35f652fe13a579f1b50542a",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1449",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "27",
+            "nameEn": "Wellspring Mask Ogerpon ex"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "245",
+            "cardName": "厄诡椪 水井面具ex",
+            "rarity": "SAR",
+            "effectId": "14cf8080c35f652fe13a579f1b50542a",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1449",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "27",
+            "nameEn": "Wellspring Mask Ogerpon ex"
+          }
+        ],
+        "setCodeEn": "PRE",
+        "cardIndexEn": "27",
+        "nameEn": "Wellspring Mask Ogerpon ex"
+      },
+      "image": "./assets/cards/wellspring.png"
+    },
+    "pidgey151": {
+      "setCode": "151C",
+      "cardIndex": "016",
+      "name": "波波",
+      "effectId": "c52439ea1ed321c25091b60e04c0d1da",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "波波",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "【无】 呼朋引伴 \n选择自己牌库中最多2张【基础】宝可梦，放于备战区。并重洗牌库。\n\n【无】【无】 撞击 20\n\n\n",
+        "yorenCode": "P016",
+        "pokemonAttr": {
+          "energyType": "C",
+          "stage": "Basic",
+          "hp": 50,
+          "ability": [],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "L",
+            "value": "×2"
+          },
+          "resistance": {
+            "energy": "F",
+            "value": "-30"
+          },
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "呼朋引伴",
+              "text": "选择自己牌库中最多2张【基础】宝可梦，放于备战区。并重洗牌库。",
+              "cost": "C",
+              "damage": "",
+              "isVStarPower": false
+            },
+            {
+              "name": "撞击",
+              "text": "",
+              "cost": "CC",
+              "damage": "20",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "151C",
+        "cardIndex": "016",
+        "setCardsNum": "",
+        "artist": "Oswaldo KATO",
+        "rarity": "C",
+        "releaseDate": "2025-01-16T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "c52439ea1ed321c25091b60e04c0d1da",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVM1aC",
+            "cardIndex": "008",
+            "cardName": "波波",
+            "rarity": "无标记",
+            "effectId": "c52439ea1ed321c25091b60e04c0d1da",
+            "cardType": "Pokemon",
+            "yorenCode": "P016",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "MEW",
+            "cardIndexEn": "16",
+            "nameEn": "Pidgey"
+          },
+          {
+            "setCode": "151C",
+            "cardIndex": "016",
+            "cardName": "波波",
+            "rarity": "C",
+            "effectId": "c52439ea1ed321c25091b60e04c0d1da",
+            "cardType": "Pokemon",
+            "yorenCode": "P016",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "MEW",
+            "cardIndexEn": "16",
+            "nameEn": "Pidgey"
+          },
+          {
+            "setCode": "151C",
+            "cardIndex": "153",
+            "cardName": "波波",
+            "rarity": "S",
+            "effectId": "c52439ea1ed321c25091b60e04c0d1da",
+            "cardType": "Pokemon",
+            "yorenCode": "P016",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "MEW",
+            "cardIndexEn": "16",
+            "nameEn": "Pidgey"
+          }
+        ],
+        "setCodeEn": "MEW",
+        "cardIndexEn": "16",
+        "nameEn": "Pidgey"
+      },
+      "image": "./assets/cards/pidgey151.png"
+    },
+    "terapagos": {
+      "setCode": "CSV9.5C",
+      "cardIndex": "156",
+      "name": "太乐巴戈斯ex",
+      "effectId": "5de19cbd4b2d1ff80ba14d6d89246ae9",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "太乐巴戈斯ex",
+        "cardType": "Pokemon",
+        "mechanic": "ex",
+        "label": null,
+        "description": "【无】【无】 同盟打击 30×\n这个招式，在后攻玩家的最初回合无法使用。造成自己备战宝可梦数量×30伤害。\n\n【草】【水】【雷】 皇冠蛋白石 180\n在下一个对手的回合，这只宝可梦不会受到【基础】宝可梦（除【无】宝可梦外）的招式的伤害。\n\n",
+        "yorenCode": "Y1516",
+        "pokemonAttr": {
+          "energyType": "C",
+          "stage": "Basic",
+          "hp": 230,
+          "ability": [],
+          "ancientTrait": "Tera",
+          "weakness": {
+            "energy": "F",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 2,
+          "attack": [
+            {
+              "name": "同盟打击",
+              "text": "这个招式，在后攻玩家的最初回合无法使用。造成自己备战宝可梦数量×30伤害。",
+              "cost": "CC",
+              "damage": "30×",
+              "isVStarPower": false
+            },
+            {
+              "name": "皇冠蛋白石",
+              "text": "在下一个对手的回合，这只宝可梦不会受到【基础】宝可梦（除【无】宝可梦外）的招式的伤害。",
+              "cost": "GWL",
+              "damage": "180",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV9.5C",
+        "cardIndex": "156",
+        "setCardsNum": "",
+        "artist": "5ban Graphics",
+        "rarity": "RR",
+        "releaseDate": "2026-06-11T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "5de19cbd4b2d1ff80ba14d6d89246ae9",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "156",
+            "cardName": "太乐巴戈斯ex",
+            "rarity": "RR",
+            "effectId": "5de19cbd4b2d1ff80ba14d6d89246ae9",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1516",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SCR",
+            "cardIndexEn": "128",
+            "nameEn": "Terapagos ex"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "248",
+            "cardName": "太乐巴戈斯ex",
+            "rarity": "SAR",
+            "effectId": "5de19cbd4b2d1ff80ba14d6d89246ae9",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1516",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SCR",
+            "cardIndexEn": "128",
+            "nameEn": "Terapagos ex"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "259",
+            "cardName": "太乐巴戈斯ex",
+            "rarity": "UR",
+            "effectId": "5de19cbd4b2d1ff80ba14d6d89246ae9",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1516",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SCR",
+            "cardIndexEn": "128",
+            "nameEn": "Terapagos ex"
+          },
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "175",
+            "cardName": "太乐巴戈斯ex",
+            "rarity": "RR",
+            "effectId": "5de19cbd4b2d1ff80ba14d6d89246ae9",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1516",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SCR",
+            "cardIndexEn": "128",
+            "nameEn": "Terapagos ex"
+          },
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "232",
+            "cardName": "太乐巴戈斯ex",
+            "rarity": "SR",
+            "effectId": "5de19cbd4b2d1ff80ba14d6d89246ae9",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1516",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SCR",
+            "cardIndexEn": "128",
+            "nameEn": "Terapagos ex"
+          },
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "251",
+            "cardName": "太乐巴戈斯ex",
+            "rarity": "SAR",
+            "effectId": "5de19cbd4b2d1ff80ba14d6d89246ae9",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1516",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SCR",
+            "cardIndexEn": "128",
+            "nameEn": "Terapagos ex"
+          },
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "262",
+            "cardName": "太乐巴戈斯ex",
+            "rarity": "UR",
+            "effectId": "5de19cbd4b2d1ff80ba14d6d89246ae9",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1516",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SCR",
+            "cardIndexEn": "128",
+            "nameEn": "Terapagos ex"
+          }
+        ],
+        "setCodeEn": "SCR",
+        "cardIndexEn": "128",
+        "nameEn": "Terapagos ex"
+      },
+      "image": "./assets/cards/terapagos.png"
+    },
+    "eevee": {
+      "setCode": "CSV9.5C",
+      "cardIndex": "139",
+      "name": "伊布",
+      "effectId": "ec0fdcc9700f2362e584d98dd2a88f88",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "伊布",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": null,
+        "description": "特性: 突进进化\n只要这只宝可梦，在战斗场上，则即使是最初的自己的回合，以及刚被放出的回合也可进行进化。\n\n【无】【无】 突击 30\n给这只宝可梦也造成10伤害。\n\n",
+        "yorenCode": "P133",
+        "pokemonAttr": {
+          "energyType": "C",
+          "stage": "Basic",
+          "hp": 50,
+          "ability": [
+            {
+              "name": "突进进化",
+              "text": "只要这只宝可梦，在战斗场上，则即使是最初的自己的回合，以及刚被放出的回合也可进行进化。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "F",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "突击",
+              "text": "给这只宝可梦也造成10伤害。",
+              "cost": "CC",
+              "damage": "30",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV9.5C",
+        "cardIndex": "139",
+        "setCardsNum": "",
+        "artist": "Naoyo Kimura",
+        "rarity": "C",
+        "releaseDate": "2026-06-11T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "ec0fdcc9700f2362e584d98dd2a88f88",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "299",
+            "cardName": "伊布",
+            "rarity": "AR",
+            "effectId": "ec0fdcc9700f2362e584d98dd2a88f88",
+            "cardType": "Pokemon",
+            "yorenCode": "P133",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SVP",
+            "cardIndexEn": "173",
+            "nameEn": "Eevee"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "139",
+            "cardName": "伊布",
+            "rarity": "C",
+            "effectId": "ec0fdcc9700f2362e584d98dd2a88f88",
+            "cardType": "Pokemon",
+            "yorenCode": "P133",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SVP",
+            "cardIndexEn": "173",
+            "nameEn": "Eevee"
+          },
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "153",
+            "cardName": "伊布",
+            "rarity": "C",
+            "effectId": "ec0fdcc9700f2362e584d98dd2a88f88",
+            "cardType": "Pokemon",
+            "yorenCode": "P133",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "SVP",
+            "cardIndexEn": "173",
+            "nameEn": "Eevee"
+          }
+        ],
+        "setCodeEn": "SVP",
+        "cardIndexEn": "173",
+        "nameEn": "Eevee"
+      },
+      "image": "./assets/cards/eevee.png"
+    },
+    "eeveeEx": {
+      "setCode": "CSV9.5C",
+      "cardIndex": "140",
+      "name": "伊布ex",
+      "effectId": "efa5883e7d648ebc984f161b2c7d8fe9",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "伊布ex",
+        "cardType": "Pokemon",
+        "mechanic": "ex",
+        "label": null,
+        "description": "特性: 虹色因子\n这只宝可梦，可以从手牌中使出从「伊布」进化而来的「宝可梦【ex】」，放于这只宝可梦身上进行进化。（在自己最初的回合，以及刚出场的回合无法进化。）\n\n【火】【水】【雷】 石英闪耀 200\n\n\n",
+        "yorenCode": "Y1562",
+        "pokemonAttr": {
+          "energyType": "C",
+          "stage": "Basic",
+          "hp": 200,
+          "ability": [
+            {
+              "name": "虹色因子",
+              "text": "这只宝可梦，可以从手牌中使出从「伊布」进化而来的「宝可梦【ex】」，放于这只宝可梦身上进行进化。（在自己最初的回合，以及刚出场的回合无法进化。）",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "Tera",
+          "weakness": {
+            "energy": "F",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "石英闪耀",
+              "text": "",
+              "cost": "RWL",
+              "damage": "200",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV9.5C",
+        "cardIndex": "140",
+        "setCardsNum": "",
+        "artist": "aky CG Works",
+        "rarity": "RR",
+        "releaseDate": "2026-06-11T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "efa5883e7d648ebc984f161b2c7d8fe9",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVH6pC",
+            "cardIndex": "006",
+            "cardName": "伊布ex",
+            "rarity": "无标记",
+            "effectId": "efa5883e7d648ebc984f161b2c7d8fe9",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1562",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "75",
+            "nameEn": "Eevee ex"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "140",
+            "cardName": "伊布ex",
+            "rarity": "RR",
+            "effectId": "efa5883e7d648ebc984f161b2c7d8fe9",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1562",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "75",
+            "nameEn": "Eevee ex"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "245",
+            "cardName": "伊布ex",
+            "rarity": "SAR",
+            "effectId": "efa5883e7d648ebc984f161b2c7d8fe9",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1562",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "75",
+            "nameEn": "Eevee ex"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "246",
+            "cardName": "伊布ex",
+            "rarity": "SAR",
+            "effectId": "efa5883e7d648ebc984f161b2c7d8fe9",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1562",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "75",
+            "nameEn": "Eevee ex"
+          }
+        ],
+        "setCodeEn": "PRE",
+        "cardIndexEn": "75",
+        "nameEn": "Eevee ex"
+      },
+      "image": "./assets/cards/eeveeEx.png"
+    },
+    "pidgeot4": {
+      "setCode": "CSV4C",
+      "cardIndex": "101",
+      "name": "大比鸟ex",
+      "effectId": "8105afde9792c2596166f318a480d041",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "大比鸟ex",
+        "cardType": "Pokemon",
+        "mechanic": "ex",
+        "label": null,
+        "description": "特性: 音速搜索\n在自己的回合可以使用1次。选择自己牌库中任意1张卡牌，加入手牌。并重洗牌库。在这个回合，如果已经使用了其他的「音速搜索」的话，则无法使用这个特性。\n\n【无】【无】 狂风呼啸 120\n若希望，可将场上的竞技场放于弃牌区。\n\n",
+        "yorenCode": "Y1315",
+        "pokemonAttr": {
+          "energyType": "C",
+          "stage": "Stage 2",
+          "hp": 280,
+          "ability": [
+            {
+              "name": "音速搜索",
+              "text": "在自己的回合可以使用1次。选择自己牌库中任意1张卡牌，加入手牌。并重洗牌库。在这个回合，如果已经使用了其他的「音速搜索」的话，则无法使用这个特性。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "L",
+            "value": "×2"
+          },
+          "resistance": {
+            "energy": "F",
+            "value": "-30"
+          },
+          "retreatCost": 0,
+          "attack": [
+            {
+              "name": "狂风呼啸",
+              "text": "若希望，可将场上的竞技场放于弃牌区。",
+              "cost": "CC",
+              "damage": "120",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": "比比鸟"
+        },
+        "setCode": "CSV4C",
+        "cardIndex": "101",
+        "setCardsNum": "",
+        "artist": "takuyoa",
+        "rarity": "RR",
+        "releaseDate": "2025-07-17T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "8105afde9792c2596166f318a480d041",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVM1aC",
+            "cardIndex": "010",
+            "cardName": "大比鸟ex",
+            "rarity": "无标记",
+            "effectId": "8105afde9792c2596166f318a480d041",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1315",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "OBF",
+            "cardIndexEn": "164",
+            "nameEn": "Pidgeot ex"
+          },
+          {
+            "setCode": "CSVL2C",
+            "cardIndex": "048",
+            "cardName": "大比鸟ex",
+            "rarity": "无标记",
+            "effectId": "8105afde9792c2596166f318a480d041",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1315",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "OBF",
+            "cardIndexEn": "164",
+            "nameEn": "Pidgeot ex"
+          },
+          {
+            "setCode": "CSVL2C",
+            "cardIndex": "124",
+            "cardName": "大比鸟ex",
+            "rarity": "无标记",
+            "effectId": "8105afde9792c2596166f318a480d041",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1315",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "OBF",
+            "cardIndexEn": "164",
+            "nameEn": "Pidgeot ex"
+          },
+          {
+            "setCode": "CSV4C",
+            "cardIndex": "101",
+            "cardName": "大比鸟ex",
+            "rarity": "RR",
+            "effectId": "8105afde9792c2596166f318a480d041",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1315",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "OBF",
+            "cardIndexEn": "164",
+            "nameEn": "Pidgeot ex"
+          },
+          {
+            "setCode": "CSV4C",
+            "cardIndex": "146",
+            "cardName": "大比鸟ex",
+            "rarity": "SR",
+            "effectId": "8105afde9792c2596166f318a480d041",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1315",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "OBF",
+            "cardIndexEn": "164",
+            "nameEn": "Pidgeot ex"
+          },
+          {
+            "setCode": "CSV4C",
+            "cardIndex": "157",
+            "cardName": "大比鸟ex",
+            "rarity": "SAR",
+            "effectId": "8105afde9792c2596166f318a480d041",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1315",
+            "is": [
+              "ex",
+              "Stage 2"
+            ],
+            "setCodeEn": "OBF",
+            "cardIndexEn": "164",
+            "nameEn": "Pidgeot ex"
+          }
+        ],
+        "setCodeEn": "OBF",
+        "cardIndexEn": "164",
+        "nameEn": "Pidgeot ex"
+      },
+      "image": "./assets/cards/pidgeot4.png"
+    },
+    "briar": {
+      "setCode": "CSV9.5C",
+      "cardIndex": "197",
+      "name": "白蕾雅",
+      "effectId": "a7a9d14928bdbaf4ec973a65ac878999",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "白蕾雅",
+        "cardType": "Supporter",
+        "mechanic": null,
+        "label": null,
+        "description": "这张卡牌，只有在对手的剩余奖赏卡张数为2张时才可使用。\n\n在这个回合，如果因为自己「太晶」宝可梦所使用的招式的伤害，而导致对手战斗宝可梦【昏厥】了的话，则多拿取1张奖赏卡。",
+        "yorenCode": "Y1542",
+        "pokemonAttr": null,
+        "setCode": "CSV9.5C",
+        "cardIndex": "197",
+        "setCardsNum": "",
+        "artist": "Naoki Saito",
+        "rarity": "U",
+        "releaseDate": "2026-06-11T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "a7a9d14928bdbaf4ec973a65ac878999",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "340",
+            "cardName": "白蕾雅",
+            "rarity": "无标记",
+            "effectId": "a7a9d14928bdbaf4ec973a65ac878999",
+            "cardType": "Supporter",
+            "yorenCode": "Y1542",
+            "is": [],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "100",
+            "nameEn": "Briar"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "197",
+            "cardName": "白蕾雅",
+            "rarity": "U",
+            "effectId": "a7a9d14928bdbaf4ec973a65ac878999",
+            "cardType": "Supporter",
+            "yorenCode": "Y1542",
+            "is": [],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "100",
+            "nameEn": "Briar"
+          },
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "202",
+            "cardName": "白蕾雅",
+            "rarity": "U",
+            "effectId": "a7a9d14928bdbaf4ec973a65ac878999",
+            "cardType": "Supporter",
+            "yorenCode": "Y1542",
+            "is": [],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "100",
+            "nameEn": "Briar"
+          },
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "239",
+            "cardName": "白蕾雅",
+            "rarity": "SR",
+            "effectId": "a7a9d14928bdbaf4ec973a65ac878999",
+            "cardType": "Supporter",
+            "yorenCode": "Y1542",
+            "is": [],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "100",
+            "nameEn": "Briar"
+          },
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "255",
+            "cardName": "白蕾雅",
+            "rarity": "SAR",
+            "effectId": "a7a9d14928bdbaf4ec973a65ac878999",
+            "cardType": "Supporter",
+            "yorenCode": "Y1542",
+            "is": [],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "100",
+            "nameEn": "Briar"
+          },
+          {
+            "setCode": "CSVNC",
+            "cardIndex": "038",
+            "cardName": "白蕾雅",
+            "rarity": "无标记",
+            "effectId": "a7a9d14928bdbaf4ec973a65ac878999",
+            "cardType": "Supporter",
+            "yorenCode": "Y1542",
+            "is": [],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "100",
+            "nameEn": "Briar"
+          }
+        ],
+        "setCodeEn": "PRE",
+        "cardIndexEn": "100",
+        "nameEn": "Briar"
+      },
+      "image": "./assets/cards/briar.png"
+    },
+    "gravityMountain": {
+      "setCode": "CSV8C",
+      "cardIndex": "261",
+      "name": "重力山",
+      "effectId": "aee486132c2ba880232a477fe0fe7a03",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "重力山",
+        "cardType": "Stadium",
+        "mechanic": null,
+        "label": null,
+        "description": "双方场上的所有【2阶进化】宝可梦的最大HP，各「-30」。",
+        "yorenCode": "Y1427",
+        "pokemonAttr": null,
+        "setCode": "CSV8C",
+        "cardIndex": "261",
+        "setCardsNum": "",
+        "artist": "AYUMI ODASHIMA",
+        "rarity": "UR",
+        "releaseDate": "2026-03-12T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "aee486132c2ba880232a477fe0fe7a03",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "261",
+            "cardName": "重力山",
+            "rarity": "UR",
+            "effectId": "aee486132c2ba880232a477fe0fe7a03",
+            "cardType": "Stadium",
+            "yorenCode": "Y1427",
+            "is": [],
+            "setCodeEn": "SSP",
+            "cardIndexEn": "177",
+            "nameEn": "Gravity Mountain"
+          },
+          {
+            "setCode": "CSV7C",
+            "cardIndex": "201",
+            "cardName": "重力山",
+            "rarity": "U",
+            "effectId": "aee486132c2ba880232a477fe0fe7a03",
+            "cardType": "Stadium",
+            "yorenCode": "Y1427",
+            "is": [],
+            "setCodeEn": "SSP",
+            "cardIndexEn": "177",
+            "nameEn": "Gravity Mountain"
+          }
+        ],
+        "setCodeEn": "SSP",
+        "cardIndexEn": "177",
+        "nameEn": "Gravity Mountain"
+      },
+      "image": "./assets/cards/gravityMountain.png"
+    },
+    "glassTrumpet": {
+      "setCode": "CSV9.5C",
+      "cardIndex": "160",
+      "name": "玻璃喇叭",
+      "effectId": "3f27c81408709eb3ad93c81b1fbb516f",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "玻璃喇叭",
+        "cardType": "Item",
+        "mechanic": null,
+        "label": null,
+        "description": "这张卡牌，只有在自己场上有「太晶」宝可梦时才可使用。\n\n选择自己备战区中最多2只【无】宝可梦，各附着1张弃牌区中的基本能量。",
+        "yorenCode": "Y1519",
+        "pokemonAttr": null,
+        "setCode": "CSV9.5C",
+        "cardIndex": "160",
+        "setCardsNum": "",
+        "artist": "Toyste Beach",
+        "rarity": "U",
+        "releaseDate": "2026-06-11T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "3f27c81408709eb3ad93c81b1fbb516f",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "160",
+            "cardName": "玻璃喇叭",
+            "rarity": "U",
+            "effectId": "3f27c81408709eb3ad93c81b1fbb516f",
+            "cardType": "Item",
+            "yorenCode": "Y1519",
+            "is": [],
+            "setCodeEn": "SCR",
+            "cardIndexEn": "135",
+            "nameEn": "Glass Trumpet"
+          },
+          {
+            "setCode": "CSV9C",
+            "cardIndex": "178",
+            "cardName": "玻璃喇叭",
+            "rarity": "U",
+            "effectId": "3f27c81408709eb3ad93c81b1fbb516f",
+            "cardType": "Item",
+            "yorenCode": "Y1519",
+            "is": [],
+            "setCodeEn": "SCR",
+            "cardIndexEn": "135",
+            "nameEn": "Glass Trumpet"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "283",
+            "cardName": "玻璃喇叭",
+            "rarity": "无标记",
+            "effectId": "3f27c81408709eb3ad93c81b1fbb516f",
+            "cardType": "Item",
+            "yorenCode": "Y1519",
+            "is": [],
+            "setCodeEn": "SCR",
+            "cardIndexEn": "135",
+            "nameEn": "Glass Trumpet"
+          }
+        ],
+        "setCodeEn": "SCR",
+        "cardIndexEn": "135",
+        "nameEn": "Glass Trumpet"
+      },
+      "image": "./assets/cards/glassTrumpet.png"
+    },
+    "sparklingCrystal": {
+      "setCode": "CSV9.5C",
+      "cardIndex": "172",
+      "name": "璀璨结晶",
+      "effectId": "12164ed03296d2df4ef6d0fa8b5f8aae",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "璀璨结晶",
+        "cardType": "Tool",
+        "mechanic": "ACE SPEC",
+        "label": null,
+        "description": "身上放有这张卡牌的「太晶」宝可梦使用招式时，使用那个招式所需能量，减少1个。（减少的可以是任意属性的能量。）",
+        "yorenCode": "Y1475",
+        "pokemonAttr": null,
+        "setCode": "CSV9.5C",
+        "cardIndex": "172",
+        "setCardsNum": "",
+        "artist": "Toyste Beach",
+        "rarity": "ACE",
+        "releaseDate": "2026-06-11T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "12164ed03296d2df4ef6d0fa8b5f8aae",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "172",
+            "cardName": "璀璨结晶",
+            "rarity": "ACE",
+            "effectId": "12164ed03296d2df4ef6d0fa8b5f8aae",
+            "cardType": "Tool",
+            "yorenCode": "Y1475",
+            "is": [
+              "ACE SPEC"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "129",
+            "nameEn": "Sparkling Crystal"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "186",
+            "cardName": "璀璨结晶",
+            "rarity": "ACE",
+            "effectId": "12164ed03296d2df4ef6d0fa8b5f8aae",
+            "cardType": "Tool",
+            "yorenCode": "Y1475",
+            "is": [
+              "ACE SPEC"
+            ],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "129",
+            "nameEn": "Sparkling Crystal"
+          }
+        ],
+        "setCodeEn": "PRE",
+        "cardIndexEn": "129",
+        "nameEn": "Sparkling Crystal"
+      },
+      "image": "./assets/cards/sparklingCrystal.png"
     }
   }
 }

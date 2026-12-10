@@ -35,6 +35,13 @@ export class Collections{
    for(const u of next.users){const c=u.collection;if(c&&!c.decks.some(d=>d.id===deck.id)&&c.decks.length<200){const copy={...structuredClone(deck),name:uniqueDeckName(c.decks,deck.name)};c.decks.push(copy);if(c.decks.length===1)c.selected=[copy.id,copy.id];c.revision++;}}
    next.contentUpdates=[...(next.contentUpdates||[]),'raging-bolt-20261209'];
   });
+  // Publish this bundle to the shared library; existing personal decks remain independent.
+  if(!(await this.users.read()).contentUpdates?.includes('eevee-box-20261210'))await this.users.mutate(next=>{
+   if(next.contentUpdates?.includes('eevee-box-20261210'))return;
+   const deck=cleanDeck(DECKS.find(d=>d.id==='preset-eevee-box'),true),p=next.presetLibrary;
+   if(!p.decks.some(d=>d.id===deck.id)&&p.decks.length<100){p.decks.push(structuredClone(deck));p.revision++;}
+   next.contentUpdates=[...(next.contentUpdates||[]),'eevee-box-20261210'];
+  });
  }
  async presets(){await this.ready;return structuredClone((await this.users.read()).presetLibrary);}
  async personal(id){
