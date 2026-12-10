@@ -14,10 +14,10 @@ let userCounter=0;
 function browser(base,autoLogin=true){let cookie='',initialized=false,cookieHeader=null;return async function client(route,body,token,extraHeaders={}){
  if(autoLogin&&!initialized){initialized=true;const username='tester'+(++userCounter),post=async(route,body,cookie='')=>{const r=await fetch(base+route,{method:'POST',headers:{'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},body:JSON.stringify(body)});return {response:r,data:await r.json()};};
   const admin=await post('/api/auth/login',{username:'admin',password:'123456'});assert.equal(admin.response.status,200);const adminCookie=admin.response.headers.get('set-cookie').split(';')[0];
-  assert.equal((await post('/api/auth/register',{username,password:'abcdef'})).response.status,201);
+  assert.equal((await post('/api/auth/register',{username,password:'Trainer1!'})).response.status,201);
   const list=await fetch(base+'/api/admin/users',{headers:{Cookie:adminCookie}}).then(r=>r.json()),user=list.users.find(u=>u.username===username);
   assert.equal((await post(`/api/admin/users/${user.id}/review`,{status:'approved'},adminCookie)).response.status,200);
-  const login=await post('/api/auth/login',{username,password:'abcdef'});assert.equal(login.response.status,200);cookieHeader=login.response.headers.get('set-cookie');cookie=cookieHeader.split(';')[0];
+  const login=await post('/api/auth/login',{username,password:'Trainer1!'});assert.equal(login.response.status,200);cookieHeader=login.response.headers.get('set-cookie');cookie=cookieHeader.split(';')[0];
  }
  const response=await fetch(base+route,{method:body===undefined?'GET':'POST',headers:{...(body===undefined?{}:{'Content-Type':'application/json'}),...(token?{Authorization:'Bearer '+token}:{}),...(cookie?{Cookie:cookie}:{}),...extraHeaders},...(body===undefined?{}:{body:JSON.stringify(body)})});
  const set=response.headers.get('set-cookie');if(set){cookie=set.split(';')[0];cookieHeader=set;}
@@ -132,23 +132,40 @@ test('registration, admin approval, session cookies, password reset and password
  const anonymous=browser(base,false),admin=browser(base,false),user=browser(base,false),other=browser(base,false);
  assert.equal((await anonymous('/api/rooms',{})).status,401);assert.equal((await anonymous('/api/admin/users')).status,401);assert.equal((await anonymous('/api/auth/me')).data.user,null);
  for(const route of ['/data/users.json','/data/presets.json','/data/decks/admin.json','/data/backups/users.before-deck-split.json','/users.json','/presets.json','/server/users.mjs','/server/json-file.mjs'])assert.equal((await anonymous(route)).status,404);
- assert.equal((await user('/api/auth/register',{username:'newplayer',password:'abcdef',role:'admin',status:'approved'})).status,201);
- assert.equal((await user('/api/auth/login',{username:'newplayer',password:'abcdef'})).status,403);assert.equal((await user('/api/rooms',{})).status,401);
+ assert.equal((await user('/api/auth/register',{username:'newplayer',password:'Trainer1!',role:'admin',status:'approved'})).status,201);
+ assert.equal((await user('/api/auth/login',{username:'newplayer',password:'Trainer1!'})).status,403);assert.equal((await user('/api/rooms',{})).status,401);
  const logged=await admin('/api/auth/login',{username:'admin',password:'123456'});assert.equal(logged.status,200);assert.match(logged.headers.get('set-cookie'),/HttpOnly; SameSite=Strict/);assert.equal(logged.headers.get('cache-control'),'no-store');assert.ok(!JSON.stringify(logged.data).includes('hash'));
  const users=(await admin('/api/admin/users')).data.users,newUser=users.find(u=>u.username==='newplayer');assert.equal(newUser.role,'user');assert.equal(newUser.status,'pending');assert.ok(!JSON.stringify(users).includes('password'));
  assert.equal((await admin(`/api/admin/users/${newUser.id}/review`,{status:'approved'})).status,200);
- assert.equal((await user('/api/auth/login',{username:'newplayer',password:'abcdef'})).status,200);assert.equal((await user('/api/auth/me')).data.user.username,'newplayer');assert.equal((await user('/api/admin/users')).status,403);assert.equal((await user(`/api/admin/users/${newUser.id}/reset`,{})).status,403);
+ assert.equal((await user('/api/auth/login',{username:'newplayer',password:'Trainer1!'})).status,200);assert.equal((await user('/api/auth/me')).data.user.username,'newplayer');assert.equal((await user('/api/admin/users')).status,403);assert.equal((await user(`/api/admin/users/${newUser.id}/reset`,{})).status,403);
  const host=(await user('/api/rooms',{})).data,roomPath=`/api/rooms/${host.code}`,beforeReset=(await user(roomPath+'/state',undefined,host.token)).data,oldPoll=user(roomPath+`/state?after=${beforeReset.revision}`,undefined,host.token);assert.equal((await admin(`/api/rooms/${host.code}/state`,undefined,host.token)).status,400);
- assert.equal((await other('/api/auth/login',{username:'newplayer',password:'abcdef'})).status,200);assert.equal((await other('/api/rooms/current')).data.room.code,host.code);assert.equal((await other('/api/rooms',{})).status,400);
+ assert.equal((await other('/api/auth/login',{username:'newplayer',password:'Trainer1!'})).status,200);assert.equal((await other('/api/rooms/current')).data.room.code,host.code);assert.equal((await other('/api/rooms',{})).status,400);
  assert.equal((await admin(`/api/admin/users/${newUser.id}/reset`,{})).status,200);assert.equal((await user('/api/auth/me')).data.user,null);assert.equal((await user(`/api/rooms/${host.code}/state`,undefined,host.token)).status,401);assert.equal((await other('/api/auth/me')).data.user,null);
- assert.equal((await user('/api/auth/login',{username:'newplayer',password:'abcdef'})).status,401);assert.equal((await user('/api/auth/login',{username:'newplayer',password:'111111'})).status,200);
+ assert.equal((await user('/api/auth/login',{username:'newplayer',password:'Trainer1!'})).status,401);assert.equal((await user('/api/auth/login',{username:'newplayer',password:'111111'})).status,200);
  assert.equal((await user(roomPath+'/cancel',{},host.token)).status,200);assert.equal((await oldPoll).status,401);
- assert.equal((await user('/api/auth/password',{username:'admin',password:'123456',newPassword:'qwerty'})).status,403);
- assert.equal((await user('/api/auth/password',{username:'newplayer',password:'wrong!',newPassword:'qwerty'})).status,401);
- assert.equal((await user('/api/auth/password',{username:'newplayer',password:'111111',newPassword:'qwerty'})).status,200);assert.equal((await user('/api/rooms/current')).status,401);assert.equal((await user('/api/auth/login',{username:'newplayer',password:'111111'})).status,401);assert.equal((await user('/api/auth/login',{username:'newplayer',password:'qwerty'})).status,200);
+ assert.equal((await user('/api/auth/password',{username:'admin',password:'123456',newPassword:'Changed2!'})).status,403);
+ assert.equal((await user('/api/auth/password',{username:'newplayer',password:'wrong!',newPassword:'Changed2!'})).status,401);
+ assert.equal((await user('/api/auth/password',{username:'newplayer',password:'111111',newPassword:'Changed2!'})).status,200);assert.equal((await user('/api/rooms/current')).status,401);assert.equal((await user('/api/auth/login',{username:'newplayer',password:'111111'})).status,401);assert.equal((await user('/api/auth/login',{username:'newplayer',password:'Changed2!'})).status,200);
  assert.equal((await user('/api/auth/logout',{})).status,200);assert.equal((await user('/api/rooms/current')).status,401);
  // The logged-out change-password page still requires the original credentials.
- assert.equal((await user('/api/auth/password',{username:'newplayer',password:'qwerty',newPassword:'zxcvbn'})).status,200);assert.equal((await user('/api/auth/login',{username:'newplayer',password:'zxcvbn'})).status,200);
+ assert.equal((await user('/api/auth/password',{username:'newplayer',password:'Changed2!',newPassword:'Changed3!'})).status,200);assert.equal((await user('/api/auth/login',{username:'newplayer',password:'Changed3!'})).status,200);
+}));
+
+test('admin disable revokes all browsers, blocks private data and room actions, and enable requires a fresh login',()=>service(async base=>{
+ const admin=browser(base,false),a=browser(base),b=browser(base,false),anonymous=browser(base,false);await admin('/api/auth/login',{username:'admin',password:'123456'});
+ const identity=(await a('/api/auth/me')).data.user,collection=(await a('/api/collection')).data.collection;await b('/api/auth/login',{username:identity.username,password:'Trainer1!'});const host=(await a('/api/rooms',{})).data,route=`/api/admin/users/${identity.id}/disabled`;
+ assert.equal((await anonymous(route,{disabled:true})).status,401);assert.equal((await a(route,{disabled:true})).status,403);assert.equal((await admin(route,{disabled:'true'})).status,400);
+ const adminIdentity=(await admin('/api/auth/me')).data.user;assert.equal((await admin(`/api/admin/users/${adminIdentity.id}/disabled`,{disabled:true})).status,400);
+ assert.equal((await admin(route,{disabled:true})).data.user.status,'disabled');assert.equal((await a('/api/auth/me')).data.user,null);assert.equal((await b('/api/collection')).status,401);assert.equal((await a('/api/collection',{collection})).status,401);assert.equal((await a(`/api/rooms/${host.code}/cancel`,{},host.token)).status,401);
+ const denied=await b('/api/auth/login',{username:identity.username,password:'Trainer1!'});assert.equal(denied.status,403);assert.match(denied.data.error,/禁用/);assert.equal((await b('/api/auth/password',{username:identity.username,password:'Trainer1!',newPassword:'Changed2!'})).status,403);
+ assert.equal((await admin(route,{disabled:false})).data.user.status,'approved');assert.equal((await a('/api/collection')).status,401);assert.equal((await b('/api/collection')).status,401);await a('/api/auth/login',{username:identity.username,password:'Trainer1!'});assert.deepEqual((await a('/api/collection')).data.collection,collection);assert.equal((await a('/api/rooms/current')).data.room.code,host.code);assert.equal((await a(`/api/rooms/${host.code}/cancel`,{},host.token)).status,200);
+}));
+
+test('HTTP password endpoints reject weak new passwords even without client validation',()=>service(async base=>{
+ const a=browser(base,false),admin=browser(base,false);await admin('/api/auth/login',{username:'admin',password:'123456'});
+ for(const password of ['12345678','lowercase1!','UPPERCASE1!','Abcdefgh!','Abcdef12','Abcdef1! ']){const result=await a('/api/auth/register',{username:'weakuser',password});assert.equal(result.status,400);assert.match(result.data.error,/大写字母/);}
+ assert.equal((await admin('/api/admin/users')).data.users.length,1);const identity=(await admin('/api/auth/me')).data.user;
+ assert.equal((await admin('/api/auth/password',{username:'admin',password:'123456',newPassword:'12345678'})).status,400);assert.equal((await admin('/api/auth/me')).data.user.id,identity.id);
 }));
 
 test('auth mutations require same origin and JSON; malformed requests fail without granting a session',()=>service(async base=>{
@@ -159,8 +176,8 @@ test('auth mutations require same origin and JSON; malformed requests fail witho
 }));
 
 test('failed login attempts are rate limited per username',()=>service(async base=>{
- const a=browser(base,false);for(let i=0;i<30;i++)assert.equal((await a('/api/auth/login',{username:i%2?'UNKNOWN':'unknown',password:'abcdef'})).status,401);
- assert.equal((await a('/api/auth/login',{username:'unknown',password:'abcdef'})).status,429);assert.equal((await a('/api/auth/me')).data.user,null);
+ const a=browser(base,false);for(let i=0;i<30;i++)assert.equal((await a('/api/auth/login',{username:i%2?'UNKNOWN':'unknown',password:'Trainer1!'})).status,401);
+ assert.equal((await a('/api/auth/login',{username:'unknown',password:'Trainer1!'})).status,429);assert.equal((await a('/api/auth/me')).data.user,null);
 }));
 
 
@@ -182,7 +199,7 @@ test('shared presets are admin-only to write; personal collections are private a
  await a('/api/auth/logout',{});assert.equal((await a('/api/collection')).status,401);
  // This fixture's username is deliberately read from the authenticated identity, never browser storage.
  const otherName=(await b('/api/auth/me')).data.user.username,users=(await admin('/api/admin/users')).data.users,owner=users.find(u=>u.username.startsWith('tester')&&u.username!==otherName);assert.ok(owner);
- const fresh=browser(base,false);assert.equal((await fresh('/api/auth/login',{username:owner.username,password:'abcdef'})).status,200);assert.deepEqual((await fresh('/api/collection')).data.collection,saved);
+ const fresh=browser(base,false);assert.equal((await fresh('/api/auth/login',{username:owner.username,password:'Trainer1!'})).status,200);assert.deepEqual((await fresh('/api/collection')).data.collection,saved);
  for(const route of ['/data/users.json','/data/presets.json',`/data/decks/${owner.id}.json`,`/decks/${owner.id}.json`])assert.equal((await fresh(route)).status,404);
 }));
 
@@ -195,8 +212,8 @@ test('split deck files survive a service restart and a fresh browser login',asyn
  own.decks=[{id:'restart-draft',name:'重启后仍保留',list:{ralts:1}}];own.selected=['restart-draft','restart-draft'];const saved=(await a('/api/collection',{collection:own})).data.collection;assert.equal(saved.revision,2);
  const db=JSON.parse(await readFile(file,'utf8'));assert.ok(!JSON.stringify(db).includes('重启后仍保留'));assert.ok(db.users.find(u=>u.id===identity.id).hasDeckFile);assert.equal(JSON.parse(await readFile(path.join(dir,'decks',identity.id+'.json'),'utf8')).decks[0].name,'重启后仍保留');assert.ok((await readdir(path.join(dir,'backups'))).length>0);
  const otherIdentity=(await b('/api/auth/me')).data.user;await stop();const nextBase=await start(),fresh=browser(nextBase,false),freshOther=browser(nextBase,false);assert.equal((await fresh('/api/collection')).status,401);
- assert.equal((await fresh('/api/auth/login',{username:identity.username,password:'abcdef'})).status,200);assert.deepEqual((await fresh('/api/collection')).data.collection,saved);
- assert.equal((await freshOther('/api/auth/login',{username:otherIdentity.username,password:'abcdef'})).status,200);assert.deepEqual((await freshOther('/api/collection')).data.collection,other);
+ assert.equal((await fresh('/api/auth/login',{username:identity.username,password:'Trainer1!'})).status,200);assert.deepEqual((await fresh('/api/collection')).data.collection,saved);
+ assert.equal((await freshOther('/api/auth/login',{username:otherIdentity.username,password:'Trainer1!'})).status,200);assert.deepEqual((await freshOther('/api/collection')).data.collection,other);
  assert.equal((await freshOther(`/data/decks/${identity.id}.json`)).status,404);assert.equal((await fresh('/api/collection')).headers.get('cache-control'),'no-store');
 });
 

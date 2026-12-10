@@ -11,7 +11,7 @@ const updates=['raging-bolt-20261209','eevee-box-20261210'];
 async function legacy(t){
  const dir=await mkdtemp(path.join(tmpdir(),'pokemon-split-'));t.after(()=>rm(dir,{recursive:true,force:true}));
  const file=path.join(dir,'users.json'),users=new Users(file);await users.ready;
- const admin=await users.login({username:'admin',password:'123456'}),a=await users.register({username:'alice',password:'abcdef'}),b=await users.register({username:'bobby',password:'abcdef'});
+ const admin=await users.login({username:'admin',password:'123456'}),a=await users.register({username:'alice',password:'Trainer1!'}),b=await users.register({username:'bobby',password:'Trainer1!'});
  await users.review(admin.token,a.id,'approved');await users.review(admin.token,b.id,'approved');
  await users.mutate(db=>{
   db.presetLibrary={version:1,revision:7,decks:structuredClone(DECKS)};db.presetLibrary.decks[0].name='管理员编辑的预组卡';db.contentUpdates=[...updates];
@@ -34,7 +34,7 @@ test('combined file migrates without losing credentials, approvals, shared edits
  for(const p of [file,library.presetsFile,library.personalPath(a.id),library.personalPath(b.id),path.join(dir,db.deckStorage.backup)])assert.equal((await stat(p)).mode&0o777,0o600);
  for(const p of [library.deckDirectory,path.join(dir,'backups')])assert.equal((await stat(p)).mode&0o777,0o700);
  const restarted=await openLibrary(new Users(file));assert.deepEqual(await restarted.personal(a.id),own);assert.deepEqual(await restarted.personal(b.id),await library.personal(b.id));assert.deepEqual(await restarted.presets(),old.presetLibrary);
- assert.equal((await restarted.users.login({username:'alice',password:'abcdef'})).user.id,a.id);
+ assert.equal((await restarted.users.login({username:'alice',password:'Trainer1!'})).user.id,a.id);
 });
 
 test('ordinary deck saves write only their own file; preset saves do not rewrite accounts or private decks',async t=>{
@@ -101,7 +101,7 @@ test('unsafe account IDs cannot create paths outside the deck directory',async t
 });
 
 test('new personal files seed once from current shared decks, and recover a failed account marker without reseeding',async t=>{
- const {users,admin}=await legacy(t),library=await openLibrary(users),newcomer=await users.register({username:'newcomer',password:'abcdef'});await users.review(admin.token,newcomer.id,'approved');
+ const {users,admin}=await legacy(t),library=await openLibrary(users),newcomer=await users.register({username:'newcomer',password:'Trainer1!'});await users.review(admin.token,newcomer.id,'approved');
  const p=await library.presets();await library.savePreset(admin.token,{...p.decks[0],name:'新用户的初始内容'},p.revision);
  const mutate=users.mutate.bind(users);let fail=true;users.mutate=async fn=>{if(fail){fail=false;throw Error('marker write failed');}return mutate(fn);};
  await assert.rejects(library.personal(newcomer.id),/marker write failed/);const raw=await readFile(library.personalPath(newcomer.id),'utf8');

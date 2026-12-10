@@ -6,7 +6,7 @@ import path from 'node:path';
 import {Users} from '../server/users.mjs';
 import {Collections} from '../server/collections.mjs';
 import {validateDeck} from '../dist/decks.js';
-async function fixture(t){const dir=await mkdtemp(path.join(tmpdir(),'pokemon-collections-'));t.after(()=>rm(dir,{recursive:true,force:true}));const file=path.join(dir,'users.json'),users=new Users(file);await users.ready;const admin=await users.login({username:'admin',password:'123456'}),a=await users.register({username:'alice',password:'abcdef'}),b=await users.register({username:'bobby',password:'abcdef'});await users.review(admin.token,a.id,'approved');await users.review(admin.token,b.id,'approved');const library=new Collections(users);await library.ready;return {users,library,file,admin,a,b};}
+async function fixture(t){const dir=await mkdtemp(path.join(tmpdir(),'pokemon-collections-'));t.after(()=>rm(dir,{recursive:true,force:true}));const file=path.join(dir,'users.json'),users=new Users(file);await users.ready;const admin=await users.login({username:'admin',password:'123456'}),a=await users.register({username:'alice',password:'Trainer1!'}),b=await users.register({username:'bobby',password:'Trainer1!'});await users.review(admin.token,a.id,'approved');await users.review(admin.token,b.id,'approved');const library=new Collections(users);await library.ready;return {users,library,file,admin,a,b};}
 test('battle decks are current private copies, never shared presets or another account decks',async t=>{
  const {library,a,b}=await fixture(t),own=await library.personal(a.id),other=await library.personal(b.id),original=own.decks[0];
  own.decks=[{...original,id:'a-only',name:'个人改名',list:{ralts:4,psychic:56}}];own.selected=['a-only','a-only'];await library.savePersonal(a.id,own);
@@ -26,7 +26,7 @@ test('private edits, new drafts and battle selections survive service restarts',
  const restarted=new Users(file);await restarted.ready;const next=new Collections(restarted);await next.ready;assert.deepEqual(await next.personal(a.id),saved);const db=JSON.parse(await readFile(file,'utf8'));assert.equal(Object.hasOwn(db.users.find(u=>u.id===a.id),'collection'),false);assert.equal(JSON.parse(await readFile(next.personalPath(a.id),'utf8')).decks.at(-1).name,'个人新草稿');
 });
 test('only admin edits or adds valid shared presets; existing personal copies never change',async t=>{
- const {library,users,admin,a,b}=await fixture(t),privateBefore=await library.personal(a.id),presets=await library.presets(),ordinary=await users.login({username:'alice',password:'abcdef'}),edited={...presets.decks[0],name:'共享修改'};
+ const {library,users,admin,a,b}=await fixture(t),privateBefore=await library.personal(a.id),presets=await library.presets(),ordinary=await users.login({username:'alice',password:'Trainer1!'}),edited={...presets.decks[0],name:'共享修改'};
  await assert.rejects(library.savePreset(ordinary.token,edited,presets.revision),e=>e.status===403);await assert.rejects(library.savePreset(null,edited,presets.revision),e=>e.status===401);
  const changed=await library.savePreset(admin.token,edited,presets.revision);assert.equal(changed.decks[0].name,'共享修改');assert.deepEqual(await library.personal(a.id),privateBefore);
  const added=await library.savePreset(admin.token,{...edited,id:'shared-new',name:'共享新增'},changed.revision);assert.equal(added.decks.length,12);const newcomer=await library.personal(b.id);assert.equal(newcomer.decks.length,12);assert.equal(newcomer.decks[0].name,'共享修改');assert.deepEqual(await library.personal(a.id),privateBefore);

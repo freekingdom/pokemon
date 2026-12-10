@@ -49,8 +49,8 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
     // A stable account identity also enforces one unfinished room across browsers.
     const player='user:'+user.id;
     if(url.pathname==='/api/admin/users'&&req.method==='GET')return json({users:await users.list(token)});
-    const adminMatch=url.pathname.match(/^\/api\/admin\/users\/([a-f0-9-]+)\/(review|reset)$/);
-    if(adminMatch&&req.method==='POST'){const [,id,command]=adminMatch;if(command==='review')return json({user:await users.review(token,id,body.status)});await users.reset(token,id);return json({message:'密码已重置为111111，该用户需重新登录。'});}
+    const adminMatch=url.pathname.match(/^\/api\/admin\/users\/([a-f0-9-]+)\/(review|reset|disabled)$/);
+    if(adminMatch&&req.method==='POST'){const [,id,command]=adminMatch;if(command==='review')return json({user:await users.review(token,id,body.status)});if(command==='disabled')return json({user:await users.setDisabled(token,id,body.disabled),message:body.disabled?'账号已禁用，现有登录已失效。':'账号已启用，该用户可以重新登录。'});await users.reset(token,id);return json({message:'密码已重置为111111，该用户需重新登录。'});}
     if(url.pathname==='/api/presets'&&req.method==='GET')return json({presets:await collections.presets()});
     if(url.pathname==='/api/presets'&&req.method==='POST')return json({presets:await collections.savePreset(token,body.deck,body.revision)});
     if(url.pathname==='/api/collection'&&req.method==='GET')return json({collection:await collections.personal(user.id)});
