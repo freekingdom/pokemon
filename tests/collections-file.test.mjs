@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {Users} from '../server/users.mjs';
@@ -23,7 +23,7 @@ test('each account is seeded once from independent copies of all shared presets'
 });
 test('private edits, new drafts and battle selections survive service restarts',async t=>{
  const {library,file,a}=await fixture(t),one=await library.personal(a.id);one.decks[0].name='跨浏览器保存';one.decks.push({id:'new-own',name:'个人新草稿',list:{ralts:1}});one.selected=[one.decks[2].id,one.decks[3].id];const saved=await library.savePersonal(a.id,one);
- const restarted=new Users(file);await restarted.ready;const next=new Collections(restarted);await next.ready;assert.deepEqual(await next.personal(a.id),saved);const db=JSON.parse(await readFile(file,'utf8'));assert.equal(db.users.find(u=>u.id===a.id).collection.decks.at(-1).name,'个人新草稿');
+ const restarted=new Users(file);await restarted.ready;const next=new Collections(restarted);await next.ready;assert.deepEqual(await next.personal(a.id),saved);const db=JSON.parse(await readFile(file,'utf8'));assert.equal(Object.hasOwn(db.users.find(u=>u.id===a.id),'collection'),false);assert.equal(JSON.parse(await readFile(next.personalPath(a.id),'utf8')).decks.at(-1).name,'个人新草稿');
 });
 test('only admin edits or adds valid shared presets; existing personal copies never change',async t=>{
  const {library,users,admin,a,b}=await fixture(t),privateBefore=await library.personal(a.id),presets=await library.presets(),ordinary=await users.login({username:'alice',password:'abcdef'}),edited={...presets.decks[0],name:'共享修改'};
@@ -46,7 +46,7 @@ test('parallel writes by different users preserve both collections and account c
 });
 
 test('corrupt private collections stop initialization before adding defaults or altering the file',async t=>{
- const {users,file,a}=await fixture(t);await users.mutate(db=>{delete db.presetLibrary;db.users.find(u=>u.id===a.id).collection={version:1,revision:1,decks:[],selected:[]};});const before=await readFile(file,'utf8');const library=new Collections(users);await assert.rejects(library.ready);assert.equal(await readFile(file,'utf8'),before);
+ const {library,file,a}=await fixture(t);await library.personal(a.id);const ownFile=library.personalPath(a.id),broken=JSON.stringify({ownerId:a.id,version:1,revision:1,decks:[],selected:[]});await writeFile(ownFile,broken);const before=await readFile(file,'utf8');const restarted=new Collections(new Users(file));await assert.rejects(restarted.ready);assert.equal(await readFile(file,'utf8'),before);assert.equal(await readFile(ownFile,'utf8'),broken);
 });
 
 test('personal deletions and an empty collection persist without affecting presets or other users',async t=>{
@@ -64,6 +64,6 @@ test('server rejects new and renamed duplicate names without writing, but permit
  await assert.rejects(library.savePersonal(a.id,{...one,decks:[...one.decks,{id:'test2',name:'ＴＥＳＴ',list:{}}]}),/同名卡组/);
  const other=await library.personal(b.id);other.decks.push({id:'test',name:'Test',list:{}});await library.savePersonal(b.id,other);
  // Older versions permitted duplicates. Keep their saved contents usable while preventing new collisions.
- await library.users.mutate(db=>{const u=db.users.find(u=>u.id===a.id);u.collection.decks[1].name=u.collection.decks[0].name;});
+ await (await library.personalStore(a.id)).mutate(c=>{c.decks[1].name=c.decks[0].name;});
  const legacy=await library.personal(a.id);legacy.decks[1].list={};await library.savePersonal(a.id,legacy);
 });

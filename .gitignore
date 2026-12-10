@@ -10,5 +10,5 @@ __pycache__/
 
 .runtime/
 
-# Persistent accounts live outside the public dist directory.
+# Persistent accounts, decks, presets and migration backups stay outside public dist.
 data/
