@@ -58,6 +58,13 @@ export class Collections{
    u.collection={...clean,revision:u.collection.revision+1};return structuredClone(u.collection);
   });
  }
+ async battleDeck(id,deckId){
+  check(typeof deckId==='string'&&deckId.length>0,'请选择「我的卡组」中的卡组。');
+  const own=await this.personal(id),deck=own.decks.find(d=>d.id===deckId);
+  check(deck,'这副卡组不在你的「我的卡组」中，请先加入个人卡组后再对战。');
+  const result=validateDeck(deck);check(result.valid,'个人卡组尚未通过检查：'+result.errors.join(' '));
+  return deck;
+ }
  async savePreset(token,deck,revision){
   await this.users.admin(token);await this.ready;const clean=cleanDeck(deck,true);
   return this.users.mutate(db=>{const p=db.presetLibrary;check(revision===p.revision,'预组卡已更新，请重新打开预组卡列表后重试。',409);const index=p.decks.findIndex(d=>d.id===clean.id);check(index>=0||p.decks.length<100,'预组卡最多100副。');if(index>=0)p.decks[index]=clean;else p.decks.push(clean);p.revision++;return structuredClone(p);});

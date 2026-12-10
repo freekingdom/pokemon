@@ -90,7 +90,8 @@ test('configured HTTPS origin admits create, join, deck, action and private choi
   const endpoint=`http://127.0.0.1:${proxy.address().port}`,origin='https://game.example:8443',request=client=>(path,body,token)=>client(path,body,token,{Origin:origin}),a=request(browser(endpoint)),b=request(browser(endpoint));
   const made=await a('/api/rooms',{});assert.equal(made.status,201);assert.match(made.cookieHeader,/; Secure/);const host=made.data;
   const joined=await b(`/api/rooms/${host.code}/join`,{});assert.equal(joined.status,200);const guest=joined.data,room=`/api/rooms/${host.code}`;
-  assert.equal((await a(room+'/deck',{deck:{name:'HTTPS附能测试',list:{ralts:4,psychic:56}}},host.token)).status,200);assert.equal((await b(room+'/deck',{deck:DECKS[1]},guest.token)).status,200);
+  const own=(await a('/api/collection')).data.collection;own.decks.push({id:'https-own',name:'HTTPS附能测试',list:{ralts:4,psychic:56}});assert.equal((await a('/api/collection',{collection:own})).status,200);
+  assert.equal((await a(room+'/deck',{deckId:'https-own'},host.token)).status,200);assert.equal((await b(room+'/deck',{deck:DECKS[1]},guest.token)).status,200);
   let view=(await a(room+'/state',undefined,host.token)).data;
   assert.equal((await (view.coin?b:a)(room+'/initiative',{first:0},view.coin?guest.token:host.token)).status,200);
   for(const [seat,client,credentials]of [[0,a,host],[1,b,guest]]){
@@ -181,4 +182,19 @@ test('shared presets are admin-only to write; personal collections are private a
  const otherName=(await b('/api/auth/me')).data.user.username,users=(await admin('/api/admin/users')).data.users,owner=users.find(u=>u.username.startsWith('tester')&&u.username!==otherName);assert.ok(owner);
  const fresh=browser(base,false);assert.equal((await fresh('/api/auth/login',{username:owner.username,password:'abcdef'})).status,200);assert.deepEqual((await fresh('/api/collection')).data.collection,saved);
  assert.equal((await fresh('/data/users.json')).status,404);
+}));
+
+
+test('room deck selection uses only server-saved personal decks, ignores supplied card lists and rejects shared-only or foreign decks',()=>service(async base=>{
+ const a=browser(base),b=browser(base),admin=browser(base,false);await admin('/api/auth/login',{username:'admin',password:'123456'});
+ const own=(await a('/api/collection')).data.collection,other=(await b('/api/collection')).data.collection;
+ own.decks=[{...own.decks[0],id:'private-a',name:'A个人修改',list:{ralts:4,psychic:56}}];own.selected=['private-a','private-a'];assert.equal((await a('/api/collection',{collection:own})).status,200);
+ other.decks=[{...other.decks[0],id:'private-b',name:'B个人卡组'}];other.selected=['private-b','private-b'];assert.equal((await b('/api/collection',{collection:other})).status,200);
+ const made=(await a('/api/rooms',{})).data,joined=(await b(`/api/rooms/${made.code}/join`,{})).data,room=`/api/rooms/${made.code}`;
+ for(const body of [{deckId:DECKS[0].id},{deck:DECKS[0]},{deckId:'private-b'},{deck:{name:'未保存卡表',list:{ralts:4,psychic:56}}}]){const denied=await a(room+'/deck',body,made.token);assert.equal(denied.status,400);assert.equal((await a(room+'/state',undefined,made.token)).data.players[0].ready,false);}
+ assert.equal((await a(room+'/deck',{deck:{id:'private-a',name:'伪造名称',list:DECKS[0].list}},made.token)).status,200);
+ assert.equal((await a(room+'/state',undefined,made.token)).data.players[0].name,'A个人修改');
+ assert.equal((await b(room+'/deck',{deckId:'private-a'},joined.token)).status,400);assert.equal((await b(room+'/deck',{deckId:'private-b'},joined.token)).status,200);
+ const view=(await a(room+'/state',undefined,made.token)).data;assert.equal((await (view.coin?b:a)(room+'/initiative',{first:0},view.coin?joined.token:made.token)).status,200);
+ const started=(await a(room+'/state',undefined,made.token)).data;assert.deepEqual(started.state.players[0].deckList,{ralts:4,psychic:56});
 }));

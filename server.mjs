@@ -70,7 +70,7 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
      return json(rooms.view(r,seat));
     }
     if(req.method!=='POST')return json({error:'请求方式无效。'},405);
-    if(command==='deck')rooms.selectDeck(r,seat,body.deck);
+    if(command==='deck')rooms.selectDeck(r,seat,await collections.battleDeck(user.id,body.deckId??body.deck?.id));
     else if(command==='initiative')rooms.initiative(r,seat,body.first);
     else if(command==='action')rooms.action(r,seat,body.action,body.revision);
     else if(command==='choice')rooms.answer(r,seat,body.id,body.answer);

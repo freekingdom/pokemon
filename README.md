@@ -329,3 +329,12 @@ location / {
 规则核对：[伊布／伊布ex官方问答](https://www.pokemon-card.com/rules/faq/search.php?freeword=イーブイ&regulation_faq_main_item1=all)、[璀璨结晶与激流水泵官方问答](https://www.pokemon-card.com/rules/faq/search.php?freeword=きらめく結晶&regulation_faq_main_item1=all)、[玻璃喇叭官方问答](https://www.pokemon-card.com/rules/faq/search.php?freeword=ガラスのラッパ&regulation_faq_main_item1=all)、[白蕾雅官方问答](https://www.pokemon-card.com/rules/faq/search.php?freeword=ブライア&regulation_faq_main_item1=all)。简中卡面沿用用户指定的 [ptcg-cn-db](https://github.com/Bingtuu/ptcg-cn-db) 所列 Cryst 数据源。
 
 新增25项测试，全套322项规则／房间／文件测试与12项HTTP／HTTPS集成测试通过，覆盖11套卡组开局、费用减免、可选效果与取消、能量守恒、额外奖赏、HP变化、共享预组卡迁移和在线私有选牌。浏览器验证了商场搜索、简中卡图、完整60张卡表、预组卡复制到个人卡组、练习选择与双人房间选择就绪，无控制台错误。
+
+
+## 对战仅使用个人卡组
+
+练习双方均从当前账号的「我的卡组」中选择；双人对战各自只选择自己账号的个人卡组。预组卡必须先通过「加入我的卡组」保存个人副本，才可选择。新账号初始化得到的同名卡组也是个人副本，后续编辑与共享预组卡独立。
+
+进入练习／双人对战以及开始练习前读取最新个人存档。房间选卡只提交卡组编号，服务端按已登录账号读取已保存的个人卡表并检查合法性；不存在、已删除、其他账号所有或尚未通过检查的卡组均不能就绪。兼容旧客户端传入编号，但忽略浏览器附带的名称和卡表，避免直接使用共享预组卡或未保存修改。
+
+验证：324项规则／房间／文件测试及13项HTTP／HTTPS集成测试通过。新增覆盖个人与共享列表分离、跨账号卡组拒绝、删除／草稿拒绝、伪造卡表忽略和服务器个人快照读取；浏览器使用不同的共享与个人列表实测练习、房间下拉框与就绪，并验证退出登录正常。

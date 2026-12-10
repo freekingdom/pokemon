@@ -7,6 +7,17 @@ import {Users} from '../server/users.mjs';
 import {Collections} from '../server/collections.mjs';
 import {validateDeck} from '../dist/decks.js';
 async function fixture(t){const dir=await mkdtemp(path.join(tmpdir(),'pokemon-collections-'));t.after(()=>rm(dir,{recursive:true,force:true}));const file=path.join(dir,'users.json'),users=new Users(file);await users.ready;const admin=await users.login({username:'admin',password:'123456'}),a=await users.register({username:'alice',password:'abcdef'}),b=await users.register({username:'bobby',password:'abcdef'});await users.review(admin.token,a.id,'approved');await users.review(admin.token,b.id,'approved');const library=new Collections(users);await library.ready;return {users,library,file,admin,a,b};}
+test('battle decks are current private copies, never shared presets or another account decks',async t=>{
+ const {library,a,b}=await fixture(t),own=await library.personal(a.id),other=await library.personal(b.id),original=own.decks[0];
+ own.decks=[{...original,id:'a-only',name:'个人改名',list:{ralts:4,psychic:56}}];own.selected=['a-only','a-only'];await library.savePersonal(a.id,own);
+ await assert.rejects(library.battleDeck(a.id,original.id),/不在你的/);await assert.rejects(library.battleDeck(b.id,'a-only'),/不在你的/);
+ const snapshot=await library.battleDeck(a.id,'a-only');assert.equal(snapshot.name,'个人改名');assert.deepEqual(snapshot.list,{ralts:4,psychic:56});snapshot.name='客户端修改';assert.equal((await library.battleDeck(a.id,'a-only')).name,'个人改名');
+ const next=await library.personal(a.id);next.decks=[];next.selected=[null,null];await library.savePersonal(a.id,next);await assert.rejects(library.battleDeck(a.id,'a-only'),/不在你的/);assert.deepEqual(await library.personal(b.id),other);
+});
+test('saved personal drafts cannot be selected for battle',async t=>{
+ const {library,a}=await fixture(t),own=await library.personal(a.id);own.decks.push({id:'draft',name:'个人草稿',list:{ralts:1}});await library.savePersonal(a.id,own);
+ await assert.rejects(library.battleDeck(a.id,'draft'),/尚未通过检查/);await assert.rejects(library.battleDeck(a.id,null),/我的卡组/);
+});
 test('each account is seeded once from independent copies of all shared presets',async t=>{
  const {library,a,b}=await fixture(t),presets=await library.presets(),one=await library.personal(a.id),two=await library.personal(b.id);assert.equal(presets.decks.length,11);assert.ok(presets.decks.every(d=>validateDeck(d).valid));assert.deepEqual(one,two);assert.equal(one.revision,1);one.decks[0].name='私人名称';one.decks[0].list.fire=1;const saved=await library.savePersonal(a.id,one);assert.equal(saved.revision,2);assert.notEqual((await library.personal(b.id)).decks[0].name,'私人名称');assert.notEqual((await library.presets()).decks[0].name,'私人名称');
 });
