@@ -30231,6 +30231,1640 @@
         "nameEn": "Sparkling Crystal"
       },
       "image": "./assets/cards/sparklingCrystal.png"
+    },
+    "judge": {
+      "setCode": "CSV10C",
+      "cardIndex": "206",
+      "name": "裁判",
+      "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "裁判",
+        "cardType": "Supporter",
+        "mechanic": null,
+        "label": null,
+        "description": "双方玩家，各将所有手牌放回牌库并重洗牌库。然后，各从牌库上方抽取4张卡牌。",
+        "yorenCode": "Y219",
+        "pokemonAttr": null,
+        "setCode": "CSV10C",
+        "cardIndex": "206",
+        "setCardsNum": "",
+        "artist": "kantaro",
+        "rarity": "U",
+        "releaseDate": "2026-07-15T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "30thDC",
+            "cardIndex": "037",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSVH6C",
+            "cardIndex": "042",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "418",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "206",
+            "cardName": "裁判",
+            "rarity": "U",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSV10C",
+            "cardIndex": "254",
+            "cardName": "裁判",
+            "rarity": "SR",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSVH5C",
+            "cardIndex": "049",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y1646",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSVM2aC",
+            "cardIndex": "027",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSVH4C",
+            "cardIndex": "048",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSVM1cC",
+            "cardIndex": "022",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSVSC",
+            "cardIndex": "059",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSVH3C",
+            "cardIndex": "053",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSVE2C",
+            "cardIndex": "179",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSVH2C",
+            "cardIndex": "052",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSVE1C",
+            "cardIndex": "148",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSV2C",
+            "cardIndex": "123",
+            "cardName": "裁判",
+            "rarity": "U",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSV2C",
+            "cardIndex": "150",
+            "cardName": "裁判",
+            "rarity": "SR",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSVH1C",
+            "cardIndex": "051",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSXC",
+            "cardIndex": "017",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSOC",
+            "cardIndex": "014",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CS5DC",
+            "cardIndex": "141",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CS4DaC",
+            "cardIndex": "398",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CS2DaC",
+            "cardIndex": "048",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CS3DC",
+            "cardIndex": "154",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CS3DC",
+            "cardIndex": "178",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSMPaC",
+            "cardIndex": "019",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSMPbC",
+            "cardIndex": "021",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSMPcC",
+            "cardIndex": "021",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSMPeC",
+            "cardIndex": "019",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSMPfC",
+            "cardIndex": "018",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSMPgC",
+            "cardIndex": "018",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSM2DC",
+            "cardIndex": "304",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSM2DC",
+            "cardIndex": "346",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          },
+          {
+            "setCode": "CSM1DC",
+            "cardIndex": "284",
+            "cardName": "裁判",
+            "rarity": "无标记",
+            "effectId": "0a9bdf265647461dd5c6c827ffc19e61",
+            "cardType": "Supporter",
+            "yorenCode": "Y219",
+            "is": [],
+            "setCodeEn": "FLI",
+            "cardIndexEn": "108",
+            "nameEn": "Judge"
+          }
+        ],
+        "setCodeEn": "FLI",
+        "cardIndexEn": "108",
+        "nameEn": "Judge"
+      },
+      "image": "./assets/cards/judge.png"
+    },
+    "pokemonCatcher": {
+      "setCode": "30thDC",
+      "cardIndex": "033",
+      "name": "宝可梦捕捉器",
+      "effectId": "3a6d419769778b40091e69fbd76737ec",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "宝可梦捕捉器",
+        "cardType": "Item",
+        "mechanic": null,
+        "label": null,
+        "description": "抛掷1次硬币，如果为正面，则选择对手的1只备战宝可梦，将其与战斗宝可梦互换。",
+        "yorenCode": "Y206",
+        "pokemonAttr": null,
+        "setCode": "30thDC",
+        "cardIndex": "033",
+        "setCardsNum": "",
+        "artist": "Studio Bora Inc.",
+        "rarity": "无标记",
+        "releaseDate": "2026-09-15T16:00:00Z",
+        "regulationMark": "J",
+        "effectId": "3a6d419769778b40091e69fbd76737ec",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "30thDC",
+            "cardIndex": "033",
+            "cardName": "宝可梦捕捉器",
+            "rarity": "无标记",
+            "effectId": "3a6d419769778b40091e69fbd76737ec",
+            "cardType": "Item",
+            "yorenCode": "Y206",
+            "is": [],
+            "setCodeEn": "SLG",
+            "cardIndexEn": "64",
+            "nameEn": "Pokémon Catcher"
+          },
+          {
+            "setCode": "CSVH6C",
+            "cardIndex": "037",
+            "cardName": "宝可梦捕捉器",
+            "rarity": "无标记",
+            "effectId": "3a6d419769778b40091e69fbd76737ec",
+            "cardType": "Item",
+            "yorenCode": "Y206",
+            "is": [],
+            "setCodeEn": "SLG",
+            "cardIndexEn": "64",
+            "nameEn": "Pokémon Catcher"
+          },
+          {
+            "setCode": "CSVH5C",
+            "cardIndex": "045",
+            "cardName": "宝可梦捕捉器",
+            "rarity": "无标记",
+            "effectId": "3a6d419769778b40091e69fbd76737ec",
+            "cardType": "Item",
+            "yorenCode": "Y1439",
+            "is": [],
+            "setCodeEn": "SLG",
+            "cardIndexEn": "64",
+            "nameEn": "Pokémon Catcher"
+          },
+          {
+            "setCode": "CSVH4C",
+            "cardIndex": "040",
+            "cardName": "宝可梦捕捉器",
+            "rarity": "无标记",
+            "effectId": "3a6d419769778b40091e69fbd76737ec",
+            "cardType": "Item",
+            "yorenCode": "Y206",
+            "is": [],
+            "setCodeEn": "SLG",
+            "cardIndexEn": "64",
+            "nameEn": "Pokémon Catcher"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "237",
+            "cardName": "宝可梦捕捉器",
+            "rarity": "无标记",
+            "effectId": "3a6d419769778b40091e69fbd76737ec",
+            "cardType": "Item",
+            "yorenCode": "Y1439",
+            "is": [],
+            "setCodeEn": "SLG",
+            "cardIndexEn": "64",
+            "nameEn": "Pokémon Catcher"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "360",
+            "cardName": "宝可梦捕捉器",
+            "rarity": "无标记",
+            "effectId": "3a6d419769778b40091e69fbd76737ec",
+            "cardType": "Item",
+            "yorenCode": "Y206",
+            "is": [],
+            "setCodeEn": "SLG",
+            "cardIndexEn": "64",
+            "nameEn": "Pokémon Catcher"
+          },
+          {
+            "setCode": "CSVM1cC",
+            "cardIndex": "014",
+            "cardName": "宝可梦捕捉器",
+            "rarity": "无标记",
+            "effectId": "3a6d419769778b40091e69fbd76737ec",
+            "cardType": "Item",
+            "yorenCode": "Y206",
+            "is": [],
+            "setCodeEn": "SLG",
+            "cardIndexEn": "64",
+            "nameEn": "Pokémon Catcher"
+          },
+          {
+            "setCode": "CSVSC",
+            "cardIndex": "055",
+            "cardName": "宝可梦捕捉器",
+            "rarity": "无标记",
+            "effectId": "3a6d419769778b40091e69fbd76737ec",
+            "cardType": "Item",
+            "yorenCode": "Y206",
+            "is": [],
+            "setCodeEn": "SLG",
+            "cardIndexEn": "64",
+            "nameEn": "Pokémon Catcher"
+          },
+          {
+            "setCode": "CSVH3C",
+            "cardIndex": "047",
+            "cardName": "宝可梦捕捉器",
+            "rarity": "无标记",
+            "effectId": "3a6d419769778b40091e69fbd76737ec",
+            "cardType": "Item",
+            "yorenCode": "Y206",
+            "is": [],
+            "setCodeEn": "SLG",
+            "cardIndexEn": "64",
+            "nameEn": "Pokémon Catcher"
+          },
+          {
+            "setCode": "CSVH2C",
+            "cardIndex": "047",
+            "cardName": "宝可梦捕捉器",
+            "rarity": "无标记",
+            "effectId": "3a6d419769778b40091e69fbd76737ec",
+            "cardType": "Item",
+            "yorenCode": "Y206",
+            "is": [],
+            "setCodeEn": "SLG",
+            "cardIndexEn": "64",
+            "nameEn": "Pokémon Catcher"
+          },
+          {
+            "setCode": "CSVH1C",
+            "cardIndex": "047",
+            "cardName": "宝可梦捕捉器",
+            "rarity": "无标记",
+            "effectId": "3a6d419769778b40091e69fbd76737ec",
+            "cardType": "Item",
+            "yorenCode": "Y206",
+            "is": [],
+            "setCodeEn": "SLG",
+            "cardIndexEn": "64",
+            "nameEn": "Pokémon Catcher"
+          },
+          {
+            "setCode": "CS5DC",
+            "cardIndex": "131",
+            "cardName": "宝可梦捕捉器",
+            "rarity": "无标记",
+            "effectId": "3a6d419769778b40091e69fbd76737ec",
+            "cardType": "Item",
+            "yorenCode": "Y206",
+            "is": [],
+            "setCodeEn": "SLG",
+            "cardIndexEn": "64",
+            "nameEn": "Pokémon Catcher"
+          },
+          {
+            "setCode": "CS4DaC",
+            "cardIndex": "378",
+            "cardName": "宝可梦捕捉器",
+            "rarity": "无标记",
+            "effectId": "3a6d419769778b40091e69fbd76737ec",
+            "cardType": "Item",
+            "yorenCode": "Y206",
+            "is": [],
+            "setCodeEn": "SLG",
+            "cardIndexEn": "64",
+            "nameEn": "Pokémon Catcher"
+          },
+          {
+            "setCode": "CS2DaC",
+            "cardIndex": "044",
+            "cardName": "宝可梦捕捉器",
+            "rarity": "无标记",
+            "effectId": "3a6d419769778b40091e69fbd76737ec",
+            "cardType": "Item",
+            "yorenCode": "Y206",
+            "is": [],
+            "setCodeEn": "SLG",
+            "cardIndexEn": "64",
+            "nameEn": "Pokémon Catcher"
+          },
+          {
+            "setCode": "CS3DC",
+            "cardIndex": "141",
+            "cardName": "宝可梦捕捉器",
+            "rarity": "无标记",
+            "effectId": "3a6d419769778b40091e69fbd76737ec",
+            "cardType": "Item",
+            "yorenCode": "Y206",
+            "is": [],
+            "setCodeEn": "SLG",
+            "cardIndexEn": "64",
+            "nameEn": "Pokémon Catcher"
+          },
+          {
+            "setCode": "CS1DC",
+            "cardIndex": "180",
+            "cardName": "宝可梦捕捉器",
+            "rarity": "无标记",
+            "effectId": "3a6d419769778b40091e69fbd76737ec",
+            "cardType": "Item",
+            "yorenCode": "Y206",
+            "is": [],
+            "setCodeEn": "SLG",
+            "cardIndexEn": "64",
+            "nameEn": "Pokémon Catcher"
+          },
+          {
+            "setCode": "CSM2DC",
+            "cardIndex": "264",
+            "cardName": "宝可梦捕捉器",
+            "rarity": "无标记",
+            "effectId": "3a6d419769778b40091e69fbd76737ec",
+            "cardType": "Item",
+            "yorenCode": "Y206",
+            "is": [],
+            "setCodeEn": "SLG",
+            "cardIndexEn": "64",
+            "nameEn": "Pokémon Catcher"
+          },
+          {
+            "setCode": "CSM1DC",
+            "cardIndex": "258",
+            "cardName": "宝可梦捕捉器",
+            "rarity": "无标记",
+            "effectId": "3a6d419769778b40091e69fbd76737ec",
+            "cardType": "Item",
+            "yorenCode": "Y206",
+            "is": [],
+            "setCodeEn": "SLG",
+            "cardIndexEn": "64",
+            "nameEn": "Pokémon Catcher"
+          }
+        ],
+        "setCodeEn": "SLG",
+        "cardIndexEn": "64",
+        "nameEn": "Pokémon Catcher"
+      },
+      "image": "./assets/cards/pokemonCatcher.png"
+    },
+    "enhancedHammer": {
+      "setCode": "CSV9.5C",
+      "cardIndex": "158",
+      "name": "改造之锤",
+      "effectId": "23ee27488d0c1317557a3106a1fc7db3",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "改造之锤",
+        "cardType": "Item",
+        "mechanic": null,
+        "label": null,
+        "description": "选择对手场上宝可梦身上附着的1个特殊能量，放于弃牌区。",
+        "yorenCode": "Y29",
+        "pokemonAttr": null,
+        "setCode": "CSV9.5C",
+        "cardIndex": "158",
+        "setCardsNum": "",
+        "artist": "Eske Yoshinob",
+        "rarity": "U",
+        "releaseDate": "2026-06-11T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "23ee27488d0c1317557a3106a1fc7db3",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "158",
+            "cardName": "改造之锤",
+            "rarity": "U",
+            "effectId": "23ee27488d0c1317557a3106a1fc7db3",
+            "cardType": "Item",
+            "yorenCode": "Y29",
+            "is": [],
+            "setCodeEn": "GRI",
+            "cardIndexEn": "124",
+            "nameEn": "Enhanced Hammer"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "259",
+            "cardName": "改造之锤",
+            "rarity": "UR",
+            "effectId": "23ee27488d0c1317557a3106a1fc7db3",
+            "cardType": "Item",
+            "yorenCode": "Y29",
+            "is": [],
+            "setCodeEn": "GRI",
+            "cardIndexEn": "124",
+            "nameEn": "Enhanced Hammer"
+          },
+          {
+            "setCode": "CSV7C",
+            "cardIndex": "175",
+            "cardName": "改造之锤",
+            "rarity": "U",
+            "effectId": "23ee27488d0c1317557a3106a1fc7db3",
+            "cardType": "Item",
+            "yorenCode": "Y29",
+            "is": [],
+            "setCodeEn": "GRI",
+            "cardIndexEn": "124",
+            "nameEn": "Enhanced Hammer"
+          },
+          {
+            "setCode": "CSM2.1C",
+            "cardIndex": "004",
+            "cardName": "改造之锤",
+            "rarity": "无标记",
+            "effectId": "23ee27488d0c1317557a3106a1fc7db3",
+            "cardType": "Item",
+            "yorenCode": "Y29",
+            "is": [],
+            "setCodeEn": "GRI",
+            "cardIndexEn": "124",
+            "nameEn": "Enhanced Hammer"
+          },
+          {
+            "setCode": "CSM2DC",
+            "cardIndex": "244",
+            "cardName": "改造之锤",
+            "rarity": "无标记",
+            "effectId": "23ee27488d0c1317557a3106a1fc7db3",
+            "cardType": "Item",
+            "yorenCode": "Y29",
+            "is": [],
+            "setCodeEn": "GRI",
+            "cardIndexEn": "124",
+            "nameEn": "Enhanced Hammer"
+          },
+          {
+            "setCode": "CSM1aC",
+            "cardIndex": "122",
+            "cardName": "改造之锤",
+            "rarity": "U",
+            "effectId": "23ee27488d0c1317557a3106a1fc7db3",
+            "cardType": "Item",
+            "yorenCode": "Y29",
+            "is": [],
+            "setCodeEn": "GRI",
+            "cardIndexEn": "124",
+            "nameEn": "Enhanced Hammer"
+          }
+        ],
+        "setCodeEn": "GRI",
+        "cardIndexEn": "124",
+        "nameEn": "Enhanced Hammer"
+      },
+      "image": "./assets/cards/enhancedHammer.png"
+    },
+    "rescueBoard": {
+      "setCode": "CSV9.5C",
+      "cardIndex": "173",
+      "name": "紧急滑板",
+      "effectId": "0b4cc131a19862f92acf71494f29a0ed",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "紧急滑板",
+        "cardType": "Tool",
+        "mechanic": null,
+        "label": null,
+        "description": "身上放有这张卡牌的宝可梦，【撤退】所需能量减少1个。如果那只宝可梦的剩余HP在「30」及以下的话，则【撤退】所需能量，全部消除。",
+        "yorenCode": "Y1411",
+        "pokemonAttr": null,
+        "setCode": "CSV9.5C",
+        "cardIndex": "173",
+        "setCardsNum": "",
+        "artist": "Toyste Beach",
+        "rarity": "U",
+        "releaseDate": "2026-06-11T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "0b4cc131a19862f92acf71494f29a0ed",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVH5aC",
+            "cardIndex": "013",
+            "cardName": "紧急滑板",
+            "rarity": "无标记",
+            "effectId": "0b4cc131a19862f92acf71494f29a0ed",
+            "cardType": "Tool",
+            "yorenCode": "Y1411",
+            "is": [],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "126",
+            "nameEn": "Rescue Board"
+          },
+          {
+            "setCode": "CSVM2bC",
+            "cardIndex": "020",
+            "cardName": "紧急滑板",
+            "rarity": "无标记",
+            "effectId": "0b4cc131a19862f92acf71494f29a0ed",
+            "cardType": "Tool",
+            "yorenCode": "Y1411",
+            "is": [],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "126",
+            "nameEn": "Rescue Board"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "173",
+            "cardName": "紧急滑板",
+            "rarity": "U",
+            "effectId": "0b4cc131a19862f92acf71494f29a0ed",
+            "cardType": "Tool",
+            "yorenCode": "Y1411",
+            "is": [],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "126",
+            "nameEn": "Rescue Board"
+          },
+          {
+            "setCode": "CSVH4aC",
+            "cardIndex": "013",
+            "cardName": "紧急滑板",
+            "rarity": "无标记",
+            "effectId": "0b4cc131a19862f92acf71494f29a0ed",
+            "cardType": "Tool",
+            "yorenCode": "Y1411",
+            "is": [],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "126",
+            "nameEn": "Rescue Board"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "197",
+            "cardName": "紧急滑板",
+            "rarity": "无标记",
+            "effectId": "0b4cc131a19862f92acf71494f29a0ed",
+            "cardType": "Tool",
+            "yorenCode": "Y1411",
+            "is": [],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "126",
+            "nameEn": "Rescue Board"
+          },
+          {
+            "setCode": "CSV7C",
+            "cardIndex": "185",
+            "cardName": "紧急滑板",
+            "rarity": "U",
+            "effectId": "0b4cc131a19862f92acf71494f29a0ed",
+            "cardType": "Tool",
+            "yorenCode": "Y1411",
+            "is": [],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "126",
+            "nameEn": "Rescue Board"
+          },
+          {
+            "setCode": "CSV7C",
+            "cardIndex": "259",
+            "cardName": "紧急滑板",
+            "rarity": "UR",
+            "effectId": "0b4cc131a19862f92acf71494f29a0ed",
+            "cardType": "Tool",
+            "yorenCode": "Y1411",
+            "is": [],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "126",
+            "nameEn": "Rescue Board"
+          },
+          {
+            "setCode": "CSVM1cC",
+            "cardIndex": "017",
+            "cardName": "紧急滑板",
+            "rarity": "无标记",
+            "effectId": "0b4cc131a19862f92acf71494f29a0ed",
+            "cardType": "Tool",
+            "yorenCode": "Y1411",
+            "is": [],
+            "setCodeEn": "PRE",
+            "cardIndexEn": "126",
+            "nameEn": "Rescue Board"
+          }
+        ],
+        "setCodeEn": "PRE",
+        "cardIndexEn": "126",
+        "nameEn": "Rescue Board"
+      },
+      "image": "./assets/cards/rescueBoard.png"
+    },
+    "ironBundle": {
+      "setCode": "CSV9.5C",
+      "cardIndex": "053",
+      "name": "铁包袱",
+      "effectId": "47676dfc37415cfdf3b3992b1de64141",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "铁包袱",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": [
+          "Future"
+        ],
+        "description": "特性: 强力吹风机\n如果这只宝可梦在备战区的话，则在自己的回合可以使用1次。将对手的战斗宝可梦与备战宝可梦互换（放于战斗场的宝可梦由对手选择）。然后，将这只宝可梦，以及放于其身上的所有卡牌，放于弃牌区。\n\n【水】【无】【无】 冷却喷射 80\n在下一个对手的回合，受到这个招式影响的进化宝可梦，无法使用招式。\n\n",
+        "yorenCode": "P0991",
+        "pokemonAttr": {
+          "energyType": "W",
+          "stage": "Basic",
+          "hp": 100,
+          "ability": [
+            {
+              "name": "强力吹风机",
+              "text": "如果这只宝可梦在备战区的话，则在自己的回合可以使用1次。将对手的战斗宝可梦与备战宝可梦互换（放于战斗场的宝可梦由对手选择）。然后，将这只宝可梦，以及放于其身上的所有卡牌，放于弃牌区。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "L",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "冷却喷射",
+              "text": "在下一个对手的回合，受到这个招式影响的进化宝可梦，无法使用招式。",
+              "cost": "WCC",
+              "damage": "80",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV9.5C",
+        "cardIndex": "053",
+        "setCardsNum": "",
+        "artist": "Lee HyunJung",
+        "rarity": "U",
+        "releaseDate": "2026-06-11T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "47676dfc37415cfdf3b3992b1de64141",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSVM2aC",
+            "cardIndex": "002",
+            "cardName": "铁包袱",
+            "rarity": "无标记",
+            "effectId": "47676dfc37415cfdf3b3992b1de64141",
+            "cardType": "Pokemon",
+            "yorenCode": "P0991",
+            "is": [
+              "Future",
+              "Basic"
+            ],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "56",
+            "nameEn": "Iron Bundle"
+          },
+          {
+            "setCode": "CSVM2cC",
+            "cardIndex": "002",
+            "cardName": "铁包袱",
+            "rarity": "无标记",
+            "effectId": "47676dfc37415cfdf3b3992b1de64141",
+            "cardType": "Pokemon",
+            "yorenCode": "P0991",
+            "is": [
+              "Future",
+              "Basic"
+            ],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "56",
+            "nameEn": "Iron Bundle"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "053",
+            "cardName": "铁包袱",
+            "rarity": "U",
+            "effectId": "47676dfc37415cfdf3b3992b1de64141",
+            "cardType": "Pokemon",
+            "yorenCode": "P0991",
+            "is": [
+              "Future",
+              "Basic"
+            ],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "56",
+            "nameEn": "Iron Bundle"
+          },
+          {
+            "setCode": "SVP",
+            "cardIndex": "232",
+            "cardName": "铁包袱",
+            "rarity": "无标记",
+            "effectId": "47676dfc37415cfdf3b3992b1de64141",
+            "cardType": "Pokemon",
+            "yorenCode": "P0991",
+            "is": [
+              "Future",
+              "Basic"
+            ],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "56",
+            "nameEn": "Iron Bundle"
+          },
+          {
+            "setCode": "CSVM1cC",
+            "cardIndex": "001",
+            "cardName": "铁包袱",
+            "rarity": "无标记",
+            "effectId": "47676dfc37415cfdf3b3992b1de64141",
+            "cardType": "Pokemon",
+            "yorenCode": "P0991",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "56",
+            "nameEn": "Iron Bundle"
+          },
+          {
+            "setCode": "CSV6C",
+            "cardIndex": "042",
+            "cardName": "铁包袱",
+            "rarity": "U",
+            "effectId": "47676dfc37415cfdf3b3992b1de64141",
+            "cardType": "Pokemon",
+            "yorenCode": "P0991",
+            "is": [
+              "Future",
+              "Basic"
+            ],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "56",
+            "nameEn": "Iron Bundle"
+          },
+          {
+            "setCode": "CSVL2C",
+            "cardIndex": "101",
+            "cardName": "铁包袱",
+            "rarity": "无标记",
+            "effectId": "47676dfc37415cfdf3b3992b1de64141",
+            "cardType": "Pokemon",
+            "yorenCode": "P0991",
+            "is": [
+              "Future",
+              "Basic"
+            ],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "56",
+            "nameEn": "Iron Bundle"
+          }
+        ],
+        "setCodeEn": "PAR",
+        "cardIndexEn": "56",
+        "nameEn": "Iron Bundle"
+      },
+      "image": "./assets/cards/ironBundle.png"
+    },
+    "flutterMane": {
+      "setCode": "CSV9.5C",
+      "cardIndex": "079",
+      "name": "振翼发",
+      "effectId": "0e2ffb26032237ddfb8895534fdaf39d",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "振翼发",
+        "cardType": "Pokemon",
+        "mechanic": null,
+        "label": [
+          "Ancient"
+        ],
+        "description": "特性: 暗夜振翼\n只要这只宝可梦在战斗场上，对手战斗宝可梦的特性（除「暗夜振翼」外），全部消除。\n\n【无】【无】【无】 飞来横祸 90\n将2个伤害指示物，以任意方式放置于对手的备战宝可梦身上。\n\n",
+        "yorenCode": "P0987",
+        "pokemonAttr": {
+          "energyType": "P",
+          "stage": "Basic",
+          "hp": 90,
+          "ability": [
+            {
+              "name": "暗夜振翼",
+              "text": "只要这只宝可梦在战斗场上，对手战斗宝可梦的特性（除「暗夜振翼」外），全部消除。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "M",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "飞来横祸",
+              "text": "将2个伤害指示物，以任意方式放置于对手的备战宝可梦身上。",
+              "cost": "CCC",
+              "damage": "90",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV9.5C",
+        "cardIndex": "079",
+        "setCardsNum": "",
+        "artist": "kodama",
+        "rarity": "R",
+        "releaseDate": "2026-06-11T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "0e2ffb26032237ddfb8895534fdaf39d",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "079",
+            "cardName": "振翼发",
+            "rarity": "R",
+            "effectId": "0e2ffb26032237ddfb8895534fdaf39d",
+            "cardType": "Pokemon",
+            "yorenCode": "P0987",
+            "is": [
+              "Ancient",
+              "Basic"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "78",
+            "nameEn": "Flutter Mane"
+          },
+          {
+            "setCode": "CBB4C",
+            "cardIndex": "2801",
+            "cardName": "振翼发",
+            "rarity": "●",
+            "effectId": "0e2ffb26032237ddfb8895534fdaf39d",
+            "cardType": "Pokemon",
+            "yorenCode": "P0987",
+            "is": [
+              "Ancient",
+              "Basic"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "78",
+            "nameEn": "Flutter Mane"
+          },
+          {
+            "setCode": "CBB4C",
+            "cardIndex": "2802",
+            "cardName": "振翼发",
+            "rarity": "●",
+            "effectId": "0e2ffb26032237ddfb8895534fdaf39d",
+            "cardType": "Pokemon",
+            "yorenCode": "P0987",
+            "is": [
+              "Ancient",
+              "Basic"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "78",
+            "nameEn": "Flutter Mane"
+          },
+          {
+            "setCode": "CBB4C",
+            "cardIndex": "2803",
+            "cardName": "振翼发",
+            "rarity": "◆",
+            "effectId": "0e2ffb26032237ddfb8895534fdaf39d",
+            "cardType": "Pokemon",
+            "yorenCode": "P0987",
+            "is": [
+              "Ancient",
+              "Basic"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "78",
+            "nameEn": "Flutter Mane"
+          },
+          {
+            "setCode": "CBB4C",
+            "cardIndex": "2804",
+            "cardName": "振翼发",
+            "rarity": "◆",
+            "effectId": "0e2ffb26032237ddfb8895534fdaf39d",
+            "cardType": "Pokemon",
+            "yorenCode": "P0987",
+            "is": [
+              "Ancient",
+              "Basic"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "78",
+            "nameEn": "Flutter Mane"
+          },
+          {
+            "setCode": "CBB4C",
+            "cardIndex": "2805",
+            "cardName": "振翼发",
+            "rarity": "★",
+            "effectId": "0e2ffb26032237ddfb8895534fdaf39d",
+            "cardType": "Pokemon",
+            "yorenCode": "P0987",
+            "is": [
+              "Ancient",
+              "Basic"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "78",
+            "nameEn": "Flutter Mane"
+          },
+          {
+            "setCode": "CBB4C",
+            "cardIndex": "2806",
+            "cardName": "振翼发",
+            "rarity": "★★",
+            "effectId": "0e2ffb26032237ddfb8895534fdaf39d",
+            "cardType": "Pokemon",
+            "yorenCode": "P0987",
+            "is": [
+              "Ancient",
+              "Basic"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "78",
+            "nameEn": "Flutter Mane"
+          },
+          {
+            "setCode": "CBB4C",
+            "cardIndex": "2807",
+            "cardName": "振翼发",
+            "rarity": "★★★",
+            "effectId": "0e2ffb26032237ddfb8895534fdaf39d",
+            "cardType": "Pokemon",
+            "yorenCode": "P0987",
+            "is": [
+              "Ancient",
+              "Basic"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "78",
+            "nameEn": "Flutter Mane"
+          },
+          {
+            "setCode": "CSV7C",
+            "cardIndex": "109",
+            "cardName": "振翼发",
+            "rarity": "R",
+            "effectId": "0e2ffb26032237ddfb8895534fdaf39d",
+            "cardType": "Pokemon",
+            "yorenCode": "P0987",
+            "is": [
+              "Ancient",
+              "Basic"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "78",
+            "nameEn": "Flutter Mane"
+          },
+          {
+            "setCode": "CSVM1bC",
+            "cardIndex": "012",
+            "cardName": "振翼发",
+            "rarity": "无标记",
+            "effectId": "0e2ffb26032237ddfb8895534fdaf39d",
+            "cardType": "Pokemon",
+            "yorenCode": "P0987",
+            "is": [
+              "Basic"
+            ],
+            "setCodeEn": "TEF",
+            "cardIndexEn": "78",
+            "nameEn": "Flutter Mane"
+          }
+        ],
+        "setCodeEn": "TEF",
+        "cardIndexEn": "78",
+        "nameEn": "Flutter Mane"
+      },
+      "image": "./assets/cards/flutterMane.png"
+    },
+    "technoRadar": {
+      "setCode": "CSV9.5C",
+      "cardIndex": "164",
+      "name": "高科技雷达",
+      "effectId": "8b0d4f541f256d67f0757efe4fc8b407",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "高科技雷达",
+        "cardType": "Item",
+        "mechanic": null,
+        "label": [
+          "Future"
+        ],
+        "description": "这张卡牌，只有将自己的1张手牌放于弃牌区后才可使用。\n\n选择自己牌库中最多2张「未来」宝可梦，在给对手看过之后，加入手牌。并重洗牌库。",
+        "yorenCode": "Y1372",
+        "pokemonAttr": null,
+        "setCode": "CSV9.5C",
+        "cardIndex": "164",
+        "setCardsNum": "",
+        "artist": "inose yukie",
+        "rarity": "U",
+        "releaseDate": "2026-06-11T16:00:00Z",
+        "regulationMark": "G",
+        "effectId": "8b0d4f541f256d67f0757efe4fc8b407",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "164",
+            "cardName": "高科技雷达",
+            "rarity": "U",
+            "effectId": "8b0d4f541f256d67f0757efe4fc8b407",
+            "cardType": "Item",
+            "yorenCode": "Y1372",
+            "is": [
+              "Future"
+            ],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "180",
+            "nameEn": "Techno Radar"
+          },
+          {
+            "setCode": "CSVH4C",
+            "cardIndex": "035",
+            "cardName": "高科技雷达",
+            "rarity": "无标记",
+            "effectId": "8b0d4f541f256d67f0757efe4fc8b407",
+            "cardType": "Item",
+            "yorenCode": "Y1372",
+            "is": [
+              "Future"
+            ],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "180",
+            "nameEn": "Techno Radar"
+          },
+          {
+            "setCode": "CSV6C",
+            "cardIndex": "116",
+            "cardName": "高科技雷达",
+            "rarity": "U",
+            "effectId": "8b0d4f541f256d67f0757efe4fc8b407",
+            "cardType": "Item",
+            "yorenCode": "Y1372",
+            "is": [
+              "Future"
+            ],
+            "setCodeEn": "PAR",
+            "cardIndexEn": "180",
+            "nameEn": "Techno Radar"
+          }
+        ],
+        "setCodeEn": "PAR",
+        "cardIndexEn": "180",
+        "nameEn": "Techno Radar"
+      },
+      "image": "./assets/cards/technoRadar.png"
+    },
+    "pecharunt": {
+      "setCode": "CSV9.5C",
+      "cardIndex": "116",
+      "name": "桃歹郎ex",
+      "effectId": "e92d1881bfe5e0b957b87c93cd757fc7",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "桃歹郎ex",
+        "cardType": "Pokemon",
+        "mechanic": "ex",
+        "label": null,
+        "description": "特性: 支配锁链\n在自己的回合可以使用1次。选择自己备战区中的1只【恶】宝可梦（除「桃歹郎【ex】」外），将其与战斗宝可梦互换。然后，令新的战斗宝可梦陷入【中毒】状态。在这个回合，如果已经使用了其他的「支配锁链」的话，则无法使用这个特性。\n\n【恶】【恶】 焦躁爆破 60×\n造成对手已经获得的奖赏卡张数×60伤害。\n\n",
+        "yorenCode": "Y1456",
+        "pokemonAttr": {
+          "energyType": "D",
+          "stage": "Basic",
+          "hp": 190,
+          "ability": [
+            {
+              "name": "支配锁链",
+              "text": "在自己的回合可以使用1次。选择自己备战区中的1只【恶】宝可梦（除「桃歹郎【ex】」外），将其与战斗宝可梦互换。然后，令新的战斗宝可梦陷入【中毒】状态。在这个回合，如果已经使用了其他的「支配锁链」的话，则无法使用这个特性。",
+              "isVStarPower": false
+            }
+          ],
+          "ancientTrait": "",
+          "weakness": {
+            "energy": "F",
+            "value": "×2"
+          },
+          "resistance": null,
+          "retreatCost": 1,
+          "attack": [
+            {
+              "name": "焦躁爆破",
+              "text": "造成对手已经获得的奖赏卡张数×60伤害。",
+              "cost": "DD",
+              "damage": "60×",
+              "isVStarPower": false
+            }
+          ],
+          "evolvesFrom": ""
+        },
+        "setCode": "CSV9.5C",
+        "cardIndex": "116",
+        "setCardsNum": "",
+        "artist": "aky CG Works",
+        "rarity": "RR",
+        "releaseDate": "2026-06-11T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "e92d1881bfe5e0b957b87c93cd757fc7",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "116",
+            "cardName": "桃歹郎ex",
+            "rarity": "RR",
+            "effectId": "e92d1881bfe5e0b957b87c93cd757fc7",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1456",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SFA",
+            "cardIndexEn": "39",
+            "nameEn": "Pecharunt ex"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "241",
+            "cardName": "桃歹郎ex",
+            "rarity": "SAR",
+            "effectId": "e92d1881bfe5e0b957b87c93cd757fc7",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1456",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SFA",
+            "cardIndexEn": "39",
+            "nameEn": "Pecharunt ex"
+          },
+          {
+            "setCode": "CSVNC",
+            "cardIndex": "029",
+            "cardName": "桃歹郎ex",
+            "rarity": "无标记",
+            "effectId": "e92d1881bfe5e0b957b87c93cd757fc7",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1456",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SFA",
+            "cardIndexEn": "39",
+            "nameEn": "Pecharunt ex"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "136",
+            "cardName": "桃歹郎ex",
+            "rarity": "RR",
+            "effectId": "e92d1881bfe5e0b957b87c93cd757fc7",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1456",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SFA",
+            "cardIndexEn": "39",
+            "nameEn": "Pecharunt ex"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "227",
+            "cardName": "桃歹郎ex",
+            "rarity": "SR",
+            "effectId": "e92d1881bfe5e0b957b87c93cd757fc7",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1456",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SFA",
+            "cardIndexEn": "39",
+            "nameEn": "Pecharunt ex"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "250",
+            "cardName": "桃歹郎ex",
+            "rarity": "SAR",
+            "effectId": "e92d1881bfe5e0b957b87c93cd757fc7",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1456",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SFA",
+            "cardIndexEn": "39",
+            "nameEn": "Pecharunt ex"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "257",
+            "cardName": "桃歹郎ex",
+            "rarity": "UR",
+            "effectId": "e92d1881bfe5e0b957b87c93cd757fc7",
+            "cardType": "Pokemon",
+            "yorenCode": "Y1456",
+            "is": [
+              "ex",
+              "Basic"
+            ],
+            "setCodeEn": "SFA",
+            "cardIndexEn": "39",
+            "nameEn": "Pecharunt ex"
+          }
+        ],
+        "setCodeEn": "SFA",
+        "cardIndexEn": "39",
+        "nameEn": "Pecharunt ex"
+      },
+      "image": "./assets/cards/pecharunt.png"
     }
   }
 }

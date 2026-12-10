@@ -4233,5 +4233,166 @@ export const CARD_PRINTS = {
     "imageWidth": 300,
     "imageHeight": 419,
     "text": "身上放有这张卡牌的「太晶」宝可梦使用招式时，使用那个招式所需能量，减少1个。（减少的可以是任意属性的能量。）"
+  },
+  "judge": {
+    "name": "裁判",
+    "set": "CSV10C",
+    "cardIndex": "206",
+    "image": "./assets/cards/judge.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10C/206",
+    "rawText": "双方玩家，各将所有手牌放回牌库并重洗牌库。然后，各从牌库上方抽取4张卡牌。",
+    "imageWebp": "./assets/cards/webp/judge.959a9026a845.webp",
+    "imageOriginal": "./assets/cards/judge.png?v=30b6c8596a1e",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "text": "双方玩家，各将所有手牌放回牌库并重洗牌库。然后，各从牌库上方抽取4张卡牌。"
+  },
+  "pokemonCatcher": {
+    "name": "宝可梦捕捉器",
+    "set": "30thDC",
+    "cardIndex": "033",
+    "image": "./assets/cards/pokemonCatcher.png",
+    "sourceUrl": "https://tcg.mik.moe/card/30thDC/033",
+    "rawText": "抛掷1次硬币，如果为正面，则选择对手的1只备战宝可梦，将其与战斗宝可梦互换。",
+    "imageWebp": "./assets/cards/webp/pokemonCatcher.53363b84d79b.webp",
+    "imageOriginal": "./assets/cards/pokemonCatcher.png?v=5803d38df5df",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "text": "抛掷1次硬币，如果为正面，则选择对手的1只备战宝可梦，将其与战斗宝可梦互换。"
+  },
+  "enhancedHammer": {
+    "name": "改造之锤",
+    "set": "CSV9.5C",
+    "cardIndex": "158",
+    "image": "./assets/cards/enhancedHammer.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/158",
+    "rawText": "选择对手场上宝可梦身上附着的1个特殊能量，放于弃牌区。",
+    "imageWebp": "./assets/cards/webp/enhancedHammer.0d5ee7121f38.webp",
+    "imageOriginal": "./assets/cards/enhancedHammer.png?v=e76e0171904f",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "text": "选择对手场上宝可梦身上附着的1个特殊能量，放于弃牌区。"
+  },
+  "rescueBoard": {
+    "name": "紧急滑板",
+    "set": "CSV9.5C",
+    "cardIndex": "173",
+    "image": "./assets/cards/rescueBoard.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/173",
+    "rawText": "身上放有这张卡牌的宝可梦，【撤退】所需能量减少1个。如果那只宝可梦的剩余HP在「30」及以下的话，则【撤退】所需能量，全部消除。",
+    "imageWebp": "./assets/cards/webp/rescueBoard.26b38b48e795.webp",
+    "imageOriginal": "./assets/cards/rescueBoard.png?v=26f115040221",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "text": "身上放有这张卡牌的宝可梦，【撤退】所需能量减少1个。如果那只宝可梦的剩余HP在「30」及以下的话，则【撤退】所需能量，全部消除。"
+  },
+  "ironBundle": {
+    "name": "铁包袱",
+    "set": "CSV9.5C",
+    "cardIndex": "053",
+    "image": "./assets/cards/ironBundle.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/053",
+    "rawText": "特性: 强力吹风机\n如果这只宝可梦在备战区的话，则在自己的回合可以使用1次。将对手的战斗宝可梦与备战宝可梦互换（放于战斗场的宝可梦由对手选择）。然后，将这只宝可梦，以及放于其身上的所有卡牌，放于弃牌区。\n\n【水】【无】【无】 冷却喷射 80\n在下一个对手的回合，受到这个招式影响的进化宝可梦，无法使用招式。\n\n",
+    "imageWebp": "./assets/cards/webp/ironBundle.372381b2a596.webp",
+    "imageOriginal": "./assets/cards/ironBundle.png?v=56097d342b4c",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "hp": 100,
+    "type": "W",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "L",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "冷却喷射",
+        "cost": "WCC",
+        "damageText": "80",
+        "damageBase": 80,
+        "text": "在下一个对手的回合，受到这个招式影响的进化宝可梦，无法使用招式。"
+      }
+    ],
+    "ability": {
+      "name": "强力吹风机",
+      "text": "如果这只宝可梦在备战区的话，则在自己的回合可以使用1次。将对手的战斗宝可梦与备战宝可梦互换（放于战斗场的宝可梦由对手选择）。然后，将这只宝可梦，以及放于其身上的所有卡牌，放于弃牌区。"
+    }
+  },
+  "flutterMane": {
+    "name": "振翼发",
+    "set": "CSV9.5C",
+    "cardIndex": "079",
+    "image": "./assets/cards/flutterMane.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/079",
+    "rawText": "特性: 暗夜振翼\n只要这只宝可梦在战斗场上，对手战斗宝可梦的特性（除「暗夜振翼」外），全部消除。\n\n【无】【无】【无】 飞来横祸 90\n将2个伤害指示物，以任意方式放置于对手的备战宝可梦身上。\n\n",
+    "imageWebp": "./assets/cards/webp/flutterMane.bd866fda0ff2.webp",
+    "imageOriginal": "./assets/cards/flutterMane.png?v=f9cede51b7b8",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "hp": 90,
+    "type": "P",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "M",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "飞来横祸",
+        "cost": "CCC",
+        "damageText": "90",
+        "damageBase": 90,
+        "text": "将2个伤害指示物，以任意方式放置于对手的备战宝可梦身上。"
+      }
+    ],
+    "ability": {
+      "name": "暗夜振翼",
+      "text": "只要这只宝可梦在战斗场上，对手战斗宝可梦的特性（除「暗夜振翼」外），全部消除。"
+    }
+  },
+  "technoRadar": {
+    "name": "高科技雷达",
+    "set": "CSV9.5C",
+    "cardIndex": "164",
+    "image": "./assets/cards/technoRadar.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/164",
+    "rawText": "这张卡牌，只有将自己的1张手牌放于弃牌区后才可使用。\n\n选择自己牌库中最多2张「未来」宝可梦，在给对手看过之后，加入手牌。并重洗牌库。",
+    "imageWebp": "./assets/cards/webp/technoRadar.e40291bebe28.webp",
+    "imageOriginal": "./assets/cards/technoRadar.png?v=4169e450aaef",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "text": "这张卡牌，只有将自己的1张手牌放于弃牌区后才可使用。\n\n选择自己牌库中最多2张「未来」宝可梦，在给对手看过之后，加入手牌。并重洗牌库。"
+  },
+  "pecharunt": {
+    "name": "桃歹郎ex",
+    "set": "CSV9.5C",
+    "cardIndex": "116",
+    "image": "./assets/cards/pecharunt.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/116",
+    "rawText": "特性: 支配锁链\n在自己的回合可以使用1次。选择自己备战区中的1只【恶】宝可梦（除「桃歹郎【ex】」外），将其与战斗宝可梦互换。然后，令新的战斗宝可梦陷入【中毒】状态。在这个回合，如果已经使用了其他的「支配锁链」的话，则无法使用这个特性。\n\n【恶】【恶】 焦躁爆破 60×\n造成对手已经获得的奖赏卡张数×60伤害。\n\n",
+    "imageWebp": "./assets/cards/webp/pecharunt.972dea293eb9.webp",
+    "imageOriginal": "./assets/cards/pecharunt.png?v=13862fd75085",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "hp": 190,
+    "type": "D",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "F",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "焦躁爆破",
+        "cost": "DD",
+        "damageText": "60×",
+        "damageBase": 60,
+        "text": "造成对手已经获得的奖赏卡张数×60伤害。"
+      }
+    ],
+    "ability": {
+      "name": "支配锁链",
+      "text": "在自己的回合可以使用1次。选择自己备战区中的1只【恶】宝可梦（除「桃歹郎【ex】」外），将其与战斗宝可梦互换。然后，令新的战斗宝可梦陷入【中毒】状态。在这个回合，如果已经使用了其他的「支配锁链」的话，则无法使用这个特性。"
+    }
   }
 };

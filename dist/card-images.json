@@ -1393,6 +1393,70 @@
       "imageWebp": "./assets/cards/webp/sparklingCrystal.9938469480f6.webp",
       "width": 300,
       "height": 419
+    },
+    "judge": {
+      "sourceHash": "30b6c8596a1ee7730f5bf7673517699de9a6fe87b26cf80678fccad3511db88d",
+      "webpHash": "959a9026a845e049933b56581bf86a3b478b81d6e3c0c80f1d7872ae0b25ad00",
+      "imageOriginal": "./assets/cards/judge.png?v=30b6c8596a1e",
+      "imageWebp": "./assets/cards/webp/judge.959a9026a845.webp",
+      "width": 300,
+      "height": 419
+    },
+    "pokemonCatcher": {
+      "sourceHash": "5803d38df5df2976b9264bae59b5e406c203421c5dcf46f207abc834d1576bc3",
+      "webpHash": "53363b84d79b0ec55056fcd23f2aec7e68d61e5b93403bfd944bee3fa5e524fb",
+      "imageOriginal": "./assets/cards/pokemonCatcher.png?v=5803d38df5df",
+      "imageWebp": "./assets/cards/webp/pokemonCatcher.53363b84d79b.webp",
+      "width": 300,
+      "height": 419
+    },
+    "enhancedHammer": {
+      "sourceHash": "e76e0171904faba10e37b3c7687fefc2092bbae35c8e5e36a7f36cc7aca5c9f0",
+      "webpHash": "0d5ee7121f38ebc807dac9e40808b775c35198a0e3e64712b6a7ced0e729b4b6",
+      "imageOriginal": "./assets/cards/enhancedHammer.png?v=e76e0171904f",
+      "imageWebp": "./assets/cards/webp/enhancedHammer.0d5ee7121f38.webp",
+      "width": 300,
+      "height": 419
+    },
+    "rescueBoard": {
+      "sourceHash": "26f11504022114711bbbad5e3d118e30061b344e3a5b653cd22fc0261717e299",
+      "webpHash": "26b38b48e79569d14b90b5bab42bb5fe920cd87580d455ad474a963d546e23bb",
+      "imageOriginal": "./assets/cards/rescueBoard.png?v=26f115040221",
+      "imageWebp": "./assets/cards/webp/rescueBoard.26b38b48e795.webp",
+      "width": 300,
+      "height": 419
+    },
+    "ironBundle": {
+      "sourceHash": "56097d342b4c61448963ed7f6de4483acd9c9a04c2e6869fad9aa1f4ce7e304b",
+      "webpHash": "372381b2a596d365a726af1c46c1445b1dfc83ce5de83b959711410e312fdaa7",
+      "imageOriginal": "./assets/cards/ironBundle.png?v=56097d342b4c",
+      "imageWebp": "./assets/cards/webp/ironBundle.372381b2a596.webp",
+      "width": 300,
+      "height": 419
+    },
+    "flutterMane": {
+      "sourceHash": "f9cede51b7b8b923393b2ec8187f03a5442b103d7df64f66a321fa185b8ec8bc",
+      "webpHash": "bd866fda0ff25928aa52fed61f41a5f1c890939ced1a9b85751cb29ca10883a8",
+      "imageOriginal": "./assets/cards/flutterMane.png?v=f9cede51b7b8",
+      "imageWebp": "./assets/cards/webp/flutterMane.bd866fda0ff2.webp",
+      "width": 300,
+      "height": 419
+    },
+    "technoRadar": {
+      "sourceHash": "4169e450aaef32212218992e99c661e7103cfe5852f293b4828df09d53b7e811",
+      "webpHash": "e40291bebe28b1f4f0140c37a0466719e07acb715c10c3045d3c931aa72ce40d",
+      "imageOriginal": "./assets/cards/technoRadar.png?v=4169e450aaef",
+      "imageWebp": "./assets/cards/webp/technoRadar.e40291bebe28.webp",
+      "width": 300,
+      "height": 419
+    },
+    "pecharunt": {
+      "sourceHash": "13862fd75085d4b222fda93e4b0618f40456c21f467af857476ee5b269480bae",
+      "webpHash": "972dea293eb9745aeb4b08eab9c2b7ac8dff41a6c6f4fc6e241c7026204e4ddb",
+      "imageOriginal": "./assets/cards/pecharunt.png?v=13862fd75085",
+      "imageWebp": "./assets/cards/webp/pecharunt.972dea293eb9.webp",
+      "width": 300,
+      "height": 419
     }
   }
 }

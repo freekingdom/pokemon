@@ -4,6 +4,14 @@ const A=(name,cost,damage=0,effect='',text='')=>({name,cost,damage,effect,text})
 const B=(name,effect,text)=>({name,effect,text});
 const T=(name,kind,text,extra={})=>({name,kind,text,...extra});
 export const CARDS={
+ judge:T('裁判','supporter','双方玩家各将所有手牌放回牌库并重洗，然后各抽4张。'),
+ pokemonCatcher:T('宝可梦捕捉器','item','投币，正面时选择对手1只备战宝可梦与战斗宝可梦互换。'),
+ enhancedHammer:T('改造之锤','item','将对手场上附着的1张特殊能量放于弃牌区。'),
+ rescueBoard:T('紧急滑板','tool','撤退费用减少1个；剩余HP为30及以下时，撤退费用全部消除。'),
+ ironBundle:P('铁包袱','CSV9.5C',991,'W',100,0,null,1,[A('冷却喷射','WCC',80,'coolingJet')],B('强力吹风机','hyperBlower','在备战区时可令对手选择备战宝可梦换入战斗场，然后将自身及附着卡牌弃掉。'),{weak:'L',future:true}),
+ flutterMane:P('振翼发','CSV9.5C',987,'P',90,0,null,1,[A('飞来横祸','CCC',90,'hexHurl')],B('暗夜振翼','midnightFlutter','在战斗场时，消除对手战斗宝可梦的特性，暗夜振翼除外。'),{weak:'M',ancient:true}),
+ technoRadar:T('高科技雷达','item','弃掉另外1张手牌，检索最多2张未来宝可梦，展示后加入手牌并洗牌。',{future:true}),
+ pecharunt:P('桃歹郎ex','CSV9.5C',1025,'D',190,0,null,1,[A('焦躁爆破','DD',60,'irritatedBurst')],B('支配锁链','subjugatingChains','将自己1只恶属性备战宝可梦（桃歹郎ex除外）换入战斗场，并令其陷入中毒。同名特性每回合1次。'),{weak:'F',ex:true}),
  charmander:P('小火龙','CSVM1aC',4,'R',70,0,null,1,[A('烧光','R',0,'stadium','将场上的竞技场弃掉。'),A('吐火','RR',30)],null,{weak:'W'}),
  chiyu:P('古玉鱼','CSVH5C',1004,'R',110,0,null,1,[A('闪焰生成','R',0,'flare','从弃牌区选最多2张基本火能量，附于自己的1只宝可梦。'),A('嫉妒的业火','RR',50,'revenge','若上个对手回合自己的宝可梦被招式伤害击倒，追加90伤害。')],null,{weak:'W'}),
  charmeleon151:P('火恐龙','151C',5,'R',100,1,'小火龙',2,[A('火焰','R',20),A('大字爆炎','RRR',90,'discard1','弃掉这只宝可梦的1个能量。')],null,{weak:'W'}),
