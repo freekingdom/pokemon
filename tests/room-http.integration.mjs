@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {createGameServer} from '../server.mjs';
 import {DECKS,CARDS} from '../dist/data.js';
+import {serveStatic} from '../server/static.mjs';
 
 async function service(run,options={publicOrigin:''}){const dir=await mkdtemp(path.join(tmpdir(),'pokemon-http-')),server=createGameServer(undefined,{...options,usersFile:path.join(dir,'users.json')});await server.authReady;await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));try{await run(`http://127.0.0.1:${server.address().port}`);}finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true});}}
 let userCounter=0;
@@ -198,3 +200,28 @@ test('room deck selection uses only server-saved personal decks, ignores supplie
  const view=(await a(room+'/state',undefined,made.token)).data;assert.equal((await (view.coin?b:a)(room+'/initiative',{first:0},view.coin?joined.token:made.token)).status,200);
  const started=(await a(room+'/state',undefined,made.token)).data;assert.deepEqual(started.state.players[0].deckList,{ralts:4,psychic:56});
 }));
+
+test('versioned WebP and original PNG use immutable cache; unversioned images revalidate without transferring bodies',()=>service(async base=>{
+ const card=CARDS.charizard,preview=await fetch(base+'/'+card.imageWebp.slice(2));assert.equal(preview.status,200);assert.equal(preview.headers.get('content-type'),'image/webp');assert.equal(preview.headers.get('cache-control'),'public, max-age=31536000, immutable');const bytes=Buffer.from(await preview.arrayBuffer());assert.equal(bytes.subarray(8,12).toString(),'WEBP');
+ const original=await fetch(base+'/'+card.imageOriginal.slice(2));assert.equal(original.status,200);assert.equal(original.headers.get('cache-control'),'public, max-age=31536000, immutable');assert.equal(original.headers.get('content-type'),'image/png');await original.arrayBuffer();
+ const raw=await fetch(base+'/'+card.image.slice(2)),etag=raw.headers.get('etag'),modified=raw.headers.get('last-modified');assert.equal(raw.headers.get('cache-control'),'public, max-age=0, must-revalidate');const length=(await raw.arrayBuffer()).byteLength;
+ for(const headers of [{'If-None-Match':etag},{'If-None-Match':'W/'+etag},{'If-None-Match':'"other", '+etag},{'If-Modified-Since':modified}]){const cached=await fetch(base+'/'+card.image.slice(2),{headers});assert.equal(cached.status,304);assert.equal((await cached.arrayBuffer()).byteLength,0);assert.equal(cached.headers.get('etag'),etag);}
+ const head=await fetch(base+'/'+card.imageWebp.slice(2),{method:'HEAD'});assert.equal(head.status,200);assert.equal(Number(head.headers.get('content-length')),bytes.length);assert.equal((await head.arrayBuffer()).byteLength,0);
+ const mismatch=await fetch(base+'/'+card.image.slice(2),{headers:{'If-None-Match':'"other"','If-Modified-Since':modified}});assert.equal(mismatch.status,200);assert.equal((await mismatch.arrayBuffer()).byteLength,length);
+ const fake=await fetch(base+'/'+card.image.slice(2)+'?v=000000000000');assert.equal(fake.status,200);assert.ok(!fake.headers.get('cache-control').includes('immutable'));await fake.arrayBuffer();
+}));
+
+test('HTML and private APIs never inherit image caching, including errors and version-like queries',()=>service(async base=>{
+ const page=await fetch(base+'/?v=000000000000');assert.equal(page.headers.get('cache-control'),'no-cache');await page.text();
+ const missing=await fetch(base+'/assets/cards/webp/missing.000000000000.webp');assert.equal(missing.status,404);assert.ok(!missing.headers.get('cache-control').includes('immutable'));await missing.text();
+ const a=browser(base);for(const route of ['/api/collection?v=000000000000','/api/auth/me','/api/rooms/current']){const response=await a(route);assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');assert.equal(response.headers.get('etag'),null);}
+}));
+
+test('replacing image content invalidates old validators and old version URLs even for equal-size files',async()=>{
+ const dir=await mkdtemp(path.join(tmpdir(),'pokemon-image-update-')),file=path.join(dir,'card.png'),a=Buffer.from('first-image-data'),b=Buffer.from('other-image-data');const hash=bytes=>createHash('sha256').update(bytes).digest('hex').slice(0,12);await writeFile(file,a);
+ const server=http.createServer((req,res)=>serveStatic(req,res,file,new URL(req.url,'http://localhost'),'image/png').catch(()=>{res.writeHead(500);res.end();}));await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ try{const base=`http://127.0.0.1:${server.address().port}`,first=await fetch(base+'/?v='+hash(a)),etag=first.headers.get('etag');assert.ok(first.headers.get('cache-control').includes('immutable'));await first.arrayBuffer();await writeFile(file,b);
+  const old=await fetch(base+'/?v='+hash(a),{headers:{'If-None-Match':etag}});assert.equal(old.status,200);assert.ok(!old.headers.get('cache-control').includes('immutable'));assert.notEqual(old.headers.get('etag'),etag);assert.deepEqual(Buffer.from(await old.arrayBuffer()),b);
+  const fresh=await fetch(base+'/?v='+hash(b));assert.ok(fresh.headers.get('cache-control').includes('immutable'));await fresh.arrayBuffer();
+ }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true});}
+});

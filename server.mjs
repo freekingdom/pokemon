@@ -1,14 +1,14 @@
 import http from 'node:http';
-import {readFile,stat} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {Rooms} from './server/rooms.mjs';
 import {Users,AuthError} from './server/users.mjs';
 import {Collections} from './server/collections.mjs';
 import {RuleError} from './dist/engine.js';
+import {serveStatic} from './server/static.mjs';
 
 const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'dist');
-const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.ico':'image/x-icon'};
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.svg':'image/svg+xml','.ico':'image/x-icon'};
 function normalizePublicOrigin(value){
  if(value===undefined||value==='')return null;
  try{
@@ -81,8 +81,7 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
    if(!['GET','HEAD'].includes(req.method))return json({error:'请求方式无效。'},405);
    const name=decodeURIComponent(url.pathname)==='/'?'/index.html':decodeURIComponent(url.pathname),file=path.resolve(root,'.'+name);
    if(!file.startsWith(root+path.sep))return json({error:'不存在。'},404);
-   const info=await stat(file);if(!info.isFile())return json({error:'不存在。'},404);
-   res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream'});res.end(req.method==='HEAD'?undefined:await readFile(file));
+   await serveStatic(req,res,file,url,types[path.extname(file)]||'application/octet-stream');
   }catch(e){if(!res.headersSent)json({error:e instanceof RuleError||e instanceof AuthError?e.message:e instanceof SyntaxError?'请求内容无效。':'请求未完成。'},e instanceof AuthError?e.status:e instanceof RuleError?400:e.code==='ENOENT'?404:500);else res.end();}
  });
  server.requestTimeout=30000;server.authReady=Promise.all([users.ready,collections.ready]);return server;
