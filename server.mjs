@@ -6,6 +6,7 @@ import {Users,AuthError} from './server/users.mjs';
 import {Collections} from './server/collections.mjs';
 import {RuleError} from './dist/engine.js';
 import {serveStatic} from './server/static.mjs';
+import {resolveStoragePaths} from './server/storage-paths.mjs';
 
 const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'dist');
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.svg':'image/svg+xml','.ico':'image/x-icon'};
@@ -17,10 +18,10 @@ function normalizePublicOrigin(value){
   return url.origin;
  }catch{throw Error('PUBLIC_ORIGIN 必须是完整的 HTTP/HTTPS 网站地址，例如 https://cards.example.com；不能包含路径、账号或查询参数。');}
 }
-export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUBLIC_ORIGIN,usersFile=process.env.USERS_FILE||path.join(path.dirname(root),'data/users.json'),databaseFile=process.env.DATABASE_FILE,users}={}){
+export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUBLIC_ORIGIN,usersFile,databaseFile,users}={}){
  // A fixed external origin works behind TLS termination without trusting forwarded headers.
  const siteOrigin=normalizePublicOrigin(publicOrigin),secureCookie=siteOrigin?.startsWith('https:');
- users??=new Users(usersFile,{databaseFile});users.ready.catch(()=>{});const collections=new Collections(users);collections.ready.catch(()=>{});
+ if(!users){const paths=resolveStoragePaths({usersFile,databaseFile});users=new Users(paths.usersFile,{databaseFile:paths.databaseFile});}users.ready.catch(()=>{});const collections=new Collections(users);collections.ready.catch(()=>{});
  const attempts=new Map();
  function throttle(req,kind,name=''){const now=Date.now(),key=kind+':'+req.socket.remoteAddress+':'+String(name).trim().toLowerCase().slice(0,64);for(const [k,v]of attempts)if(v.until<=now)attempts.delete(k);let entry=attempts.get(key);if(!entry){if(attempts.size>=10000)throw new AuthError('请求过多，请稍后重试。',429);entry={count:0,until:now+(kind==='register'?3600000:900000)};attempts.set(key,entry);}if(++entry.count>(kind==='register'?60:kind.endsWith('-ip')?300:30))throw new AuthError('尝试次数过多，请稍后重试。',429);}
  const server=http.createServer(async(req,res)=>{

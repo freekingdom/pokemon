@@ -12,6 +12,7 @@ __pycache__/
 
 # Persistent accounts, decks, presets and migration backups stay outside public dist.
 data/
+pokemon-data/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm

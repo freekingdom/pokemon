@@ -1,5 +1,6 @@
 import concurrent.futures
 import importlib.util
+import os
 from pathlib import Path
 import shutil
 import signal
@@ -60,13 +61,14 @@ class LauncherTests(unittest.TestCase):
             script = root / 'launcher.py'
             script.write_text(source)
             command = [sys.executable, str(script), '--reuse-exit-code', '20', '--no-browser']
-            original = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            environment = {**os.environ, 'DATA_DIR': str(root / 'persistent-data')}
+            original = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=environment)
             try:
                 with concurrent.futures.ThreadPoolExecutor(max_workers=1) as reader:
                     ready = reader.submit(original.stdout.readline).result(timeout=10)
                 self.assertIn(f'本地游戏已启动：http://localhost:{port}', ready)
                 with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-                    results = list(pool.map(lambda _: subprocess.run(command, capture_output=True, text=True, timeout=10), range(4)))
+                    results = list(pool.map(lambda _: subprocess.run(command, capture_output=True, text=True, timeout=10, env=environment), range(4)))
                 for result in results:
                     self.assertEqual(result.returncode, 20, result.stderr)
                     self.assertIn(f'游戏已在运行：http://localhost:{port}', result.stdout)
