@@ -6,3 +6,5 @@
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
 .bench.expanded{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:12px}
+
+.result-footer{justify-content:flex-end}.result-footer>span:empty{display:none}.result-footer>div{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
