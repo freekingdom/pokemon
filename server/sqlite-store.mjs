@@ -1,5 +1,5 @@
 import {DatabaseSync} from 'node:sqlite';
-import {mkdir,readFile,readdir,writeFile,chmod,link,unlink,stat} from 'node:fs/promises';
+import {mkdir,readFile,readdir,writeFile,chmod,link,unlink,stat,open} from 'node:fs/promises';
 import {readFileSync,chmodSync} from 'node:fs';
 import {createHash,randomUUID} from 'node:crypto';
 import path from 'node:path';
@@ -13,6 +13,21 @@ const schema=readFileSync(new URL('./schema.sql',import.meta.url),'utf8');
 const sourceHash=sources=>{const h=createHash('sha256');for(const s of sources)h.update(s.name).update('\0').update(s.bytes).update('\0');return h.digest('hex');};
 const personal=value=>({...cleanCollection(value),decks:value.decks.map(d=>({...d,subtitle:d.subtitle??'',color:d.color??'grass'})),revision:value.revision});
 function validateCollection(c){check(Number.isSafeInteger(c?.revision)&&c.revision>0,'个人卡组版本无效。',500);cleanCollection(c);}
+
+// Missing main files must not turn backups or WAL remnants into a fresh installation.
+async function checkNewDatabase(file,legacyFile,plan){
+ const directories=[...new Set([path.dirname(file),path.dirname(legacyFile)])];
+ async function hasSqliteTrace(directory){
+  for(const entry of await readdir(directory,{withFileTypes:true}).catch(e=>{if(e.code==='ENOENT')return [];throw e;})){
+   if(/\.(?:sqlite3?|db)(?:$|[.-])|\.initialized$/i.test(entry.name))return true;
+   if(entry.isDirectory()&&await hasSqliteTrace(path.join(directory,entry.name)))return true;
+  }return false;
+ }
+ for(const directory of directories){
+  check(!await hasSqliteTrace(directory),'检测到已有数据库、备份或残留文件，但指定的数据库不存在；已停止启动，请确认原数据位置或恢复备份。',500);
+  if(!plan.users){const entries=await readdir(directory).catch(e=>{if(e.code==='ENOENT')return [];throw e;});check(entries.every(name=>['.DS_Store','.gitkeep','.keep'].includes(name)),'检测到已有数据文件，但没有可用数据库或完整迁移来源；已停止初始化，请检查原数据。',500);}
+ }
+}
 
 // JSON is read only once, before the first database transaction. Never write back to it.
 export async function readLegacy(file){
@@ -45,23 +60,30 @@ export class SqliteStore{
  transaction(fn,write=true){this.db.exec(write?'BEGIN IMMEDIATE':'BEGIN');try{const value=fn();check(!value?.then,'SQLite 事务不允许异步回调。',500);this.db.exec('COMMIT');return value;}catch(e){this.db.exec('ROLLBACK');throw e;}}
  async initialize(){
   await mkdir(path.dirname(this.file),{recursive:true,mode:0o700});
+  let created=false,committed=false;
   try{
    let marker;try{marker=JSON.parse(await readFile(this.file+'.initialized','utf8'));check(marker?.version===1&&typeof marker.databaseId==='string','数据库初始化标记无效，已停止启动。',500);check((await stat(this.file)).size>0,'数据库已初始化但文件缺失或为空，请恢复备份。',500);}catch(e){if(e.code!=='ENOENT')throw e;if(marker)throw new AuthError('数据库已初始化但文件缺失，请恢复备份。',500);}
+   let existing;try{existing=await stat(this.file);}catch(e){if(e.code!=='ENOENT')throw e;}
+   let plan;
+   if(existing)check(existing.isFile()&&existing.size>0,'已有数据库文件为空或不可用，已停止启动，不会重新初始化；请检查或恢复原数据。',500);
+   else{plan=await readLegacy(this.legacyFile);await checkNewDatabase(this.file,this.legacyFile,plan);const handle=await open(this.file,'wx',0o600);await handle.close();created=true;}
    this.db=new DatabaseSync(this.file);await chmod(this.file,0o600);this.db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
    const tables=this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all();
    if(tables.length){check(tables.some(t=>t.name==='schema_migrations'),'数据库格式不受支持，原数据未修改。',500);check(this.db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get().version===1,'数据库版本不受支持，原数据未修改。',500);this.transaction(()=>this.validate(),false);}
    else{
-    const plan=await readLegacy(this.legacyFile);if(!plan.users){const now=new Date().toISOString();plan.users=[{id:randomUUID(),username:'admin',role:'admin',status:'approved',password:await hashPassword('123456'),createdAt:now,updatedAt:now}];}
+    check(created,'已有文件不是完整的项目数据库，已停止启动，不会重建或覆盖。',500);
+    if(!plan.users){const now=new Date().toISOString();plan.users=[{id:randomUUID(),username:'admin',role:'admin',status:'approved',password:await hashPassword('123456'),createdAt:now,updatedAt:now}];}
     const saved=await this.backupLegacy(plan.sources);
     // Recheck after async backup work; a concurrent legacy writer must not be silently ignored.
     for(const source of plan.sources)check((await readFile(path.join(path.dirname(this.legacyFile),source.name))).equals(source.bytes),'迁移期间旧文件发生变化，请停止旧服务后重试。',500);
     check(sourceHash((await readLegacy(this.legacyFile)).sources)===sourceHash(plan.sources),'迁移期间旧文件列表发生变化，请停止旧服务后重试。',500);
     this.transaction(()=>{this.db.exec(schema);for(const u of plan.users)this.insertUser(u);this.writePresets(plan.presets);for(const c of plan.collections)this.writeCollection(c.userId,c.value);this.applyUpdates();this.validate();this.stmt('INSERT INTO schema_migrations VALUES(1,?,?,?,?)').run(randomUUID(),new Date().toISOString(),saved?.digest??null,saved?.path??null);});
+    committed=true;
    }
    const databaseId=this.stmt('SELECT database_id FROM schema_migrations WHERE version=1').get().database_id;check(!marker||marker.databaseId===databaseId,'数据库与初始化标记不一致，请恢复同一份备份。',500);
    if(!marker){try{await writeFile(this.file+'.initialized',JSON.stringify({version:1,databaseId})+'\n',{flag:'wx',mode:0o600});}catch(e){if(e.code!=='EEXIST')throw e;check(JSON.parse(await readFile(this.file+'.initialized','utf8')).databaseId===databaseId,'数据库初始化标记冲突。',500);}}
    this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;');this.secureFiles();
-  }catch(e){this.close();throw e;}
+  }catch(e){this.close();if(created&&!committed)await unlink(this.file).catch(cleanup=>{if(cleanup.code!=='ENOENT')throw cleanup;});throw e;}
  }
  secureFiles(){for(const suffix of ['','-wal','-shm'])try{chmodSync(this.file+suffix,0o600);}catch(e){if(e.code!=='ENOENT')throw e;}}
  async backupLegacy(sources){

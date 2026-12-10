@@ -24,3 +24,7 @@ test('unconfigured old data stops startup instead of silently creating a second 
  // Even two existing trees need an explicit choice; do not pick a possibly stale copy.
  await mkdir(path.join(base,'pokemon-data'));await writeFile(path.join(base,'pokemon-data/pokemon.sqlite'),'other database');assert.throws(()=>resolveStoragePaths({root,env:{}}),/两份数据/);
 });
+
+test('old data with only backup or unknown files is not mistaken for a fresh deployment',async t=>{
+ const {root}=await fixture(t);await mkdir(path.join(root,'data/backups'),{recursive:true});assert.throws(()=>resolveStoragePaths({root,env:{}}),/旧 data/);
+});

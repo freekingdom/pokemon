@@ -38,7 +38,7 @@ test('SQLite becomes authoritative: later JSON changes do not reimport or restor
 for(const kind of ['missing personal','corrupt personal','wrong owner','missing presets','corrupt presets','bad account','orphan deck'])test(`migration rejects ${kind} without rewriting old files or partially importing`,async t=>{
  const old=await legacy(t),own=path.join(old.dir,'decks',old.aId+'.json'),preset=path.join(old.dir,'presets.json');
  if(kind==='missing personal')await rm(own);if(kind==='corrupt personal')await writeFile(own,'broken');if(kind==='wrong owner'){const c=JSON.parse(await readFile(own));c.ownerId=old.bId;await put(own,c);}if(kind==='missing presets')await rm(preset);if(kind==='corrupt presets')await writeFile(preset,'broken');if(kind==='bad account'){old.db.users[1].id='../escape';await put(old.file,old.db);}if(kind==='orphan deck')await put(path.join(old.dir,'decks','orphan.json'),{});
- const raw=await readFile(old.file),u=new Users(old.file);await assert.rejects(u.ready);assert.ok(raw.equals(await readFile(old.file)));const sql=new DatabaseSync(path.join(old.dir,'pokemon.sqlite'));assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table'").get().n,0);sql.close();
+ const raw=await readFile(old.file),u=new Users(old.file);await assert.rejects(u.ready);assert.ok(raw.equals(await readFile(old.file)));await assert.rejects(stat(path.join(old.dir,'pokemon.sqlite')),e=>e.code==='ENOENT');
 });
 
 for(const field of ['presetLibrary','contentUpdates'])test(`invalid combined ${field} fails instead of using defaults`,async t=>{
@@ -49,7 +49,7 @@ test('migration interruption rolls back all SQL and retries once from the same e
  const old=await legacy(t),write=SqliteStore.prototype.writeCollection;let calls=0;
  SqliteStore.prototype.writeCollection=function(...args){write.apply(this,args);if(++calls===1)throw Error('simulated migration interruption');};
  try{const users=new Users(old.file);await assert.rejects(users.ready,/simulated/);}finally{SqliteStore.prototype.writeCollection=write;}
- const partial=new DatabaseSync(path.join(old.dir,'pokemon.sqlite'));assert.equal(partial.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table'").get().n,0);partial.close();const {library}=await open(t,old.file);assert.deepEqual(await library.personal(old.aId),old.collections.get(old.aId));assert.equal((await readdir(path.join(old.dir,'backups'))).length,1);
+ await assert.rejects(stat(path.join(old.dir,'pokemon.sqlite')),e=>e.code==='ENOENT');const {library}=await open(t,old.file);assert.deepEqual(await library.personal(old.aId),old.collections.get(old.aId));assert.equal((await readdir(path.join(old.dir,'backups'))).length,1);
 });
 
 test('legacy changes during backup abort import and preserve the new source',async t=>{
@@ -81,9 +81,25 @@ test('custom SQLite path uses the configured old source and existing unknown dat
 });
 
 for(const value of [null,false,0,'',[]])test(`invalid legacy root ${JSON.stringify(value)} never creates default identities`,async t=>{
- const old=await legacy(t,{split:false});await put(old.file,value);const users=new Users(old.file);await assert.rejects(users.ready);assert.deepEqual(JSON.parse(await readFile(old.file)),value);const db=new DatabaseSync(path.join(old.dir,'pokemon.sqlite'));assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table'").get().n,0);db.close();
+ const old=await legacy(t,{split:false});await put(old.file,value);const users=new Users(old.file);await assert.rejects(users.ready);assert.deepEqual(JSON.parse(await readFile(old.file)),value);await assert.rejects(stat(path.join(old.dir,'pokemon.sqlite')),e=>e.code==='ENOENT');
 });
 
 test('a backup checksum conflict aborts migration without overwriting the backup',async t=>{
  const old=await legacy(t),method=SqliteStore.prototype.backupLegacy;SqliteStore.prototype.backupLegacy=async function(sources){const result=await method.call(this,sources);await writeFile(path.join(result.path,'users.json'),'existing conflicting backup');return method.call(this,sources);};try{await assert.rejects(new Users(old.file).ready,/备份冲突/);}finally{SqliteStore.prototype.backupLegacy=method;}
+});
+
+for(const name of ['pokemon.sqlite-wal','pokemon.sqlite-shm','old.sqlite','old.db','backups/snapshot.sqlite','backups/before-sqlite-deadbeef/manifest.json','decks/partial.bin','other-data.json'])test(`existing ${name} prevents fresh initialization when the main database is absent`,async t=>{
+ const dir=await mkdtemp(path.join(tmpdir(),'pokemon-existing-'));t.after(()=>rm(dir,{recursive:true,force:true}));const target=path.join(dir,name);await mkdir(path.dirname(target),{recursive:true});await writeFile(target,'existing content');const u=new Users(path.join(dir,'users.json'));await assert.rejects(u.ready,/已有|数据/);assert.equal(await readFile(target,'utf8'),'existing content');await assert.rejects(stat(path.join(dir,'pokemon.sqlite')),e=>e.code==='ENOENT');
+});
+
+for(const empty of [true,false])test(`an existing ${empty?'zero-byte':'schema-less SQLite'} file is never initialized over`,async t=>{
+ const dir=await mkdtemp(path.join(tmpdir(),'pokemon-empty-db-'));t.after(()=>rm(dir,{recursive:true,force:true}));const file=path.join(dir,'pokemon.sqlite');if(empty)await writeFile(file,'');else{const db=new DatabaseSync(file);db.exec('PRAGMA user_version=9');db.close();}const before=await readFile(file);await assert.rejects(new Users(path.join(dir,'users.json')).ready,/已有/);assert.ok(before.equals(await readFile(file)));
+});
+
+test('existing SQLite is reused without reseeding even when its initialization marker is missing',async t=>{
+ const old=await legacy(t),{users,library,store}=await open(t,old.file),c=await library.personal(old.aId);const saved=await library.savePersonal(old.aId,{...c,decks:[],selected:[null,null]});const identity=store.stmt('SELECT database_id FROM schema_migrations').get().database_id;users.close();await rm(store.file+'.initialized');const next=await open(t,old.file);assert.deepEqual(await next.library.personal(old.aId),saved);assert.equal(next.store.stmt('SELECT database_id FROM schema_migrations').get().database_id,identity);assert.equal(next.store.stmt('SELECT COUNT(*) AS n FROM schema_migrations').get().n,1);
+});
+
+test('a missing database with stale JSON and a SQLite backup fails instead of importing stale data',async t=>{
+ const old=await legacy(t),{users,store}=await open(t,old.file);await store.exportBackup(path.join(old.dir,'backups','saved.sqlite'));users.close();await rm(store.file);await rm(store.file+'.initialized');await assert.rejects(new Users(old.file).ready,/备份/);await assert.rejects(stat(store.file),e=>e.code==='ENOENT');
 });
