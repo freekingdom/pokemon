@@ -1,3 +1,4 @@
+import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -131,7 +132,7 @@ test('invalid public origin fails at startup; an HTTP public origin is supported
 test('registration, admin approval, session cookies, password reset and password change work end to end',()=>service(async base=>{
  const anonymous=browser(base,false),admin=browser(base,false),user=browser(base,false),other=browser(base,false);
  assert.equal((await anonymous('/api/rooms',{})).status,401);assert.equal((await anonymous('/api/admin/users')).status,401);assert.equal((await anonymous('/api/auth/me')).data.user,null);
- for(const route of ['/data/users.json','/data/presets.json','/data/decks/admin.json','/data/backups/users.before-deck-split.json','/users.json','/presets.json','/server/users.mjs','/server/json-file.mjs'])assert.equal((await anonymous(route)).status,404);
+ for(const route of ['/data/pokemon.sqlite','/data/pokemon.sqlite-wal','/data/pokemon.sqlite-shm','/data/pokemon.sqlite.initialized','/data/users.json','/data/presets.json','/data/decks/admin.json','/data/backups/users.before-deck-split.json','/users.json','/presets.json','/server/users.mjs','/server/json-file.mjs'])assert.equal((await anonymous(route)).status,404);
  assert.equal((await user('/api/auth/register',{username:'newplayer',password:'Trainer1!',role:'admin',status:'approved'})).status,201);
  assert.equal((await user('/api/auth/login',{username:'newplayer',password:'Trainer1!'})).status,403);assert.equal((await user('/api/rooms',{})).status,401);
  const logged=await admin('/api/auth/login',{username:'admin',password:'123456'});assert.equal(logged.status,200);assert.match(logged.headers.get('set-cookie'),/HttpOnly; SameSite=Strict/);assert.equal(logged.headers.get('cache-control'),'no-store');assert.ok(!JSON.stringify(logged.data).includes('hash'));
@@ -200,17 +201,17 @@ test('shared presets are admin-only to write; personal collections are private a
  // This fixture's username is deliberately read from the authenticated identity, never browser storage.
  const otherName=(await b('/api/auth/me')).data.user.username,users=(await admin('/api/admin/users')).data.users,owner=users.find(u=>u.username.startsWith('tester')&&u.username!==otherName);assert.ok(owner);
  const fresh=browser(base,false);assert.equal((await fresh('/api/auth/login',{username:owner.username,password:'Trainer1!'})).status,200);assert.deepEqual((await fresh('/api/collection')).data.collection,saved);
- for(const route of ['/data/users.json','/data/presets.json',`/data/decks/${owner.id}.json`,`/decks/${owner.id}.json`])assert.equal((await fresh(route)).status,404);
+ for(const route of ['/data/pokemon.sqlite','/data/pokemon.sqlite-wal','/data/pokemon.sqlite-shm','/data/pokemon.sqlite.initialized','/data/users.json','/data/presets.json',`/data/decks/${owner.id}.json`,`/decks/${owner.id}.json`])assert.equal((await fresh(route)).status,404);
 }));
 
-test('split deck files survive a service restart and a fresh browser login',async t=>{
+test('SQLite decks survive a service restart and a fresh browser login',async t=>{
  const dir=await mkdtemp(path.join(tmpdir(),'pokemon-restart-')),file=path.join(dir,'users.json');let server;
  async function start(){server=createGameServer(undefined,{publicOrigin:'',usersFile:file});await server.authReady;await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));return `http://127.0.0.1:${server.address().port}`;}
  async function stop(){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));server=null;}
  t.after(async()=>{if(server)await stop();await rm(dir,{recursive:true,force:true});});
  const base=await start(),a=browser(base),b=browser(base),own=(await a('/api/collection')).data.collection,other=(await b('/api/collection')).data.collection,identity=(await a('/api/auth/me')).data.user;
  own.decks=[{id:'restart-draft',name:'重启后仍保留',list:{ralts:1}}];own.selected=['restart-draft','restart-draft'];const saved=(await a('/api/collection',{collection:own})).data.collection;assert.equal(saved.revision,2);
- const db=JSON.parse(await readFile(file,'utf8'));assert.ok(!JSON.stringify(db).includes('重启后仍保留'));assert.ok(db.users.find(u=>u.id===identity.id).hasDeckFile);assert.equal(JSON.parse(await readFile(path.join(dir,'decks',identity.id+'.json'),'utf8')).decks[0].name,'重启后仍保留');assert.ok((await readdir(path.join(dir,'backups'))).length>0);
+ const db=new DatabaseSync(path.join(dir,'pokemon.sqlite'),{readOnly:true});assert.equal(db.prepare('SELECT name FROM decks WHERE owner_id=?').get(identity.id).name,'重启后仍保留');assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok');db.close();
  const otherIdentity=(await b('/api/auth/me')).data.user;await stop();const nextBase=await start(),fresh=browser(nextBase,false),freshOther=browser(nextBase,false);assert.equal((await fresh('/api/collection')).status,401);
  assert.equal((await fresh('/api/auth/login',{username:identity.username,password:'Trainer1!'})).status,200);assert.deepEqual((await fresh('/api/collection')).data.collection,saved);
  assert.equal((await freshOther('/api/auth/login',{username:otherIdentity.username,password:'Trainer1!'})).status,200);assert.deepEqual((await freshOther('/api/collection')).data.collection,other);

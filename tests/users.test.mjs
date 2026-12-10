@@ -10,7 +10,7 @@ const register=(users,username='trainer')=>users.register({username,password:'Tr
 
 test('first start creates one hashed admin; restarting preserves users and changed passwords',async t=>{
  const {users,file}=await fixture(t);await users.changePassword({username:'admin',password:'123456',newPassword:'New-admin1!'});
- const pending=await register(users);const stored=await readFile(file,'utf8');assert.ok(!stored.includes('123456')&&!stored.includes('New-admin1!')&&!stored.includes('Trainer1!'));assert.equal((await stat(file)).mode&0o777,0o600);
+ const pending=await register(users);const stored=JSON.stringify(users.db);assert.ok(!stored.includes('123456')&&!stored.includes('New-admin1!')&&!stored.includes('Trainer1!'));assert.equal((await stat(users.storage.file)).mode&0o777,0o600);
  const restarted=new Users(file);await restarted.ready;assert.equal((await restarted.login({username:'admin',password:'New-admin1!'})).user.role,'admin');assert.equal(restarted.db.users.length,2);assert.equal(restarted.db.users.find(x=>x.id===pending.id).status,'pending');await assert.rejects(restarted.login({username:'admin',password:'123456'}),/不正确/);
 });
 test('registration never grants privileges; pending and rejected accounts cannot log in',async t=>{
@@ -34,22 +34,22 @@ test('password changes require original credentials, invalidate all sessions, an
 test('expiry and logout revoke sessions without touching the persisted account',async t=>{
  const {users}=await fixture(t),a=await users.login({username:'admin',password:'123456'});users.logout(a.token);assert.equal(await users.session(a.token),null);const b=await users.login({username:'admin',password:'123456'});for(const s of users.sessions.values())s.expires=0;assert.equal(await users.session(b.token),null);assert.equal(users.db.users.length,1);
 });
-test('concurrent registration serializes file writes and prevents duplicate names',async t=>{
- const {users,file}=await fixture(t);await Promise.all(['one','two','three','four'].map(n=>register(users,n)));const results=await Promise.allSettled([register(users,'duplicate'),register(users,'DUPLICATE')]);assert.equal(results.filter(x=>x.status==='fulfilled').length,1);assert.equal(JSON.parse(await readFile(file,'utf8')).users.length,6);
+test('concurrent registration uses transactions and prevents duplicate names',async t=>{
+ const {users,file}=await fixture(t);await Promise.all(['one','two','three','four'].map(n=>register(users,n)));const results=await Promise.allSettled([register(users,'duplicate'),register(users,'DUPLICATE')]);assert.equal(results.filter(x=>x.status==='fulfilled').length,1);assert.equal(users.db.users.length,6);
 });
-test('invalid or corrupt files fail closed without overwriting them; failed writes leave memory intact',async t=>{
- const {users,file,dir}=await fixture(t);const snapshot=structuredClone(users.db);users.file=path.join(dir,'missing','users.json');await assert.rejects(register(users));assert.deepEqual(users.db,snapshot);users.file=file;await register(users);assert.equal(users.db.users.length,2);
- await writeFile(file,'broken-json');const corrupted=new Users(file);await assert.rejects(corrupted.ready);assert.equal(await readFile(file,'utf8'),'broken-json');
+test('failed SQL writes roll back registration and corrupt databases fail closed',async t=>{
+ const {users,file}=await fixture(t),snapshot=structuredClone(users.db);users.storage.db.exec("CREATE TEMP TRIGGER fail_register BEFORE INSERT ON users BEGIN SELECT RAISE(ABORT,'simulated disk failure'); END");await assert.rejects(register(users));assert.deepEqual(users.db,snapshot);users.storage.db.exec('DROP TRIGGER fail_register');await register(users);assert.equal(users.db.users.length,2);
+ const target=users.storage.file;users.close();await writeFile(target,'broken-sqlite');const corrupted=new Users(file);await assert.rejects(corrupted.ready);assert.equal(await readFile(target,'utf8'),'broken-sqlite');
 });
 test('username and password validation reject malformed or oversized inputs',async t=>{
  const {users}=await fixture(t);for(const username of ['',{},'a','a b','<script>','a'.repeat(33)])await assert.rejects(register(users,username));for(const password of ['',123456,'short','a'.repeat(129)])await assert.rejects(users.register({username:'valid',password}));
 });
 
 test('registration and password changes enforce all strength rules without altering stored data on failure',async t=>{
- const {users,admin,file}=await fixture(t),u=await register(users);await users.review(admin,u.id,'approved');const session=await users.login({username:u.username,password:'Trainer1!'}),before=await readFile(file,'utf8');
+ const {users,admin,file}=await fixture(t),u=await register(users);await users.review(admin,u.id,'approved');const session=await users.login({username:u.username,password:'Trainer1!'}),before=structuredClone(users.db);
  const invalid=['12345678','abcdefgh','ABCDEFGH','abcdef1!','ABCDEF1!','Abcdefgh','Abcdef12','Ab1!','Abcdef1 ','Abcdef1!\n','Abcdef1!\t','Abcdef1中','A1!'+ 'a'.repeat(126),null,12345678];
  for(const secret of invalid){assert.ok(passwordError(secret));await assert.rejects(users.register({username:'weakuser',password:secret}),/8至128位/);await assert.rejects(users.changePassword({username:u.username,password:'Trainer1!',newPassword:secret}),/8至128位/);}
- assert.equal(await readFile(file,'utf8'),before);assert.equal((await users.session(session.token)).id,u.id);
+ assert.deepEqual(users.db,before);assert.equal((await users.session(session.token)).id,u.id);
  for(const secret of ['Abcdef1!','Abcdef1@','Abcdef1#','Abcdef1$','Abcdef1+','Abcdef1-','Abcdef1_','Abcdef1[','Abcdef1\\','Ab1!'+ 'x'.repeat(124)])assert.equal(passwordError(secret),'');
  await users.changePassword({username:u.username,password:'Trainer1!',newPassword:'New-password2!'});assert.equal(await users.session(session.token),null);await users.login({username:u.username,password:'New-password2!'});
 });
@@ -60,7 +60,7 @@ test('disabled accounts cannot log in or change password, sessions stay revoked 
  await assert.rejects(users.login({username:u.username,password:'Trainer1!'}),e=>e.status===403&&/禁用/.test(e.message));await assert.rejects(users.changePassword({username:u.username,password:'Trainer1!',newPassword:'Changed2!'}),e=>e.status===403);
  const next=new Users(file);await next.ready;await assert.rejects(next.login({username:u.username,password:'Trainer1!'}),/禁用/);assert.deepEqual(next.db.users.find(x=>x.id===u.id).password,password);
  const a=await next.login({username:'admin',password:'123456'});await next.reset(a.token,u.id);assert.equal(next.db.users.find(x=>x.id===u.id).status,'disabled');await assert.rejects(next.login({username:u.username,password:'111111'}),/禁用/);await next.setDisabled(a.token,u.id,false);assert.equal((await next.login({username:u.username,password:'111111'})).user.status,'approved');
- await users.setDisabled(admin,u.id,false);assert.equal(await users.session(one.token),null);assert.equal(await users.session(two.token),null);await users.login({username:u.username,password:'Trainer1!'});
+ assert.equal(await users.session(one.token),null);assert.equal(await users.session(two.token),null);await users.login({username:u.username,password:'111111'});
 });
 
 test('only admins can disable approved ordinary accounts or re-enable disabled accounts',async t=>{
@@ -71,6 +71,6 @@ test('only admins can disable approved ordinary accounts or re-enable disabled a
  await assert.rejects(users.setDisabled(admin,u.id,false),/已禁用/);assert.deepEqual(users.db,snapshot);await users.setDisabled(admin,u.id,true);await assert.rejects(users.review(admin,u.id,'approved'),/待审核/);
 });
 
-test('failed disable writes preserve the account and live sessions',async t=>{
- const {users,admin,dir}=await fixture(t),u=await register(users);await users.review(admin,u.id,'approved');const session=await users.login({username:u.username,password:'Trainer1!'}),before=structuredClone(users.db);users.file=path.join(dir,'missing','users.json');await assert.rejects(users.setDisabled(admin,u.id,true));assert.deepEqual(users.db,before);assert.equal((await users.session(session.token)).id,u.id);
+test('failed disable SQL writes preserve the account and live sessions',async t=>{
+ const {users,admin}=await fixture(t),u=await register(users);await users.review(admin,u.id,'approved');const session=await users.login({username:u.username,password:'Trainer1!'}),before=structuredClone(users.db);users.storage.db.exec("CREATE TEMP TRIGGER fail_disable BEFORE UPDATE ON users BEGIN SELECT RAISE(ABORT,'simulated disk failure'); END");await assert.rejects(users.setDisabled(admin,u.id,true));assert.deepEqual(users.db,before);assert.equal((await users.session(session.token)).id,u.id);
 });

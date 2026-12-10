@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {CARDS,DECKS} from '../dist/data.js';
@@ -93,8 +93,8 @@ test('Eevee tackle applies 10 self-damage without own weakness or resistance',as
 });
 test('shared Eevee preset migration is once-only and preserves all existing personal edits and selections',async t=>{
  const dir=await mkdtemp(path.join(tmpdir(),'eevee-migration-'));t.after(()=>rm(dir,{recursive:true,force:true}));const file=path.join(dir,'users.json'),users=new Users(file);await users.ready;let lib;const login=await users.login({username:'admin',password:'123456'});
- await users.mutate(db=>{db.contentUpdates=['raging-bolt-20261209'];const decks=structuredClone(DECKS.filter(d=>d.id!=='preset-eevee-box'));db.presetLibrary={version:1,revision:1,decks};const c=db.users[0].collection={version:1,revision:1,decks:structuredClone(decks),selected:[decks[0].id,decks[0].id]};c.decks[0].name='保留我的编辑';});const before=structuredClone((await users.read()).users[0].collection);
- lib=new Collections(new Users(file));await lib.ready;assert.deepEqual(await lib.personal(login.user.id),before);assert.equal((await lib.presets()).decks.length,11);await lib.presetStore.mutate(p=>{p.decks=p.decks.filter(d=>d.id!=='preset-eevee-box');});const restarted=new Collections(new Users(file));await restarted.ready;assert.equal((await restarted.presets()).decks.some(d=>d.id==='preset-eevee-box'),false);
+ const db=structuredClone(users.db);users.close();await rm(path.join(dir,'pokemon.sqlite'));await rm(path.join(dir,'pokemon.sqlite.initialized'));{db.contentUpdates=['raging-bolt-20261209'];const decks=structuredClone(DECKS.filter(d=>d.id!=='preset-eevee-box'));db.presetLibrary={version:1,revision:1,decks};const c=db.users[0].collection={version:1,revision:1,decks:structuredClone(decks),selected:[decks[0].id,decks[0].id]};c.decks[0].name='保留我的编辑';}await writeFile(file,JSON.stringify(db));const before=structuredClone(db.users[0].collection);
+ lib=new Collections(new Users(file));await lib.ready;assert.deepEqual(await lib.personal(login.user.id),before);assert.equal((await lib.presets()).decks.length,11);lib.storage.transaction(()=>{const p=lib.storage.readPresets();p.decks=p.decks.filter(d=>d.id!=='preset-eevee-box');lib.storage.writePresets(p);});const restarted=new Collections(new Users(file));await restarted.ready;assert.equal((await restarted.presets()).decks.some(d=>d.id==='preset-eevee-box'),false);
 });
 test('online Eevee deck selection validates snapshots and shared effect choices stay private to owner',async()=>{
  const rooms=new Rooms(),a=rooms.create(),b=rooms.join(a.code),r=rooms.get(a.code);rooms.selectDeck(r,0,DECKS.at(-1));rooms.selectDeck(r,1,DECKS[0]);rooms.initiative(r,r.coin,0);const g=battle();r.game=g;const p=g.p();p.active=g.makeMon(card('flareon'));p.active.energies=['fire','jet'].map(card);p.deck=['water','grass'].map(card);rooms.action(r,0,{type:'attack',index:0},r.revision);await new Promise(resolve=>setImmediate(resolve));assert.ok(rooms.view(r,0).choice);assert.equal(rooms.view(r,1).choice,null);assert.ok(rooms.view(r,1).state.players[0].deck.every(c=>c.hidden));while(r.pending){const v=rooms.view(r,0),c=v.choice;rooms.answer(r,0,c.id,c.options.slice(0,c.min).map(o=>o.id));await new Promise(resolve=>setImmediate(resolve));}await r.task;assert.equal(g.s.current,1);

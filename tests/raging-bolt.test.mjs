@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
+import {readFileSync,writeFileSync,mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {CARDS,DECKS} from '../dist/data.js';
@@ -97,7 +97,7 @@ test('Fan Rotom attack fails without Stadium; first Hoothoot flips three times a
 });
 test('Raging Bolt bundle migrates once into existing account files without overwriting edits or restoring later deletions',async()=>{
  const dir=mkdtempSync(path.join(tmpdir(),'bolt-migration-'));try{const file=path.join(dir,'users.json'),users=new Users(file);await users.ready;let lib;const login=await users.login({username:'admin',password:'123456'});
- await users.mutate(db=>{const decks=structuredClone(DECKS.filter(d=>d.id!=='preset-raging-bolt'));db.presetLibrary={version:1,revision:1,decks};const c=db.users[0].collection={version:1,revision:1,decks:structuredClone(decks),selected:[decks[0].id,decks[1].id]};c.decks[0].name='我的原有编辑';});
+ const db=structuredClone(users.db);users.close();rmSync(path.join(dir,'pokemon.sqlite'));rmSync(path.join(dir,'pokemon.sqlite.initialized'));{const decks=structuredClone(DECKS.filter(d=>d.id!=='preset-raging-bolt'));db.presetLibrary={version:1,revision:1,decks};const c=db.users[0].collection={version:1,revision:1,decks:structuredClone(decks),selected:[decks[0].id,decks[1].id]};c.decks[0].name='我的原有编辑';}writeFileSync(file,JSON.stringify(db));
  lib=new Collections(new Users(file));await lib.ready;const migrated=await lib.personal(login.user.id);assert.equal(migrated.decks.length,11);assert.equal(migrated.decks[0].name,'我的原有编辑');assert.equal(migrated.decks.at(-1).id,'preset-raging-bolt');assert.equal((await lib.presets()).decks.length,11);const saved=await lib.savePersonal(login.user.id,removePersonalDeck(migrated,'preset-raging-bolt'));const restarted=new Collections(new Users(file));await restarted.ready;assert.deepEqual(await restarted.personal(login.user.id),saved);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });

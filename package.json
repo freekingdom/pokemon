@@ -4,9 +4,12 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
+    "migrate": "node tools/migrate-sqlite.mjs",
+    "backup": "node tools/backup-sqlite.mjs",
     "dev": "node server.mjs",
     "start": "python3 launcher.py",
     "build": "node tools/build-card-images.mjs && node tools/build-card-prints.mjs && node tools/update-cache-version.mjs",
     "test:integration": "node --test tests/room-http.integration.mjs"
-  }
+  },
+  "engines": {"node": ">=22.13.0"}
 }

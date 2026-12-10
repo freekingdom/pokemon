@@ -12,3 +12,11 @@ __pycache__/
 
 # Persistent accounts, decks, presets and migration backups stay outside public dist.
 data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite.initialized
+*.db
+*.db-wal
+*.db-shm
+*.db.initialized

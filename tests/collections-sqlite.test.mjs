@@ -23,7 +23,7 @@ test('each account is seeded once from independent copies of all shared presets'
 });
 test('private edits, new drafts and battle selections survive service restarts',async t=>{
  const {library,file,a}=await fixture(t),one=await library.personal(a.id);one.decks[0].name='跨浏览器保存';one.decks.push({id:'new-own',name:'个人新草稿',list:{ralts:1}});one.selected=[one.decks[2].id,one.decks[3].id];const saved=await library.savePersonal(a.id,one);
- const restarted=new Users(file);await restarted.ready;const next=new Collections(restarted);await next.ready;assert.deepEqual(await next.personal(a.id),saved);const db=JSON.parse(await readFile(file,'utf8'));assert.equal(Object.hasOwn(db.users.find(u=>u.id===a.id),'collection'),false);assert.equal(JSON.parse(await readFile(next.personalPath(a.id),'utf8')).decks.at(-1).name,'个人新草稿');
+ const restarted=new Users(file);await restarted.ready;const next=new Collections(restarted);await next.ready;assert.deepEqual(await next.personal(a.id),saved);assert.equal(restarted.storage.stmt('SELECT COUNT(*) AS n FROM personal_collections WHERE user_id=?').get(a.id).n,1);
 });
 test('only admin edits or adds valid shared presets; existing personal copies never change',async t=>{
  const {library,users,admin,a,b}=await fixture(t),privateBefore=await library.personal(a.id),presets=await library.presets(),ordinary=await users.login({username:'alice',password:'Trainer1!'}),edited={...presets.decks[0],name:'共享修改'};
@@ -45,8 +45,8 @@ test('parallel writes by different users preserve both collections and account c
  const {library,users,admin,a,b}=await fixture(t),one=await library.personal(a.id),two=await library.personal(b.id);one.decks[0].name='alice的卡组';two.decks[0].name='bobby的卡组';await Promise.all([library.savePersonal(a.id,one),library.savePersonal(b.id,two),users.reset(admin.token,b.id)]);assert.equal((await library.personal(a.id)).decks[0].name,'alice的卡组');assert.equal((await library.personal(b.id)).decks[0].name,'bobby的卡组');await users.login({username:'bobby',password:'111111'});
 });
 
-test('corrupt private collections stop initialization before adding defaults or altering the file',async t=>{
- const {library,file,a}=await fixture(t);await library.personal(a.id);const ownFile=library.personalPath(a.id),broken=JSON.stringify({ownerId:a.id,version:1,revision:1,decks:[],selected:[]});await writeFile(ownFile,broken);const before=await readFile(file,'utf8');const restarted=new Collections(new Users(file));await assert.rejects(restarted.ready);assert.equal(await readFile(file,'utf8'),before);assert.equal(await readFile(ownFile,'utf8'),broken);
+test('corrupt saved selections stop initialization instead of silently resetting decks',async t=>{
+ const {library,file,a}=await fixture(t);await library.personal(a.id);library.storage.db.prepare('UPDATE personal_collections SET selected_a=? WHERE user_id=?').run('missing-deck',a.id);const restarted=new Collections(new Users(file));await assert.rejects(restarted.ready);assert.equal(library.storage.db.prepare('SELECT selected_a FROM personal_collections WHERE user_id=?').get(a.id).selected_a,'missing-deck');
 });
 
 test('personal deletions and an empty collection persist without affecting presets or other users',async t=>{
@@ -57,13 +57,13 @@ test('personal deletions and an empty collection persist without affecting prese
  const added=await restarted.savePersonal(a.id,{...empty,decks:[{id:'first-again',name:'重新创建',list:{}}],selected:['first-again','first-again']});assert.equal(added.decks.length,1);
 });
 test('server rejects new and renamed duplicate names without writing, but permits different accounts to share names',async t=>{
- const {library,file,a,b}=await fixture(t),before=await library.personal(a.id),disk=await readFile(file,'utf8');
- for(const name of [before.decks[0].name,' '+before.decks[0].name+' ']){const next=structuredClone(before);next.decks.push({id:'duplicate',name,list:{}});await assert.rejects(library.savePersonal(a.id,next),/同名卡组/);assert.equal(await readFile(file,'utf8'),disk);}
+ const {library,file,a,b}=await fixture(t),before=await library.personal(a.id),disk=structuredClone(before);
+ for(const name of [before.decks[0].name,' '+before.decks[0].name+' ']){const next=structuredClone(before);next.decks.push({id:'duplicate',name,list:{}});await assert.rejects(library.savePersonal(a.id,next),/同名卡组/);assert.deepEqual(await library.personal(a.id),disk);}
  const renamed=structuredClone(before);renamed.decks[1].name=before.decks[0].name;await assert.rejects(library.savePersonal(a.id,renamed),/同名卡组/);
  const one=await library.savePersonal(a.id,{...before,decks:[...before.decks,{id:'test',name:'Test',list:{}}]});
  await assert.rejects(library.savePersonal(a.id,{...one,decks:[...one.decks,{id:'test2',name:'ＴＥＳＴ',list:{}}]}),/同名卡组/);
  const other=await library.personal(b.id);other.decks.push({id:'test',name:'Test',list:{}});await library.savePersonal(b.id,other);
  // Older versions permitted duplicates. Keep their saved contents usable while preventing new collisions.
- await (await library.personalStore(a.id)).mutate(c=>{c.decks[1].name=c.decks[0].name;});
+ library.storage.transaction(()=>{const c=library.storage.readCollection(a.id);c.decks[1].name=c.decks[0].name;library.storage.writeCollection(a.id,c);});
  const legacy=await library.personal(a.id);legacy.decks[1].list={};await library.savePersonal(a.id,legacy);
 });

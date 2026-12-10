@@ -17,10 +17,10 @@ function normalizePublicOrigin(value){
   return url.origin;
  }catch{throw Error('PUBLIC_ORIGIN 必须是完整的 HTTP/HTTPS 网站地址，例如 https://cards.example.com；不能包含路径、账号或查询参数。');}
 }
-export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUBLIC_ORIGIN,usersFile=process.env.USERS_FILE||path.join(path.dirname(root),'data/users.json'),users}={}){
+export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUBLIC_ORIGIN,usersFile=process.env.USERS_FILE||path.join(path.dirname(root),'data/users.json'),databaseFile=process.env.DATABASE_FILE,users}={}){
  // A fixed external origin works behind TLS termination without trusting forwarded headers.
  const siteOrigin=normalizePublicOrigin(publicOrigin),secureCookie=siteOrigin?.startsWith('https:');
- users??=new Users(usersFile);users.ready.catch(()=>{});const collections=new Collections(users);collections.ready.catch(()=>{});
+ users??=new Users(usersFile,{databaseFile});users.ready.catch(()=>{});const collections=new Collections(users);collections.ready.catch(()=>{});
  const attempts=new Map();
  function throttle(req,kind,name=''){const now=Date.now(),key=kind+':'+req.socket.remoteAddress+':'+String(name).trim().toLowerCase().slice(0,64);for(const [k,v]of attempts)if(v.until<=now)attempts.delete(k);let entry=attempts.get(key);if(!entry){if(attempts.size>=10000)throw new AuthError('请求过多，请稍后重试。',429);entry={count:0,until:now+(kind==='register'?3600000:900000)};attempts.set(key,entry);}if(++entry.count>(kind==='register'?60:kind.endsWith('-ip')?300:30))throw new AuthError('尝试次数过多，请稍后重试。',429);}
  const server=http.createServer(async(req,res)=>{
@@ -84,11 +84,11 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
    await serveStatic(req,res,file,url,types[path.extname(file)]||'application/octet-stream');
   }catch(e){if(!res.headersSent)json({error:e instanceof RuleError||e instanceof AuthError?e.message:e instanceof SyntaxError?'请求内容无效。':'请求未完成。'},e instanceof AuthError?e.status:e instanceof RuleError?400:e.code==='ENOENT'?404:500);else res.end();}
  });
- server.requestTimeout=30000;server.authReady=Promise.all([users.ready,collections.ready]);return server;
+ server.requestTimeout=30000;server.authReady=Promise.all([users.ready,collections.ready]);server.once('close',()=>users.close());return server;
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const port=Number(process.env.PORT||process.argv[2]||4173),server=createGameServer();
  server.on('error',e=>{console.error(e.message);process.exitCode=1;});
- try{await server.authReady;server.listen(port,'127.0.0.1',()=>console.log(`ROOM_SERVER_READY ${server.address().port}`));}catch(e){console.error('用户文件初始化失败：'+e.message);process.exitCode=1;}
+ try{await server.authReady;server.listen(port,'127.0.0.1',()=>console.log(`ROOM_SERVER_READY ${server.address().port}`));}catch(e){console.error('数据存储初始化失败：'+e.message);process.exitCode=1;}
  for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{server.closeAllConnections();server.close(()=>process.exit(0));});
 }

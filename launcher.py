@@ -22,10 +22,13 @@ class NodeService:
     def __init__(self, port):
         node = shutil.which('node')
         if not node:
-            raise RuntimeError('双浏览器服务需要 Node.js 22 或更新版本，请安装后重新启动。')
+            raise RuntimeError('本地服务需要 Node.js 22.13 或更新版本，请安装后重新启动。')
+        version = subprocess.check_output([node, '--version'], text=True).strip().lstrip('v').split('.')
+        if tuple(map(int, version[:2])) < (22, 13):
+            raise RuntimeError('SQLite 存储需要 Node.js 22.13 或更新版本，请升级后重新启动。')
         self.process = subprocess.Popen([node, str(ROOT / 'server.mjs'), str(port)],
                                         stdout=subprocess.PIPE, text=True)
-        ready, _, _ = select.select([self.process.stdout], [], [], 10)
+        ready, _, _ = select.select([self.process.stdout], [], [], 120)
         message = self.process.stdout.readline().strip() if ready else ''
         if message != f'ROOM_SERVER_READY {port}':
             self.shutdown()
