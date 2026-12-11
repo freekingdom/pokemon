@@ -1,23 +1,23 @@
 import {randomUUID} from 'node:crypto';
 import {actionKey} from './rooms.mjs';
-import {OllamaClient} from './ai-client.mjs';
+import {OllamaClient,AI_PLAN_LIMIT} from './ai-client.mjs';
 import {observation,legalActions,rankActions,actionDescription,validAnswer,fallbackAnswer} from './ai-policy.mjs';
 import {attackPlan} from './ai-tactics.mjs';
-import {CARDS} from '../dist/data.js';
+import {ownDeckInfo} from './ai-observation.mjs';
 
 export class AIPlayers{
- constructor(rooms,{client=new OllamaClient()}={}){this.rooms=rooms;this.client=client;this.entries=new Map();this.closed=false;}
+ constructor(rooms,{client=new OllamaClient(),report=metrics=>console.info('[AI调用]',JSON.stringify(metrics))}={}){this.rooms=rooms;this.client=client;this.report=report;this.entries=new Map();this.closed=false;}
  create(player,humanDeck,botDeck){
   const seat=this.rooms.create(player),r=this.rooms.get(seat.code);
   try{
    this.rooms.join(r.code,'ai:'+randomUUID());r.mode='ai';r.aiStatus={state:'waiting',message:'等待开始',model:this.client.model};
    this.rooms.selectDeck(r,0,humanDeck);this.rooms.selectDeck(r,1,{...botDeck,name:('AI · '+botDeck.name).slice(0,80)});
-   const e={r,seat:1,controller:new AbortController(),running:false,queued:null,closed:false,blocked:new Set(),turn:null,count:0,fallbackUntil:0,inflight:null};
+   const e={r,seat:1,controller:new AbortController(),running:false,queued:null,closed:false,blocked:new Set(),turn:null,count:0,fallbackUntil:0,inflight:null,plan:null};
    e.unsubscribe=this.rooms.subscribe(r,()=>this.schedule(e));this.entries.set(r.code,e);this.schedule(e);return {...seat,mode:'ai'};
   }catch(error){this.rooms.cancel(r,0);throw error;}
  }
  terminal(e){return this.closed||e.closed||e.r.phase==='cancelled'||e.r.game?.s.phase==='finished';}
- stop(e){if(e.closed)return;e.closed=true;e.controller.abort();clearImmediate(e.queued);e.unsubscribe?.();if(e.r.phase==='cancelled'||e.r.game?.s.phase==='finished')e.r.aiStatus={...e.r.aiStatus,state:'finished',message:e.r.phase==='cancelled'?'对局已取消':'本局已结束'};this.entries.delete(e.r.code);}
+ stop(e){if(e.closed)return;e.closed=true;e.plan=null;e.controller.abort();clearImmediate(e.queued);e.unsubscribe?.();if(e.r.phase==='cancelled'||e.r.game?.s.phase==='finished')e.r.aiStatus={...e.r.aiStatus,state:'finished',message:e.r.phase==='cancelled'?'对局已取消':'本局已结束'};this.entries.delete(e.r.code);}
  needed(e){if(e.paused)return false;const r=e.r,s=r.game?.s;return r.phase==='initiative'&&r.coin===e.seat||r.pending?.spec.owner===e.seat||!r.busy&&s&&(s.phase==='setup'&&!s.setupDone[e.seat]||s.phase==='play'&&s.current===e.seat);}
  schedule(e){
   if(this.terminal(e)){this.stop(e);return;}if(e.running||e.queued||!this.needed(e))return;
@@ -25,26 +25,32 @@ export class AIPlayers{
  }
  status(e,state,message){const r=e.r;if(r.aiStatus?.state===state&&r.aiStatus?.message===message)return;r.aiStatus={state,message,model:this.client.model};this.rooms.bump(r);}
  async decision(e,obs,schema,fallback,validate){
-  if(Date.now()<e.fallbackUntil)return {value:fallback(),source:'规则回退',reason:e.fallbackReason};
-  try{const result=await this.client.decide(obs,schema,e.controller.signal);if(!validate(result))throw Error('模型选择无效');return {value:result,source:'千问模型'};}
-  catch(error){if(e.controller.signal.aborted)throw error;e.fallbackUntil=Date.now()+60000;e.fallbackReason=['模型繁忙','模型响应超时','模型选择无效','模型未完成回答'].includes(error.message)?error.message:'模型调用失败';return {value:fallback(),source:'规则回退',reason:e.fallbackReason};}
+  if(Date.now()<e.fallbackUntil)return {value:fallback(),source:'规则回退',reason:e.fallbackReason+'后的回退期（本步未调用模型）'};
+  const request={...obs,memory:e.plan?{...e.plan}:null},format={...schema,properties:{...schema.properties,plan:{type:'string',maxLength:AI_PLAN_LIMIT}},required:obs.choice?schema.required:[...schema.required,'plan']};let metrics;
+  try{const result=await this.client.decide(request,format,e.controller.signal,{onMetrics:m=>{metrics=m;}});if(!validate(result)){if(metrics)metrics.status='invalid';throw Error('模型选择无效');}return {value:result,source:'千问模型',metrics};}
+  catch(error){if(e.controller.signal.aborted)throw error;e.fallbackUntil=Date.now()+60000;e.fallbackReason=['模型繁忙','模型响应超时','模型选择无效','模型未完成回答'].includes(error.message)?error.message:'模型调用失败';return {value:fallback(),source:'规则回退',reason:e.fallbackReason,metrics};}
+  finally{if(metrics)try{this.report(metrics);}catch{/* Reporting must not change the selected action. */}}
  }
- record(e,decision,label){e.r.game.log(`[AI决策·${decision.source}] ${label}${decision.reason?'；'+decision.reason:''}。`);}
+ rememberPlan(e,decision){const plan=decision.value?.plan;if(decision.source==='千问模型'&&typeof plan==='string'&&plan.length<=AI_PLAN_LIMIT)e.plan=plan.trim()?{text:plan.trim(),turn:e.r.game?.s.turn??0,phase:e.r.game?.s.phase||e.r.phase}:null;}
+ record(e,decision,label){const m=decision.metrics;e.r.game.log(`[AI决策·${decision.source}] ${label}${decision.reason?'；'+decision.reason:''}${m?`；调用${m.callId} 输入${m.inputChars??0}字${m.inputTokens===undefined?'':`/${m.inputTokens} tokens`}，耗时${m.elapsedMs}ms`:''}。`);}
  async pump(e){
   if(this.terminal(e)||e.running)return;e.running=true;const r=e.r,seat=e.seat;
   try{
    if(r.phase==='initiative'){
     if(r.coin!==seat)return;this.status(e,'thinking','AI 正在选择先后攻…');const revision=r.revision;
     const candidates=[{id:'first',description:'选择先攻'},{id:'second',description:'选择后攻'}],schema={type:'object',properties:{actionId:{type:'string',enum:['first','second']}},required:['actionId'],additionalProperties:false};
-    const own=r.decks[seat],obs={phase:'initiative',seat,ownDeck:{name:own.name,cards:Object.entries(own.list).map(([key,count])=>({name:CARDS[key].name,count,kind:CARDS[key].kind,stage:CARDS[key].stage}))},opponentDeckName:r.decks[1-seat].name,candidates};
+    const obs={phase:'initiative',seat,ownDeck:ownDeckInfo(r.decks[seat]),opponentDeckName:r.decks[1-seat].name,candidates};
     const decision=await this.decision(e,obs,schema,()=>({actionId:'first'}),x=>x&&['first','second'].includes(x.actionId));
-    if(this.terminal(e)||r.phase!=='initiative'||r.revision!==revision)return;this.rooms.initiative(r,seat,decision.value.actionId==='first'?seat:1-seat);this.record(e,decision,decision.value.actionId==='first'?'选择先攻':'选择后攻');this.rooms.bump(r);return;
+    if(this.terminal(e)||r.phase!=='initiative'||r.revision!==revision)return;this.rememberPlan(e,decision);this.rooms.initiative(r,seat,decision.value.actionId==='first'?seat:1-seat);this.record(e,decision,decision.value.actionId==='first'?'选择先攻':'选择后攻');this.rooms.bump(r);return;
    }
    if(!r.game)return;
    const turn=`${r.game.s.phase}:${r.game.s.turn}`;if(e.turn!==turn){e.turn=turn;e.count=0;e.blocked.clear();}
    if(e.inflight&&!r.busy){if(r.errors[seat]?.cancelled&&e.cancelDecision)this.record(e,e.cancelDecision,'取消本次操作');else if(r.errors[seat]&&!r.errors[seat].cancelled){e.blocked.add(e.inflight);e.fallbackUntil=Date.now()+60000;e.fallbackReason='上一步结算失败，已恢复状态';}e.inflight=null;e.cancelDecision=null;}
    if(r.pending?.spec.owner===seat){
-    const pending=r.pending,wire=pending.wire,spec={...wire,options:wire.options.map((o,i)=>({...o,id:`o${i}`}))},context=e.inflight&&r.game.s.current===seat?e.actionContext:null,fallback=()=>({ids:fallbackAnswer(r.game,seat,spec,context)});
+    const pending=r.pending,wire=pending.wire,ordered=[...wire.options];
+    // Search results reveal card identities, not the current order of the deck.
+    if(!wire.view&&ordered.every(o=>o.card?.key&&!o.mon))ordered.sort((a,b)=>a.card.key.localeCompare(b.card.key)||a.id.localeCompare(b.id));
+    const aliases=new Map(ordered.map((o,i)=>[`o${i}`,o.id])),spec={...wire,options:ordered.map((o,i)=>({...o,id:`o${i}`}))},context=e.inflight&&r.game.s.current===seat?e.actionContext:null,fallback=()=>({ids:fallbackAnswer(r.game,seat,spec,context)});
     this.status(e,Date.now()<e.fallbackUntil?'fallback':'thinking',Date.now()<e.fallbackUntil?'规则策略正在完成选择':'AI 正在选择目标…');
     const operations=['select',...(spec.canCancel?['cancel']:[]),...(spec.backLabel?['back']:[])];
     const schema={type:'object',properties:{operation:{type:'string',enum:operations},ids:{type:'array',items:{type:'string',enum:spec.options.map(o=>o.id)},minItems:0,maxItems:spec.max,uniqueItems:true}},required:['ids'],additionalProperties:false};
@@ -52,19 +58,20 @@ export class AIPlayers{
     const validate=x=>x&&((x.operation===undefined||x.operation==='select')?validAnswer(spec,x.ids):operations.includes(x.operation)&&Array.isArray(x.ids)&&x.ids.length===0);
     const decision=spec.max===0?{value:{ids:[]},source:'规则确认',reason:'无需选择的确认步骤'}:await this.decision(e,obs,schema,fallback,validate);
     if(this.terminal(e)||r.pending!==pending)return;
-    const result=decision.value;if(result.operation==='cancel')e.cancelDecision=decision;else this.record(e,decision,result.operation==='back'?'返回上一步选择':'完成效果选择（不公开私有选项）');
-    this.rooms.answer(r,seat,wire.id,result.operation==='cancel'?null:result.operation==='back'?'back':result.ids.map(id=>wire.options[Number(id.slice(1))].id));return;
+    this.rememberPlan(e,decision);const result=decision.value;if(result.operation==='cancel')e.cancelDecision=decision;else this.record(e,decision,result.operation==='back'?'返回上一步选择':'完成效果选择（不公开私有选项）');
+    this.rooms.answer(r,seat,wire.id,result.operation==='cancel'?null:result.operation==='back'?'back':result.ids.map(id=>aliases.get(id)));return;
    }
    if(r.busy||!this.needed(e))return;
    let actions=legalActions(r,seat,e.blocked);
    if(!actions.length){e.paused=true;this.status(e,'error','AI 当前没有可执行的操作，可取消对局后重试。');return;}
-   const candidates=actions.map((action,i)=>({id:`a${i}`,action,description:actionDescription(r.game,action,seat)}));
+   const candidates=actions.map((action,i)=>({id:`a${i}`,action,description:actionDescription(r.game,action,seat),...(action.type==='attack'?{preview:r.game.previewAttack(action.index,null,action.copyIndex??null,action.nightId??null)}:{})}));
    const fallback=()=>{let pool=actions;if(e.count>=24&&r.game.s.phase==='play')pool=actions.filter(a=>['attack','end'].includes(a.type));const best=rankActions(r,seat,pool)[0];if(!best)throw Error('没有可执行的回退动作');const chosen=candidates.find(c=>c.action===best.action),action=best.action.type==='attack'?attackPlan(r.game,seat,best.action).action:best.action;return {actionId:chosen.id,fallbackAction:action};};
    this.status(e,Date.now()<e.fallbackUntil?'fallback':'thinking',Date.now()<e.fallbackUntil?'模型暂不可用，AI 使用规则策略继续':'AI 正在思考…');const revision=r.revision,game=r.game;
    const schema={type:'object',properties:{actionId:{type:'string',enum:candidates.map(c=>c.id)}},required:['actionId'],additionalProperties:false};
-   const obs={...observation(r,seat),candidates:candidates.map(({id,description})=>({id,description}))};
+   const obs={...observation(r,seat),candidates:candidates.map(({id,description,preview})=>({id,description,...(preview?{preview}:{})}))};
    const decision=await this.decision(e,obs,schema,fallback,x=>x&&candidates.some(c=>c.id===x.actionId));
    if(this.terminal(e)||r.game!==game||r.revision!==revision)return;
+   this.rememberPlan(e,decision);
    const chosen=candidates.find(c=>c.id===decision.value.actionId),action=decision.source==='规则回退'?decision.value.fallbackAction:chosen.action;
    const played=r.game.p(seat).hand.find(c=>c.id===action.id);e.actionContext={action,cardId:played?.id,cardKey:played?.key};if(decision.source==='规则回退')e.count++;e.inflight=actionKey(action);
    this.record(e,decision,{play:'出牌',ability:'发动特性',attack:'使用招式',end:'结束回合',ready:'准备完成',setupReturn:'收回准备阶段宝可梦',concede:'认输',retreat:'撤退',stadium:'使用竞技场效果'}[action.type]||'执行动作');

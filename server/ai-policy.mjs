@@ -1,24 +1,8 @@
-import {CARDS} from '../dist/data.js';
 import {def,top,inPlay,energyPaymentValid} from '../dist/engine.js';
 import {actionKey,actionCandidates} from './rooms.mjs';
 import {attackPlan,attackThreat,attachmentValue,bestAttachment,choiceEnergy,costText} from './ai-tactics.mjs';
 
-const cardInfo=c=>c?.hidden?{hidden:true}:c?.key?{key:c.key,name:def(c).name,kind:def(c).kind,...(def(c).kind==='energy'?{energyType:def(c).energy,basic:!!def(c).basic}:{})}:null;
-const monInfo=(g,m)=>m?{id:m.id,card:cardInfo(m.stack.at(-1)),hp:Math.max(0,g.maxHP(m)-m.damage),maxHP:g.maxHP(m),damage:m.damage,energies:m.energies.map(cardInfo),tool:cardInfo(m.tool),status:m.status,poisoned:!!m.poisoned,burned:!!m.burned}:null;
-const counts=cards=>Object.entries(cards.reduce((a,c)=>(a[c.key]=(a[c.key]||0)+1,a),{})).map(([key,count])=>({name:CARDS[key].name,count}));
-
-// Build the model's observation explicitly: never serialize the authoritative Game state.
-export function observation(r,seat,choice=null){
- const g=r.game,s=g.s,keys=new Set();const remember=c=>{if(c?.key&&!c.hidden)keys.add(c.key);};
- const players=s.players.map((p,i)=>{
-  if(i===seat||s.phase!=='setup')inPlay(p).forEach(m=>{m.stack.forEach(remember);m.energies.forEach(remember);remember(m.tool);});if(i===seat)p.hand.forEach(remember);
-  return {seat:i,name:i===seat?'自己':'对手',active:monInfo(g,p.active),bench:s.phase==='setup'&&i!==seat?[]:p.bench.map(m=>monInfo(g,m)),hand:i===seat?p.hand.map(c=>({id:c.id,...cardInfo(c)})):undefined,handCount:p.hand.length,deckCount:p.deck.length,prizeCount:p.prizes.length,discard:counts(p.discard),turns:p.turns,flags:i===seat?p.flags:undefined};
- });
- if(s.phase==='setup')players[1-seat].active=null;
- remember(s.stadium?.card);choice?.options?.forEach(o=>{remember(o.card);o.mon?.stack?.forEach(remember);});choice?.view?.forEach(remember);
- const rules=Object.fromEntries([...keys].map(key=>{const c=CARDS[key];return [key,{name:c.name,kind:c.kind,type:c.type,hp:c.hp,stage:c.stage,from:c.from,retreat:c.retreat,text:c.text,ability:c.ability,attacks:c.attacks?.map(a=>({name:a.name,cost:a.cost,costText:costText(a.cost),printedDamage:a.damage,text:a.text,effect:a.effect}))}];}));
- return {seat,phase:s.phase,turn:s.turn,current:s.current,first:s.first,setupDone:s.setupDone,players,stadium:cardInfo(s.stadium?.card),recentLogs:s.logs.slice(-6).map(l=>l.text),cardRules:rules,...(choice?{choice:{title:choice.title,min:choice.min,max:choice.max,energyCost:choice.energyCost,options:choice.options.map(o=>({id:o.id,label:o.label,hint:o.hint,card:cardInfo(o.card),mon:o.mon?monInfo(g,o.mon):undefined,energyUnits:o.energyUnits})),view:choice.view?.map(cardInfo)}}:{})};
-}
+export {observation} from './ai-observation.mjs';
 
 export function legalActions(r,seat,blocked=new Set()){
  const g=r.game;if(!g||r.busy||r.phase!=='battle'||g.s.phase==='finished')return [];
