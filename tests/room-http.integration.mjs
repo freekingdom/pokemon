@@ -26,6 +26,23 @@ function browser(base,autoLogin=true){let cookie='',initialized=false,cookieHead
 };}
 const basic=view=>view.state.players[view.seat].hand.find(c=>CARDS[c.key].kind==='pokemon'&&CARDS[c.key].stage===0);
 
+test('AI rooms require private saved decks, isolate robot credentials, enforce one room and recover after refresh',()=>service(async base=>{
+ const anonymous=browser(base,false),owner=browser(base),other=browser(base);
+ assert.equal((await anonymous('/api/ai/status')).status,401);assert.equal((await anonymous('/api/ai/rooms',{deckId:DECKS[0].id,aiDeckId:DECKS[1].id})).status,401);
+ const own=(await owner('/api/collection')).data.collection,foreign=(await other('/api/collection')).data.collection;
+ foreign.decks=[{...foreign.decks[0],id:'only-other-ai-deck'}];foreign.selected=['only-other-ai-deck','only-other-ai-deck'];await other('/api/collection',{collection:foreign});
+ for(const body of [{deckId:own.decks[0].id,aiDeckId:'only-other-ai-deck'},{deckId:'missing',aiDeckId:own.decks[1].id},{deckId:own.decks[0].id,aiDeck:{list:DECKS[1].list}}])assert.equal((await owner('/api/ai/rooms',body)).status,400);
+ assert.equal((await owner('/api/rooms/current')).data.room,null);assert.equal((await owner('/api/ai/status')).data.model,'http-test-model');
+ const made=await owner('/api/ai/rooms',{deckId:own.decks[0].id,aiDeckId:own.decks[1].id,baseUrl:'http://attacker.invalid'});assert.equal(made.status,201);assert.equal(made.data.mode,'ai');const host=made.data,route=`/api/rooms/${host.code}`;
+ assert.equal((await owner('/api/rooms',{})).status,400);assert.equal((await owner('/api/ai/rooms',{deckId:own.decks[0].id,aiDeckId:own.decks[1].id})).status,400);assert.equal((await other(route+'/join',{})).status,400);assert.equal((await other(route+'/state',undefined,host.token)).status,400);
+ const current=(await owner('/api/rooms/current')).data.room;assert.equal(current.mode,'ai');assert.equal(current.token,host.token);
+ let view=(await owner(route+'/state',undefined,host.token)).data;assert.equal(view.mode,'ai');assert.equal(view.players[1].deckId,undefined);assert.equal(view.ai.model,'http-test-model');assert.ok(!JSON.stringify(view).includes('tokens'));
+ if(view.phase==='initiative'&&view.coin===0)await owner(route+'/initiative',{first:0},host.token);
+ for(let n=0;n<100;n++){view=(await owner(route+'/state',undefined,host.token)).data;if(view.state)break;await new Promise(r=>setTimeout(r,2));}
+ assert.ok(view.state);assert.ok(view.state.players[1].hand.every(c=>c.hidden&&!c.key));assert.equal(view.state.players[1].active,null);assert.equal((await owner(route+'/cancel',{},host.token)).status,200);assert.equal((await owner('/api/rooms/current')).data.room,null);
+ assert.deepEqual((await owner('/api/collection')).data.collection,own);
+},{publicOrigin:'',aiClient:{model:'http-test-model',status:async()=>({available:false,model:'http-test-model',message:'test'}),decide:async()=>{throw Error('offline');}}}));
+
 test('one server isolates two cookie identities, supports concurrent preparation and restores seats',()=>service(async base=>{
  const a=browser(base),b=browser(base),page=await a('/');assert.equal(page.status,200);assert.equal(page.headers.get('cache-control'),'no-cache');assert.match(page.data,/room-client.js/);assert.match(page.cookieHeader,/HttpOnly; SameSite=Strict/);
  assert.equal((await a('/server/rooms.mjs')).status,404);assert.equal((await a('/api/health')).data.service,'pokemon-duel-rooms');

@@ -5,6 +5,12 @@ import {validateDeck} from '../dist/decks.js';
 const check=(ok,message)=>{if(!ok)throw new RuleError(message);};
 const secret=()=>randomBytes(24).toString('hex');
 export const actionKey=a=>`${a.type}:${a.id??''}:${a.index??''}`;
+export function actionCandidates(g,seat){
+ const p=g.p(seat),actions=['ready','end','retreat','stadium'].map(type=>({type}));
+ for(const c of p.hand)actions.push({type:'play',id:c.id});
+ for(const m of inPlay(p)){actions.push({type:'ability',id:m.id},{type:'setupReturn',id:m.id});for(const index of [...top(m).attacks.map((_,i)=>i),99])actions.push({type:'attack',id:m.id,index});}
+ return actions;
+}
 const masked=cards=>cards.map(()=>({hidden:true}));
 
 // The authoritative state never leaves this process. Browser state is a projection.
@@ -25,7 +31,7 @@ export class Rooms{
  current(player){
   const member=this.memberships.get(player),r=member&&this.rooms.get(member.code);
   if(!r||r.phase==='cancelled'||r.game?.s.phase==='finished'){this.memberships.delete(player);return null;}
-  return {...member,token:r.tokens[member.seat],active:true};
+  return {...member,token:r.tokens[member.seat],active:true,...(r.mode==='ai'?{mode:'ai'}:{})};
  }
  available(player){const active=this.current(player);check(!active,`你已在房间 ${active?.code} 中，请先结束对战或由房主取消房间。`);}
  release(r){for(const player of r.players)if(this.memberships.get(player)?.code===r.code)this.memberships.delete(player);}
@@ -61,17 +67,12 @@ export class Rooms{
  }
  legal(r,seat){
   const g=r.game,result={};if(!g||r.phase==='cancelled')return result;
-  const p=g.p(seat),actions=['ready','end','retreat','stadium'].map(type=>({type}));
-  for(const c of p.hand)actions.push({type:'play',id:c.id});
-  for(const m of inPlay(p)){
-   actions.push({type:'ability',id:m.id},{type:'setupReturn',id:m.id});
-   for(const index of [...top(m).attacks.map((_,i)=>i),99])actions.push({type:'attack',id:m.id,index});
-  }
+  const actions=actionCandidates(g,seat);
   for(const a of actions){try{check(!r.busy,'请先完成当前效果的结算。');if(g.s.phase==='setup')g.checkSetup(a,seat);else{check(g.s.current===seat,'正在等待对方操作。');g.check(a);}result[actionKey(a)]={ok:true,msg:'使用条件通过 · 确认后继续选择目标'};}catch(e){result[actionKey(a)]={ok:false,msg:e.message};}}
   return result;
  }
  view(r,seat){
-  return {code:r.code,seat,revision:r.revision,phase:r.phase,coin:r.coin,busy:r.busy,
+  return {code:r.code,seat,revision:r.revision,phase:r.phase,coin:r.coin,busy:r.busy,...(r.mode==='ai'?{mode:'ai',ai:structuredClone(r.aiStatus)}:{}),
    players:r.tokens.map((t,i)=>({joined:!!t,ready:!!r.decks[i],name:r.decks[i]?.name||null,...(i===seat?{deckId:r.decks[i]?.id||null}:{})})),
    state:r.phase!=='cancelled'&&r.game?projectState(r.game,seat):null,legal:this.legal(r,seat),error:r.errors[seat],
    actionRevision:r.game?.s.phase==='setup'?r.setupRevisions[seat]:r.revision,

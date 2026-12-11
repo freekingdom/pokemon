@@ -7,6 +7,7 @@ import {Collections} from './server/collections.mjs';
 import {RuleError} from './dist/engine.js';
 import {serveStatic} from './server/static.mjs';
 import {resolveStoragePaths} from './server/storage-paths.mjs';
+import {AIPlayers} from './server/ai.mjs';
 
 const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'dist');
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.svg':'image/svg+xml','.ico':'image/x-icon'};
@@ -18,10 +19,11 @@ function normalizePublicOrigin(value){
   return url.origin;
  }catch{throw Error('PUBLIC_ORIGIN 必须是完整的 HTTP/HTTPS 网站地址，例如 https://cards.example.com；不能包含路径、账号或查询参数。');}
 }
-export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUBLIC_ORIGIN,usersFile,databaseFile,users}={}){
+export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUBLIC_ORIGIN,usersFile,databaseFile,users,aiClient}={}){
  // A fixed external origin works behind TLS termination without trusting forwarded headers.
  const siteOrigin=normalizePublicOrigin(publicOrigin),secureCookie=siteOrigin?.startsWith('https:');
  if(!users){const paths=resolveStoragePaths({usersFile,databaseFile});users=new Users(paths.usersFile,{databaseFile:paths.databaseFile});}users.ready.catch(()=>{});const collections=new Collections(users);collections.ready.catch(()=>{});
+ const ai=new AIPlayers(rooms,aiClient?{client:aiClient}:{});
  const attempts=new Map();
  function throttle(req,kind,name=''){const now=Date.now(),key=kind+':'+req.socket.remoteAddress+':'+String(name).trim().toLowerCase().slice(0,64);for(const [k,v]of attempts)if(v.until<=now)attempts.delete(k);let entry=attempts.get(key);if(!entry){if(attempts.size>=10000)throw new AuthError('请求过多，请稍后重试。',429);entry={count:0,until:now+(kind==='register'?3600000:900000)};attempts.set(key,entry);}if(++entry.count>(kind==='register'?60:kind.endsWith('-ip')?300:30))throw new AuthError('尝试次数过多，请稍后重试。',429);}
  const server=http.createServer(async(req,res)=>{
@@ -56,6 +58,11 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
     if(url.pathname==='/api/presets'&&req.method==='POST')return json({presets:await collections.savePreset(token,body.deck,body.revision)});
     if(url.pathname==='/api/collection'&&req.method==='GET')return json({collection:await collections.personal(user.id)});
     if(url.pathname==='/api/collection'&&req.method==='POST')return json({collection:await collections.savePersonal(user.id,body.collection)});
+    if(url.pathname==='/api/ai/status'&&req.method==='GET')return json(await ai.client.status());
+    if(url.pathname==='/api/ai/rooms'&&req.method==='POST'){
+     throttle(req,'ai-create',user.id);const [humanDeck,botDeck]=await Promise.all([collections.battleDeck(user.id,body.deckId),collections.battleDeck(user.id,body.aiDeckId)]);
+     return json(ai.create(player,humanDeck,botDeck),201);
+    }
     if(url.pathname==='/api/rooms/current'&&req.method==='GET')return json({room:rooms.current(player)});
     if(url.pathname==='/api/rooms'&&req.method==='POST')return json(rooms.create(player),201);
     const match=url.pathname.match(/^\/api\/rooms\/(\d{6})\/(join|state|deck|initiative|action|choice|cancel)$/);
@@ -85,7 +92,7 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
    await serveStatic(req,res,file,url,types[path.extname(file)]||'application/octet-stream');
   }catch(e){if(!res.headersSent)json({error:e instanceof RuleError||e instanceof AuthError?e.message:e instanceof SyntaxError?'请求内容无效。':'请求未完成。'},e instanceof AuthError?e.status:e instanceof RuleError?400:e.code==='ENOENT'?404:500);else res.end();}
  });
- server.requestTimeout=30000;server.authReady=Promise.all([users.ready,collections.ready]);server.once('close',()=>users.close());return server;
+ server.requestTimeout=30000;server.authReady=Promise.all([users.ready,collections.ready]);server.once('close',()=>{ai.close();users.close();});return server;
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const port=Number(process.env.PORT||process.argv[2]||4173),server=createGameServer();
