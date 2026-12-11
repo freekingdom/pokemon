@@ -45,10 +45,10 @@ test('AI observation never contains opponent hand, deck order, prizes, room toke
  g.s.phase='setup';g.p(0).active=g.makeMon(card('pecharunt'));g.p(0).bench=[g.makeMon(card('ironBundle'))];text=JSON.stringify(observation(r,1));assert.ok(!text.includes('pecharunt'));assert.ok(!text.includes('ironBundle'));assert.equal(observation(r,1).players[0].active,null);
 });
 
-test('legal action generation respects setup, current seat, Supporter and Energy limits and never offers surrender or setup loops',()=>{
+test('legal actions respect phase and resource limits while leaving legal surrender and setup rearrangement to the model',()=>{
  const g=battle(),r={game:g,phase:'battle',busy:false};g.p(1).hand=[card('fire'),card('research')];g.p(1).flags={energy:true,supporter:true};let actions=legalActions(r,1);assert.ok(actions.some(a=>a.type==='end'));assert.ok(!actions.some(a=>a.type==='play'));assert.deepEqual(legalActions(r,0),[]);
- g.s.phase='setup';g.s.setupDone=[false,false];g.p(1).active=null;g.p(1).hand=[card('fire'),card('charmander')];actions=legalActions(r,1);assert.deepEqual(actions,[{type:'play',id:g.p(1).hand[1].id}]);
- assert.ok(!actions.some(a=>['concede','setupReturn','end'].includes(a.type)));g.s.setupDone[1]=true;assert.deepEqual(legalActions(r,1),[]);
+ g.s.phase='setup';g.s.setupDone=[false,false];g.p(1).active=null;g.p(1).hand=[card('fire'),card('charmander')];actions=legalActions(r,1);assert.deepEqual(actions,[{type:'play',id:g.p(1).hand[1].id},{type:'concede'}]);
+ assert.ok(!actions.some(a=>['setupReturn','end'].includes(a.type)));g.p(1).active=g.makeMon(g.p(1).hand[1]);assert.ok(legalActions(r,1).some(a=>a.type==='setupReturn'));g.s.setupDone[1]=true;assert.deepEqual(legalActions(r,1),[{type:'concede'}]);
 });
 
 test('fallback selections honor multi-unit Energy payments, exact counts, hidden cards and optional empty selections',()=>{

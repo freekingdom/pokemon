@@ -108,7 +108,7 @@ export class Rooms{
   }else check(r.game.s.current===seat,'只能在自己的操作阶段出牌。');
   r.game.check(a);r.errors=[null,null];r.busy=true;
   r.task=r.game.act(a,spec=>this.choose(r,spec)).catch(e=>{
-   if(r.phase!=='cancelled')r.errors[seat]={id:secret(),message:e instanceof RuleError?e.message:'结算未完成，已恢复操作前的牌桌。'};
+   if(r.phase!=='cancelled')r.errors[seat]={id:secret(),message:e instanceof RuleError?e.message:'结算未完成，已恢复操作前的牌桌。',...(e instanceof ActionCancelled?{cancelled:true}:{})};
    if(!(e instanceof RuleError||e instanceof ActionCancelled))console.error('Room action failed:',e);
   }).finally(()=>{r.pending=null;r.busy=false;if(r.game.s.phase==='finished')this.release(r);this.bump(r);});
   this.bump(r);
