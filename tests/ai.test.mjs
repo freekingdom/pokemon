@@ -30,7 +30,7 @@ test('model adapter sends constrained JSON to only the configured backend and va
 
 test('model timeout aborts a request and releases the concurrency slot; cancellation and busy requests are bounded',async()=>{
  const client=new OllamaClient({timeout:50,fetchImpl:async(url,{signal})=>new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true}))});
- const pending=client.decide({},{});await assert.rejects(client.decide({},{}),/繁忙/);await assert.rejects(pending,/aborted/);assert.equal(client.active,0);
+ const pending=client.decide({},{});await assert.rejects(client.decide({},{}),/繁忙/);await assert.rejects(pending,/超时/);assert.equal(client.active,0);
  const controller=new AbortController(),next=client.decide({},{},controller.signal);controller.abort();await assert.rejects(next,/aborted/);assert.equal(client.active,0);
 });
 
