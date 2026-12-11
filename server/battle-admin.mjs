@@ -30,6 +30,17 @@ export function exportSelection(storage,params){
  const row=storage.db.prepare(`SELECT COUNT(*) AS total,COALESCE(SUM(b.status='finished' AND b.initial_complete=1),0) AS eligible ${from} ${filter.where}`).get(...filter.values);
  return {...row,format,filter};
 }
+export function deleteArchives(storage,{ids}={}){
+ check(Array.isArray(ids)&&ids.length>0&&ids.length<=200&&ids.every(id=>typeof id==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id)),'请选择1至200局有效的对战记录。');
+ const unique=[...new Set(ids)],placeholders=unique.map(()=>'?').join(',');
+ return storage.transaction(()=>{
+  const rows=storage.db.prepare(`SELECT id,owner_id,source FROM battle_records WHERE id IN (${placeholders})`).all(...unique),now=new Date().toISOString();
+  // Retain only a deletion marker, so browser retries cannot resurrect the archive.
+  const marker=storage.stmt('INSERT OR IGNORE INTO battle_deletions VALUES(?,?,?,?)');for(const row of rows)marker.run(row.id,row.owner_id,row.source,now);
+  const result=storage.db.prepare(`DELETE FROM battle_records WHERE id IN (${placeholders})`).run(...unique);
+  return {deleted:Number(result.changes)};
+ });
+}
 function writable(res){return new Promise(resolve=>{const done=()=>{res.off('drain',done);res.off('close',done);resolve();};res.once('drain',done);res.once('close',done);});}
 export async function streamArchiveExport(res,storage,params,authorize){
  const {format,filter}=exportSelection(storage,params),db=new DatabaseSync(storage.file,{readOnly:true});

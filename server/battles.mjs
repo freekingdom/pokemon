@@ -12,16 +12,22 @@ const schema=`CREATE TABLE IF NOT EXISTS battle_recording_schema(version INTEGER
 INSERT OR IGNORE INTO battle_recording_schema VALUES(1);
 CREATE TABLE IF NOT EXISTS battle_records(id TEXT PRIMARY KEY,mode TEXT NOT NULL CHECK(mode IN ('practice','multiplayer','ai')),source TEXT NOT NULL CHECK(source IN ('server','browser')),owner_id TEXT,participants_json TEXT NOT NULL CHECK(json_valid(participants_json)),started_at TEXT NOT NULL,updated_at TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN ('active','finished','cancelled','interrupted','partial')),last_seq INTEGER NOT NULL DEFAULT 0,engine_hash TEXT NOT NULL,cards_hash TEXT NOT NULL,initial_complete INTEGER NOT NULL DEFAULT 1 CHECK(initial_complete IN (0,1))) STRICT;
 CREATE TABLE IF NOT EXISTS battle_events(battle_id TEXT NOT NULL REFERENCES battle_records(id) ON DELETE CASCADE,seq INTEGER NOT NULL CHECK(seq>0),type TEXT NOT NULL,seat INTEGER,created_at TEXT NOT NULL,event_json TEXT NOT NULL CHECK(json_valid(event_json)),PRIMARY KEY(battle_id,seq)) STRICT;
+CREATE TABLE IF NOT EXISTS battle_deletions(id TEXT PRIMARY KEY,owner_id TEXT,source TEXT NOT NULL CHECK(source IN ('server','browser')),deleted_at TEXT NOT NULL) STRICT;
 CREATE INDEX IF NOT EXISTS battle_record_order ON battle_records(started_at,id);`;
 const hash=file=>createHash('sha256').update(readFileSync(new URL(file,import.meta.url))).digest('hex');
 const eventTypes=new Set(['initial','partial_start','resume','action','choice','choice_answer','action_result','cancelled','interrupted']);
 export class Battles{
  constructor(storage){this.storage=storage;this.engineHash=hash('../dist/engine.js');this.cardsHash=hash('../dist/data.js');this.ready=storage.ready.then(()=>storage.transaction(()=>{storage.db.exec(schema);check(storage.stmt('SELECT version FROM battle_recording_schema').get()?.version===1,'对局档案版本不受支持。',500);storage.stmt("UPDATE battle_records SET status='interrupted' WHERE source='server' AND status='active'").run();}));this.ready.catch(()=>{});}
  create({id=randomUUID(),mode,source,ownerId=null,participants=[],partial=false}){
+  check(!this.deleted(id),'这份对局记录已被管理员删除，不能重新创建。',409);
   const now=new Date().toISOString();this.storage.stmt('INSERT INTO battle_records VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run(id,mode,source,ownerId,JSON.stringify(participants),now,now,partial?'partial':'active',0,this.engineHash,this.cardsHash,partial?0:1);return id;
  }
  validateEvent(e){check(e&&Number.isSafeInteger(e.seq)&&e.seq>0&&eventTypes.has(e.type),'对局事件无效。');check(e.seat===null||e.seat===0||e.seat===1,'对局事件座位无效。');check(['human','model','fallback','rule'].includes(e.source),'对局事件来源无效。');const s=e.state;check(s&&s.version===1&&['setup','play','finished'].includes(s.phase)&&Array.isArray(s.players)&&s.players.length===2&&Array.isArray(s.logs),'对局快照无效。');for(const p of s.players){check(p&&['hand','deck','prizes','discard','bench'].every(k=>Array.isArray(p[k])&&p[k].length<=120),'对局卡牌区域无效。');const cards=[...p.hand,...p.deck,...p.prizes,...p.discard];for(const m of [p.active,...p.bench].filter(Boolean)){check(Array.isArray(m.stack)&&m.stack.length>0&&m.stack.length<=60&&Array.isArray(m.energies)&&m.energies.length<=60,'对局宝可梦无效。');cards.push(...m.stack,...m.energies,...(m.tool?[m.tool]:[]));}check(cards.every(c=>Object.hasOwn(CARDS,c?.key)&&typeof c.id==='string'&&c.id.length<=200),'对局卡牌无效。');}}
+ deleted(id){return this.storage.stmt('SELECT owner_id,source FROM battle_deletions WHERE id=?').get(id);}
+ discarded(id,events){return {id,lastSeq:events.at(-1)?.seq||0,status:'deleted',deleted:true};}
  append(id,events,inTransaction=false){const write=()=>{
+  // A deleted live journal still acknowledges writes, without storing private data.
+  if(this.deleted(id)){for(const event of events)this.validateEvent(event);return this.discarded(id,events);}
   let row=this.storage.stmt('SELECT * FROM battle_records WHERE id=?').get(id);check(row,'对局档案不存在。',404);
   for(const event of events){this.validateEvent(event);const json=JSON.stringify(event);check(Buffer.byteLength(json)<=1048576,'单条对局事件过大。',413);
    if(event.seq<=row.last_seq){const old=this.storage.stmt('SELECT event_json FROM battle_events WHERE battle_id=? AND seq=?').get(id,event.seq),a=old?JSON.parse(old.event_json):null,b=structuredClone(event);if(row.source==='browser'){if(a)delete a.observation;delete b.observation;}check(isDeepStrictEqual(a,b),'同一事件编号内容不一致，请勿在多个页面继续同一练习。',409);continue;}
@@ -33,6 +39,7 @@ export class Battles{
  };return inTransaction?write():this.storage.transaction(write);}
  async practice(ownerId,{id,events}){
   await this.ready;check(uuid(id)&&Array.isArray(events)&&events.length>0&&events.length<=8,'练习记录请求无效。');const first=events[0];for(const event of events)this.validateEvent(event);
+  const deleted=this.deleted(id);if(deleted){check(deleted.owner_id===ownerId&&deleted.source==='browser','不能写入这份对局档案。',403);return this.discarded(id,events);}
   // Never accept a browser's identity, ownership or claim of server verification.
   let row=this.storage.stmt('SELECT * FROM battle_records WHERE id=?').get(id);
   if(row)check(row.owner_id===ownerId&&row.source==='browser'&&row.mode==='practice','不能写入这份对局档案。',403);

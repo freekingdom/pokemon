@@ -307,7 +307,7 @@ async function handle(el){if(!currentUser)return;const cmd=el.dataset.cmd;
  if(cmd==='concede'&&game.s.phase!=='finished'){if(await confirmDialog('确认认输？',`${game.p().name}认输后，${game.opp().name}将立即获胜，本局对战结束。`))await perform({type:'concede'});return;}
 }
 const library=createCollectionUI({app,header,cardHTML,esc,toast,dialog,confirmDialog,getCollection:()=>collection,onPage:page=>{screen=page;},updateCollection,getPresets:()=>sharedPresets,refreshPresets,updatePreset,getUser:()=>currentUser,refreshCollection,legacyDecks});
-const battleAdmin=createBattleAdmin({app,header,getUser:()=>currentUser,request:accountRequest,onUnauthorized:message=>authUI.signedOut(message)});
+const battleAdmin=createBattleAdmin({app,header,confirmDialog,getUser:()=>currentUser,request:accountRequest,onUnauthorized:message=>authUI.signedOut(message)});
 app.addEventListener('change',async e=>{const el=e.target.closest('[data-select-deck]');if(!el)return;const d=collection.decks.find(d=>d.id===el.value);if(!d||!validateDeck(d).valid)return;const next=structuredClone(collection);next.selected[+el.dataset.selectDeck]=d.id;if(await updateCollection(next))landing();});
 app.addEventListener('click',e=>{const el=e.target.closest('[data-cmd]');if(el)handle(el).catch(e=>toast(e.message));});
 const authUI=createAuthUI({app,header,esc,confirmDialog,onBattleRecords:async()=>{screen='battleRecords';await battleAdmin.show();},async canLeave(){if(collectionSaving)return false;if(!await library.canLeave())return false;library.reset();battleAdmin.reset();if(online){roomClient.stop();online=null;roomView=null;roomChoiceId=null;pendingChoice=null;root.innerHTML='';}return true;},

@@ -9,7 +9,7 @@ import {serveStatic} from './server/static.mjs';
 import {resolveStoragePaths} from './server/storage-paths.mjs';
 import {AIPlayers} from './server/ai.mjs';
 import {Battles} from './server/battles.mjs';
-import {archivePage,exportSelection,streamArchiveExport} from './server/battle-admin.mjs';
+import {archivePage,exportSelection,streamArchiveExport,deleteArchives} from './server/battle-admin.mjs';
 
 const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'dist');
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.svg':'image/svg+xml','.ico':'image/x-icon'};
@@ -56,6 +56,7 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
     const player='user:'+user.id;
     if(url.pathname==='/api/recordings/practice'&&req.method==='POST')return json(await battles.practice(user.id,body));
     if(url.pathname==='/api/admin/battles'&&req.method==='GET'){await users.admin(token);return json(archivePage(users.storage,url.searchParams));}
+    if(url.pathname==='/api/admin/battles/delete'&&req.method==='POST'){await users.admin(token);return json(deleteArchives(users.storage,body));}
     if(url.pathname==='/api/admin/battles/export-check'&&req.method==='GET'){await users.admin(token);const {total,eligible,format}=exportSelection(users.storage,url.searchParams);return json({total,eligible,format});}
     if(url.pathname==='/api/admin/battles/export'&&req.method==='GET'){await users.admin(token);return await streamArchiveExport(res,users.storage,url.searchParams,()=>users.admin(token));}
     const battleMatch=url.pathname.match(/^\/api\/admin\/battles\/([a-f0-9-]+)$/i);if(battleMatch&&req.method==='GET'){await users.admin(token);return json(battles.get(battleMatch[1]));}
