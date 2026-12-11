@@ -41,11 +41,11 @@ export class AIPlayers{
     const candidates=[{id:'first',description:'选择先攻'},{id:'second',description:'选择后攻'}],schema={type:'object',properties:{actionId:{type:'string',enum:['first','second']}},required:['actionId'],additionalProperties:false};
     const obs={phase:'initiative',seat,ownDeck:ownDeckInfo(r.decks[seat]),opponentDeckName:r.decks[1-seat].name,candidates};
     const decision=await this.decision(e,obs,schema,()=>({actionId:'first'}),x=>x&&['first','second'].includes(x.actionId));
-    if(this.terminal(e)||r.phase!=='initiative'||r.revision!==revision)return;this.rememberPlan(e,decision);this.rooms.initiative(r,seat,decision.value.actionId==='first'?seat:1-seat);this.record(e,decision,decision.value.actionId==='first'?'选择先攻':'选择后攻');this.rooms.bump(r);return;
+    if(this.terminal(e)||r.phase!=='initiative'||r.revision!==revision)return;this.rememberPlan(e,decision);this.rooms.initiative(r,seat,decision.value.actionId==='first'?seat:1-seat,decision.source==='千问模型'?'model':'fallback');this.record(e,decision,decision.value.actionId==='first'?'选择先攻':'选择后攻');this.rooms.bump(r);return;
    }
    if(!r.game)return;
    const turn=`${r.game.s.phase}:${r.game.s.turn}`;if(e.turn!==turn){e.turn=turn;e.count=0;e.blocked.clear();}
-   if(e.inflight&&!r.busy){if(r.errors[seat]?.cancelled&&e.cancelDecision)this.record(e,e.cancelDecision,'取消本次操作');else if(r.errors[seat]&&!r.errors[seat].cancelled){e.blocked.add(e.inflight);e.fallbackUntil=Date.now()+60000;e.fallbackReason='上一步结算失败，已恢复状态';}e.inflight=null;e.cancelDecision=null;}
+   if(e.inflight&&!r.busy){if(r.errors[seat]?.cancelled&&e.cancelDecision)this.record(e,e.cancelDecision,'取消本次操作');else if(r.errors[seat]&&!r.errors[seat].cancelled&&!r.errors[seat].recording){e.blocked.add(e.inflight);e.fallbackUntil=Date.now()+60000;e.fallbackReason='上一步结算失败，已恢复状态';}e.inflight=null;e.cancelDecision=null;}
    if(r.pending?.spec.owner===seat){
     const pending=r.pending,wire=pending.wire,ordered=[...wire.options];
     // Search results reveal card identities, not the current order of the deck.
@@ -59,7 +59,7 @@ export class AIPlayers{
     const decision=spec.max===0?{value:{ids:[]},source:'规则确认',reason:'无需选择的确认步骤'}:await this.decision(e,obs,schema,fallback,validate);
     if(this.terminal(e)||r.pending!==pending)return;
     this.rememberPlan(e,decision);const result=decision.value;if(result.operation==='cancel')e.cancelDecision=decision;else this.record(e,decision,result.operation==='back'?'返回上一步选择':'完成效果选择（不公开私有选项）');
-    this.rooms.answer(r,seat,wire.id,result.operation==='cancel'?null:result.operation==='back'?'back':result.ids.map(id=>aliases.get(id)));return;
+    this.rooms.answer(r,seat,wire.id,result.operation==='cancel'?null:result.operation==='back'?'back':result.ids.map(id=>aliases.get(id)),decision.source==='千问模型'?'model':decision.source==='规则回退'?'fallback':'rule');return;
    }
    if(r.busy||!this.needed(e))return;
    let actions=legalActions(r,seat,e.blocked);
@@ -75,7 +75,7 @@ export class AIPlayers{
    const chosen=candidates.find(c=>c.id===decision.value.actionId),action=decision.source==='规则回退'?decision.value.fallbackAction:chosen.action;
    const played=r.game.p(seat).hand.find(c=>c.id===action.id);e.actionContext={action,cardId:played?.id,cardKey:played?.key};if(decision.source==='规则回退')e.count++;e.inflight=actionKey(action);
    this.record(e,decision,{play:'出牌',ability:'发动特性',attack:'使用招式',end:'结束回合',ready:'准备完成',setupReturn:'收回准备阶段宝可梦',concede:'认输',retreat:'撤退',stadium:'使用竞技场效果'}[action.type]||'执行动作');
-   this.rooms.action(r,seat,action,r.game.s.phase==='setup'?r.setupRevisions[seat]:r.revision);
+   this.rooms.action(r,seat,action,r.game.s.phase==='setup'?r.setupRevisions[seat]:r.revision,decision.source==='千问模型'?'model':'fallback');
   }catch(error){
    if(!this.terminal(e)){e.paused=true;this.status(e,'error','AI 未能完成当前结算，可取消对局后重试。');console.error('AI engine failed:',error.message);}
   }finally{
@@ -85,5 +85,5 @@ export class AIPlayers{
    else if(!e.paused)this.status(e,Date.now()<e.fallbackUntil?'fallback':'waiting',Date.now()<e.fallbackUntil?'模型暂不可用，AI 使用规则策略继续':'等待你的操作');
   }
  }
- close(){this.closed=true;for(const e of [...this.entries.values()]){this.stop(e);if(e.r.phase!=='cancelled'&&e.r.game?.s.phase!=='finished')this.rooms.cancel(e.r,0);}}
+ close(){this.closed=true;for(const e of [...this.entries.values()]){this.stop(e);if(e.r.phase!=='cancelled'&&e.r.game?.s.phase!=='finished')this.rooms.cancel(e.r,0,'rule');}}
 }

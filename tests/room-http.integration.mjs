@@ -9,6 +9,15 @@ import path from 'node:path';
 import {createGameServer} from '../server.mjs';
 import {DECKS,CARDS} from '../dist/data.js';
 import {serveStatic} from '../server/static.mjs';
+import {Game} from '../dist/engine.js';
+import {BattleJournal} from '../dist/battle-records.js';
+
+test('practice recordings are durable, idempotent, bound to the uploader and readable only through privileged archive endpoints',()=>service(async base=>{
+ const owner=browser(base),other=browser(base),anonymous=browser(base,false),admin=browser(base,false);await owner('/api/collection');
+ const g=new Game(null,()=>.25),events=[],journal=new BattleJournal(g,{onEvent:e=>events.push(e)});g.newGame(0,[DECKS[0],DECKS[1]]);journal.initial();journal.begin(0,{type:'concede'});g.finish(1,'测试认输');journal.result();const body={id:journal.id,events,mode:'ai',source:'server',ownerId:'forged'};
+ assert.equal((await anonymous('/api/recordings/practice',body)).status,401);assert.equal((await owner('/api/recordings/practice',body)).status,200);assert.equal((await owner('/api/recordings/practice',body)).data.lastSeq,3);assert.equal((await other('/api/recordings/practice',body)).status,403);assert.equal((await owner('/api/admin/battles')).status,403);assert.equal((await owner('/api/admin/battles/'+journal.id)).status,403);
+ assert.equal((await admin('/api/auth/login',{username:'admin',password:'123456'})).status,200);const list=await admin('/api/admin/battles');assert.equal(list.status,200);assert.equal(list.data.battles[0].status,'finished');const record=(await admin('/api/admin/battles/'+journal.id)).data;assert.equal(record.source,'browser');assert.equal(record.mode,'practice');assert.deepEqual(record.events[0].state.players.map(p=>p.hand.length),[7,7]);assert.equal(record.events[1].observation.state.players[1].hand[0].key,undefined);assert.equal((await owner('/data/pokemon.sqlite')).status,404);
+}));
 
 async function service(run,options={publicOrigin:''}){const dir=await mkdtemp(path.join(tmpdir(),'pokemon-http-')),server=createGameServer(undefined,{...options,usersFile:path.join(dir,'users.json')});await server.authReady;await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));try{await run(`http://127.0.0.1:${server.address().port}`);}finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true});}}
 let userCounter=0;

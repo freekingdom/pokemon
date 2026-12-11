@@ -91,3 +91,7 @@ test('large selections receive a longer default budget while explicit timeouts r
 test('controller validates model output before diagnostics and exposes only safe numeric metrics in the battle log',async t=>{
  const reports=[],g=battle();const client={model:'metrics-model',decide:async(obs,schema,signal,{onMetrics})=>{onMetrics({callId:'test-call',inputChars:123,inputTokens:45,elapsedMs:67,status:'ok'});return {actionId:'forged',plan:'private-plan: invalid'};}};const {r}=managed(t,g,client,m=>reports.push(m));await until(()=>g.s.current===0&&!r.busy);assert.equal(reports.length,1);assert.equal(reports[0].status,'invalid');const log=g.s.logs.find(l=>l.text.includes('test-call')).text;assert.ok(log.includes('输入123字/45 tokens')&&log.includes('67ms'));assert.ok(!log.includes('private-plan'));assert.ok(g.s.logs.some(l=>l.text.includes('本步未调用模型')));
 });
+
+test('an archive write warning never masquerades as an engine error or overrides a healthy model decision',async t=>{
+ const g=battle();let calls=0;const {ai,r}=managed(t,g,{model:'model',decide:async obs=>{calls++;return {actionId:obs.candidates.find(c=>c.description==='结束回合').id};}});const e=ai.entries.get(r.code);e.inflight='previous-action';r.errors[1]={recording:true,message:'archive retry pending'};await until(()=>g.s.current===0&&!r.busy);assert.equal(calls,1);assert.equal(e.fallbackUntil,0);assert.ok(g.s.logs.some(l=>l.text.includes('千问模型')&&l.text.includes('结束回合')));assert.ok(!g.s.logs.some(l=>l.text.includes('规则回退')));
+});

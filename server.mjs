@@ -8,6 +8,7 @@ import {RuleError} from './dist/engine.js';
 import {serveStatic} from './server/static.mjs';
 import {resolveStoragePaths} from './server/storage-paths.mjs';
 import {AIPlayers} from './server/ai.mjs';
+import {Battles} from './server/battles.mjs';
 
 const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'dist');
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.svg':'image/svg+xml','.ico':'image/x-icon'};
@@ -23,7 +24,7 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
  // A fixed external origin works behind TLS termination without trusting forwarded headers.
  const siteOrigin=normalizePublicOrigin(publicOrigin),secureCookie=siteOrigin?.startsWith('https:');
  if(!users){const paths=resolveStoragePaths({usersFile,databaseFile});users=new Users(paths.usersFile,{databaseFile:paths.databaseFile});}users.ready.catch(()=>{});const collections=new Collections(users);collections.ready.catch(()=>{});
- const ai=new AIPlayers(rooms,aiClient?{client:aiClient}:{});
+ const battles=new Battles(users.storage);rooms.battles=battles;const ai=new AIPlayers(rooms,aiClient?{client:aiClient}:{});
  const attempts=new Map();
  function throttle(req,kind,name=''){const now=Date.now(),key=kind+':'+req.socket.remoteAddress+':'+String(name).trim().toLowerCase().slice(0,64);for(const [k,v]of attempts)if(v.until<=now)attempts.delete(k);let entry=attempts.get(key);if(!entry){if(attempts.size>=10000)throw new AuthError('请求过多，请稍后重试。',429);entry={count:0,until:now+(kind==='register'?3600000:900000)};attempts.set(key,entry);}if(++entry.count>(kind==='register'?60:kind.endsWith('-ip')?300:30))throw new AuthError('尝试次数过多，请稍后重试。',429);}
  const server=http.createServer(async(req,res)=>{
@@ -40,7 +41,7 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
     if(url.pathname==='/api/health'&&req.method==='GET')return json({service:'pokemon-duel-rooms',version:1});
     let body={};if(req.method==='POST'){
      if(!req.headers['content-type']?.startsWith('application/json'))return json({error:'需要 JSON 请求。'},415);
-     const chunks=[];let length=0;for await(const chunk of req){length+=chunk.length;if(length>(url.pathname==='/api/collection'?1048576:65536))return json({error:'请求过大。'},413);chunks.push(chunk);}body=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}');
+     const chunks=[];let length=0;for await(const chunk of req){length+=chunk.length;if(length>(url.pathname==='/api/recordings/practice'?2097152:url.pathname==='/api/collection'?1048576:65536))return json({error:'请求过大。'},413);chunks.push(chunk);}body=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}');
     }
     if(!body||typeof body!=='object'||Array.isArray(body))return json({error:'请求内容无效。'},400);
     if(url.pathname==='/api/auth/me'&&req.method==='GET'){const user=await users.session(token),message=user?null:users.sessionMessage(token);return json({user,...(message?{message}:{})});}
@@ -49,8 +50,12 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
     if(url.pathname==='/api/auth/logout'&&req.method==='POST'){users.logout(token);cookie('',0);return json({ok:true});}
     if(url.pathname==='/api/auth/password'&&req.method==='POST'){throttle(req,'password',body.username);throttle(req,'password-ip');const current=await users.session(token);if(current&&current.username.toLowerCase()!==String(body.username).trim().toLowerCase())throw new AuthError('只能修改当前登录用户的密码。',403);await users.changePassword(body);cookie('',0);return json({message:'密码已修改，请使用新密码登录。'});}
     const user=await users.session(token);if(!user)throw new AuthError(users.sessionMessage(token)||'请先登录。',401);
+    await battles.ready;
     // A stable account identity also enforces one unfinished room across browsers.
     const player='user:'+user.id;
+    if(url.pathname==='/api/recordings/practice'&&req.method==='POST')return json(await battles.practice(user.id,body));
+    if(url.pathname==='/api/admin/battles'&&req.method==='GET'){await users.admin(token);return json({battles:battles.list()});}
+    const battleMatch=url.pathname.match(/^\/api\/admin\/battles\/([a-f0-9-]+)$/i);if(battleMatch&&req.method==='GET'){await users.admin(token);return json(battles.get(battleMatch[1]));}
     if(url.pathname==='/api/admin/users'&&req.method==='GET')return json({users:await users.list(token)});
     const adminMatch=url.pathname.match(/^\/api\/admin\/users\/([a-f0-9-]+)\/(review|reset|disabled)$/);
     if(adminMatch&&req.method==='POST'){const [,id,command]=adminMatch;if(command==='review')return json({user:await users.review(token,id,body.status)});if(command==='disabled')return json({user:await users.setDisabled(token,id,body.disabled),message:body.disabled?'账号已禁用，现有登录已失效。':'账号已启用，该用户可以重新登录。'});await users.reset(token,id);return json({message:'密码已重置为111111，该用户需重新登录。'});}
@@ -71,6 +76,7 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
     if(command==='join'&&req.method==='POST')return json(rooms.join(code,player));
     const {r,seat}=rooms.auth(code,req.headers.authorization?.replace(/^Bearer /,''),player);
     if(command==='state'&&req.method==='GET'){
+     rooms.flushRecordings(r);
      if(url.searchParams.has('after')&&Number(url.searchParams.get('after'))===r.revision){
       await new Promise(resolve=>{let timer;const done=()=>{clearTimeout(timer);unsubscribe();res.off('close',done);resolve();};const unsubscribe=rooms.subscribe(r,done);timer=setTimeout(done,20000);res.on('close',done);});
      }
@@ -92,7 +98,7 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
    await serveStatic(req,res,file,url,types[path.extname(file)]||'application/octet-stream');
   }catch(e){if(!res.headersSent)json({error:e instanceof RuleError||e instanceof AuthError?e.message:e instanceof SyntaxError?'请求内容无效。':'请求未完成。'},e instanceof AuthError?e.status:e instanceof RuleError?400:e.code==='ENOENT'?404:500);else res.end();}
  });
- server.requestTimeout=30000;server.authReady=Promise.all([users.ready,collections.ready]);server.once('close',()=>{ai.close();users.close();});return server;
+ server.requestTimeout=30000;server.authReady=Promise.all([users.ready,collections.ready,battles.ready]);server.once('close',()=>{ai.close();for(const r of rooms.rooms.values())if(r.recordingId){rooms.flushRecordings(r);battles.interrupt(r.recordingId);r.journal=null;}users.close();});return server;
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const port=Number(process.env.PORT||process.argv[2]||4173),server=createGameServer();

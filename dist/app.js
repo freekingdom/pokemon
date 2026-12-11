@@ -6,6 +6,7 @@ import {choiceGroups,choicePosition} from './choices.js';
 import {RoomClient} from './room-client.js';
 import {RoomTurnTracker} from './room-turn.js';
 import {createAuthUI} from './auth.js';
+import {PracticeRecording} from './practice-recording.js';
 const $=s=>document.querySelector(s),app=$('#app'),root=$('#modal-root');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const storage={getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)};
@@ -14,7 +15,7 @@ let collection={version:1,decks:[],selected:[null,null]},sharedPresets={decks:[]
 const MODE_KEY='pokemon-duel-mode';
 try{preferredMode=sessionStorage.getItem(MODE_KEY);if(['multiplayer','ai'].includes(preferredMode))screen=preferredMode;}catch{}
 function setMode(mode){screen=mode;preferredMode=mode;try{sessionStorage.setItem(MODE_KEY,mode);}catch{}}
-async function accountRequest(route,body){const response=await fetch('/api/'+route,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},cache:'no-store',...(body===undefined?{}:{body:JSON.stringify(body)})});let data;try{data=await response.json();}catch{throw Error('无法读取账号卡组，请更新并重启服务。');}if(!response.ok){const e=new Error(data.error||'卡组操作未完成。');e.status=response.status;throw e;}return data;}
+async function accountRequest(route,body,signal){const response=await fetch('/api/'+route,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},cache:'no-store',signal,...(body===undefined?{}:{body:JSON.stringify(body)})});let data;try{data=await response.json();}catch{throw Error('无法读取账号卡组，请更新并重启服务。');}if(!response.ok){const e=new Error(data.error||'卡组操作未完成。');e.status=response.status;throw e;}return data;}
 async function refreshCollection(){const id=currentUser?.id,data=await accountRequest('collection');if(!id||id!==currentUser?.id)throw Error('登录账号已变化，请重新打开我的卡组。');collection=data.collection;return collection;}
 async function refreshPresets(){const id=currentUser?.id,data=await accountRequest('presets');if(!id||id!==currentUser?.id)throw Error('登录账号已变化。');sharedPresets=data.presets;return sharedPresets;}
 async function updateCollection(next){if(!currentUser||collectionSaving)return false;const id=currentUser.id;collectionSaving=true;try{const data=await accountRequest('collection',{collection:next});if(id!==currentUser?.id)return false;collection=data.collection;return true;}catch(e){if(e.status===401)await authUI.signedOut(e.message);else toast(e.message);return false;}finally{collectionSaving=false;}}
@@ -22,6 +23,9 @@ async function updatePreset(deck){if(currentUser?.role!=='admin')return false;co
 function legacyDecks(){return legacyDecksForImport(loadCollection(storage),collection);}
 
 let KEY='pokemon-duel-v1';let game=new Game(),selected=null,handVisible=true,viewOwner=null,toastTimer,actionRunning=false,pendingChoice=null;
+let practiceRecording=null;
+function recordingFor(g,id){const ownerId=currentUser?.id;return new PracticeRecording(g,{...(id?{id}:{}),storage,key:KEY+':recording',request:(route,body,signal)=>{if(!ownerId||currentUser?.id!==ownerId)throw Error('登录已变化，请重新打开自己的练习存档。');return accountRequest(route,body,signal);},onWarning:toast});}
+function savedPractice(){const {recordingId,...state}=structuredClone(saved);const g=new Game(state);return {g,recordingId};}
 let online=null,roomView=null,roomChoiceId=null,roomErrorId=null,roomSending=false,roomWasConnected=false;
 const roomTurnTracker=new RoomTurnTracker();
 function clearTurnNotice(){const notice=$('#room-turn-notice');if(notice){notice.close();notice.remove();}}
@@ -171,7 +175,7 @@ function renderInspector(){
  el.innerHTML=`<h2>${selected.zone==='hand'?'手牌详情':(own?'我方':'对方')+(isActive?'战斗宝可梦':'备战宝可梦')}</h2><div class="inspect-card">${cardHTML(card,{mon})}</div><h3 class="inspect-title">${esc(c.name)}</h3><div class="inspect-sub">${KIND[c.kind]}${c.set?' · '+c.set+(c.cardIndex?' / '+c.cardIndex:''):''}${c.type?' · '+TYPES[c.type]+'属性':''}</div>${mon?`<div class="attached-energy ${mon.energies.length?'':'empty'}" aria-label="已附着能量"><b>已附着能量：${mon.energies.length}张${game.energyCount(mon)!==mon.energies.length?`（提供${game.energyCount(mon)}个）`:``}</b><span>${mon.energies.length?mon.energies.map(e=>esc(def(e).name)).join('、'):'未附能；招式旁的能量图标表示使用费用。'}</span></div>`:''}${c.ability?`<div class="ability-text effect-text"><b>特性 · ${c.ability.name}</b>${mon&&!game.abilityEffect(mon)?'<strong>暗夜振翼生效：此特性已被消除。</strong>':''}${esc(c.ability.text)}</div>`:''}${c.text?`<p class="effect-text">${esc(c.text)}</p>`:''}${c.kind==='pokemon'?`<div class="inspect-meta"><span>弱点 ${weak?TYPES[weak]+'×2':'无'}</span><span>抗性 ${c.resist?TYPES[c.resist]+'−30':'无'}</span><span>撤退 ${c.retreat}</span></div>`:''}${mon?.tool?`<p class="effect-text">道具：${esc(def(mon.tool).name)}${game.toolKey(mon)?'':'（阻碍之塔使其效果消除）'}<br><small>${esc(def(mon.tool).text)}</small></p>`:''}<div class="inspect-actions">${c.image?'<button class="quiet small" data-cmd="zoom">查看简中卡面大图</button>':''}${actions}</div>${attacks}${tm}`;
 }
 function toast(text){clearTimeout(toastTimer);$('#toast').textContent=text;$('#toast').style.display='block';toastTimer=setTimeout(()=>$('#toast').style.display='none',5000);}
-function persist(){if(online)return;saved=structuredClone(game.s);try{localStorage.setItem(KEY,JSON.stringify(saved));}catch{toast('浏览器存储不可用，请保持本页打开。');}}
+function persist(){if(online)return;saved={...structuredClone(game.s),...(practiceRecording?.game===game?{recordingId:practiceRecording.id}:{})};try{localStorage.setItem(KEY,JSON.stringify(saved));}catch{toast('浏览器存储不可用，请保持本页打开。');}}
 function dialog(title,body,footer='<button class="primary" data-close>知道了</button>'){root.innerHTML=`<div class="modal-shade"><section class="dialog" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h2>${title}</h2>${body}<div class="dialog-footer"><span></span><div>${footer}</div></div></section></div>`;root.querySelector('[data-close]')?.addEventListener('click',()=>root.innerHTML='');root.querySelector('button')?.focus();}
 async function handoff(owner,text='轮到下一位训练家操作。'){
  if(online){viewOwner=online.seat;document.body.dataset.private='false';return;}
@@ -184,6 +188,12 @@ function choiceOptionsHTML(spec,chosen){
  return spec.options.map(renderItem).join('')||'<p class="muted">没有符合条件的卡牌。确认后继续结算。</p>';
 }
 async function choose(spec){
+ const recording=!online&&practiceRecording?.game===game?practiceRecording:null;
+ if(recording){recording.journal.choice(spec);await recording.tryFlush();}
+ const answer=await chooseUI(spec);
+ if(recording){recording.journal.answer(answer);await recording.tryFlush();}return answer;
+}
+async function chooseUI(spec){
  if(spec.owner!==viewOwner)await handoff(spec.owner,'这里有需要你完成的选择。');
  document.body.dataset.private=String(!online&&spec.owner!==game.s.current);
  return new Promise(resolve=>{
@@ -220,17 +230,18 @@ async function choose(spec){
 async function perform(a){
  if(online){if(roomSending)return;roomSending=true;try{await roomClient.action(a);}catch(e){toast(e.message);}finally{roomSending=false;}return;}
  if(actionRunning)return;actionRunning=true;const before=game.s.current;
- try{game.check(a);await game.act(a,choose);selected=null;handVisible=true;persist();root.innerHTML='';render();if(game.s.phase==='finished'){actionRunning=false;showWinner();return;}if(game.s.current!==before||viewOwner!==game.s.current)await handoff(game.s.current,game.s.phase==='setup'?'请手动选择开局宝可梦。':'回合交接已完成，抽牌已按规则结算。');render();}
- catch(e){pendingChoice=null;root.innerHTML='';document.body.dataset.private='false';if(e instanceof ActionCancelled){selected=null;handVisible=true;persist();}else console.error(e);toast(e instanceof RuleError?e.message:'操作未完成：'+e.message);render();}finally{pendingChoice=null;actionRunning=false;}
+ try{if(practiceRecording)await practiceRecording.flush();game.check(a);practiceRecording?.journal.begin(game.s.current,a);if(practiceRecording)await practiceRecording.flush();await game.act(a,choose);practiceRecording?.journal.result();selected=null;handVisible=true;persist();await practiceRecording?.tryFlush();root.innerHTML='';render();if(game.s.phase==='finished'){actionRunning=false;showWinner();return;}if(game.s.current!==before||viewOwner!==game.s.current)await handoff(game.s.current,game.s.phase==='setup'?'请手动选择开局宝可梦。':'回合交接已完成，抽牌已按规则结算。');render();}
+ catch(e){if(practiceRecording?.journal.actionId)practiceRecording.journal.result(e instanceof ActionCancelled?'cancelled':'failed',e instanceof RuleError?e.message:'操作未完成');persist();await practiceRecording?.tryFlush();pendingChoice=null;root.innerHTML='';document.body.dataset.private='false';if(e instanceof ActionCancelled){selected=null;handVisible=true;}else console.error(e);toast(e instanceof RuleError?e.message:'操作未完成：'+e.message);render();}finally{pendingChoice=null;actionRunning=false;}
 }
 async function start(){
  if(actionRunning||collectionSaving)return;
  try{await refreshCollection();}catch(e){if(e.status===401)await authUI.signedOut(e.message);else toast(e.message);return;}
  if(saved){const yes=await confirmDialog('开始新的对局？','新对局会覆盖当前浏览器中的自动存档。');if(!yes)return;}
+ if(!practiceRecording&&saved?.recordingId){const old=savedPractice();practiceRecording=recordingFor(old.g,old.recordingId);}if(practiceRecording)try{await practiceRecording.flush();}catch(e){toast('请先恢复连接，同步上次练习的对局记录。');return;}
  const decks=structuredClone(selectedDecks(collection));if(decks.length!==2)return toast('请先在我的卡组中添加卡组。');for(const d of decks){const r=validateDeck(d);if(!r.valid)return toast(r.errors.join(' '));}
  const coin=game.rng()<.5?0:1;
  dialog('投币决定先后攻',`<div class="coin">${coin?'B':'A'}</div><p class="effect-text" style="text-align:center">随机投币结果：<b>${esc(decks[coin].name)}</b> 获得选择权。<br>请选择先攻或后攻，然后双方轮流摆放起手宝可梦。</p>`,'<button data-first="0" class="primary">选择先攻</button> <button data-first="1">选择后攻</button>');
- root.querySelectorAll('[data-first]').forEach(b=>b.onclick=async()=>{const first=b.dataset.first==='0'?coin:1-coin;root.innerHTML='';game.newGame(first,decks);viewOwner=null;selected=null;persist();render();await handoff(0,'请手动选择开局战斗宝可梦与备战宝可梦。');});
+ root.querySelectorAll('[data-first]').forEach(b=>b.onclick=async()=>{if(actionRunning)return;actionRunning=true;try{const first=b.dataset.first==='0'?coin:1-coin;root.innerHTML='';game=new Game();practiceRecording=recordingFor(game);game.newGame(first,decks);practiceRecording.journal.initial(false,{coinWinner:coin,first,source:'human'});await practiceRecording.flush();viewOwner=null;selected=null;persist();render();await handoff(0,'请手动选择开局战斗宝可梦与备战宝可梦。');}catch(e){persist();toast('开局记录暂未同步，请恢复连接后继续练习。');render();}finally{actionRunning=false;}});
 }
 function confirmDialog(title,text){return new Promise(resolve=>{dialog(title,`<p class="effect-text">${esc(text)}</p>`,'<button id="no">取消</button> <button class="primary" id="yes">确认</button>');$('#no').onclick=()=>{root.innerHTML='';resolve(false);};$('#yes').onclick=()=>{root.innerHTML='';resolve(true);};});}
 function showDeck(i){if(online&&i!==online.seat)return toast('对方卡表不公开。');const p=game.s?.players[i],d=p?{name:p.name,list:p.deckList||DECKS[i].list}:selectedDecks(collection)[i],kinds=['pokemon','supporter','item','tool','stadium','energy'];dialog(`${esc(d.name)} · ${deckStats(d.list).total} 张卡表`,`<p class="dialog-desc">${p?'本局开始时使用的卡表。后续编辑不会影响本局。':'当前为这位训练家选用的卡表，可在「我的卡组」中编辑。'}</p><table class="deck-table">${kinds.map(k=>`<tr class="category"><td colspan="3">${KIND[k]}</td></tr>${Object.entries(d.list).filter(([key])=>CARDS[key].kind===k).map(([key,n])=>`<tr><td>${esc(CARDS[key].name)} ${CARDS[key].ace?'<span class="badge-ace">ACE</span>':''}</td><td class="muted">${CARDS[key].set||''}</td><td class="count">${n}</td></tr>`).join('')}`).join('')}</table>`);}
@@ -268,7 +279,7 @@ async function handle(el){if(!currentUser)return;const cmd=el.dataset.cmd;
  if(cmd==='cancelChoice'&&pendingChoice?.closed&&pendingChoice.canCancel){pendingChoice.cancel();return;}
  if(cmd==='backChoice'&&pendingChoice?.closed&&pendingChoice.backLabel){pendingChoice.back();return;}
  if((actionRunning||pendingChoice)&&(!pendingChoice?.closed||!['inspect','zoom','rules','logs','discard','prizes','deck','deckCount','handCount','stadiumInfo'].includes(cmd)))return;
- if(cmd==='start'){screen='home';return start();}if(cmd==='resume'){game=new Game(structuredClone(saved));selected=null;render();await handoff(game.s.current,'继续上次保存的对局。');return;}
+ if(cmd==='start'){screen='home';return start();}if(cmd==='resume'){const old=savedPractice();game=old.g;practiceRecording=recordingFor(game,old.recordingId);if(!old.recordingId)practiceRecording.journal.initial(true);else if(game.s.phase!=='finished')practiceRecording.resume();persist();await practiceRecording.tryFlush();selected=null;render();await handoff(game.s.current,'继续上次保存的对局。');return;}
  if(cmd==='rules')return rules();if(cmd==='deck')return showDeck(+el.dataset.player);
  if(!game.s)return;
  if(cmd==='inspect'){if(selected?.id===el.dataset.id&&selected?.zone===el.dataset.zone)return;selected={id:el.dataset.id,owner:+el.dataset.owner,zone:el.dataset.zone};renderInspector();if(innerWidth<681)$('#inspector').scrollIntoView({behavior:'smooth',block:'start'});return;}
@@ -297,8 +308,8 @@ const library=createCollectionUI({app,header,cardHTML,esc,toast,dialog,confirmDi
 app.addEventListener('change',async e=>{const el=e.target.closest('[data-select-deck]');if(!el)return;const d=collection.decks.find(d=>d.id===el.value);if(!d||!validateDeck(d).valid)return;const next=structuredClone(collection);next.selected[+el.dataset.selectDeck]=d.id;if(await updateCollection(next))landing();});
 app.addEventListener('click',e=>{const el=e.target.closest('[data-cmd]');if(el)handle(el).catch(e=>toast(e.message));});
 const authUI=createAuthUI({app,header,esc,confirmDialog,async canLeave(){if(collectionSaving)return false;if(!await library.canLeave())return false;library.reset();if(online){roomClient.stop();online=null;roomView=null;roomChoiceId=null;pendingChoice=null;root.innerHTML='';}return true;},
- async onLogin(user){const [personal,shared]=await Promise.all([accountRequest('collection'),accountRequest('presets')]);currentUser=user;roomClient.stop();roomClient.forget();game=new Game();selected=null;collection=personal.collection;sharedPresets=shared.presets;KEY='pokemon-duel-v1:'+user.id;saved=null;try{saved=JSON.parse(localStorage.getItem(KEY));if(saved?.version!==1)saved=null;}catch{}render();try{const seat=await roomClient.current();if(currentUser?.id!==user.id)return;if(seat&&preferredMode!=='home'&&!online&&!game.s){online={...seat};roomClient.connect(seat);}else if(!online&&!game.s&&['multiplayer','ai'].includes(screen))landing();}catch(e){if(e.status===401)await authUI.signedOut(e.message);}},
- onLogout(){library.reset();currentUser=null;collection={version:1,decks:[],selected:[null,null]};sharedPresets={decks:[],revision:0};saved=null;roomClient.stop();roomClient.forget();clearTurnNotice();roomTurnTracker.reset();online=null;roomView=null;roomChoiceId=null;pendingChoice=null;actionRunning=false;root.innerHTML='';game=new Game();selected=null;document.body.dataset.private='false';}
+ async onLogin(user){const [personal,shared]=await Promise.all([accountRequest('collection'),accountRequest('presets')]);currentUser=user;practiceRecording=null;roomClient.stop();roomClient.forget();game=new Game();selected=null;collection=personal.collection;sharedPresets=shared.presets;KEY='pokemon-duel-v1:'+user.id;saved=null;try{saved=JSON.parse(localStorage.getItem(KEY));if(saved?.version!==1)saved=null;}catch{}render();try{const seat=await roomClient.current();if(currentUser?.id!==user.id)return;if(seat&&preferredMode!=='home'&&!online&&!game.s){online={...seat};roomClient.connect(seat);}else if(!online&&!game.s&&['multiplayer','ai'].includes(screen))landing();}catch(e){if(e.status===401)await authUI.signedOut(e.message);}},
+ onLogout(){library.reset();currentUser=null;practiceRecording=null;collection={version:1,decks:[],selected:[null,null]};sharedPresets={decks:[],revision:0};saved=null;roomClient.stop();roomClient.forget();clearTurnNotice();roomTurnTracker.reset();online=null;roomView=null;roomChoiceId=null;pendingChoice=null;actionRunning=false;root.innerHTML='';game=new Game();selected=null;document.body.dataset.private='false';}
 });
 app.innerHTML='<main class="account-page"><p class="auth-feedback" role="status">正在检查登录状态…</p></main>';
 authUI.init();

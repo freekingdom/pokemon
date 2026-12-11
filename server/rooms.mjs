@@ -1,29 +1,15 @@
 import {randomBytes, randomInt} from 'node:crypto';
-import {Game, RuleError, ActionCancelled, CHOICE_BACK, inPlay, top, energyPaymentValid} from '../dist/engine.js';
+import {Game, RuleError, ActionCancelled, CHOICE_BACK, energyPaymentValid} from '../dist/engine.js';
 import {validateDeck} from '../dist/decks.js';
+import {BattleJournal,battleActionCandidates,visibleBattleState} from '../dist/battle-records.js';
 
 const check=(ok,message)=>{if(!ok)throw new RuleError(message);};
 const secret=()=>randomBytes(24).toString('hex');
 export const actionKey=a=>`${a.type}:${a.id??''}:${a.index??''}`;
-export function actionCandidates(g,seat){
- const p=g.p(seat),actions=['ready','end','retreat','stadium'].map(type=>({type}));
- for(const c of p.hand)actions.push({type:'play',id:c.id});
- for(const m of inPlay(p)){actions.push({type:'ability',id:m.id},{type:'setupReturn',id:m.id});for(const index of [...top(m).attacks.map((_,i)=>i),99])actions.push({type:'attack',id:m.id,index});}
- return actions;
-}
-const masked=cards=>cards.map(()=>({hidden:true}));
+export const actionCandidates=battleActionCandidates;
 
 // The authoritative state never leaves this process. Browser state is a projection.
-export function projectState(game,seat){
- const s=structuredClone(game.s);
- for(const [i,p] of s.players.entries()){
-  p.deck=masked(p.deck);p.prizes=masked(p.prizes);
-  if(i!==seat){p.hand=masked(p.hand);delete p.deckList;delete p.deckId;
-   if(s.phase==='setup'){p.active=null;p.bench=[];}
-  }
- }
- return s;
-}
+export const projectState=(game,seat)=>visibleBattleState(game.s,seat);
 
 export class Rooms{
  constructor(){this.rooms=new Map();this.usedCodes=new Set();this.players=new Set();this.memberships=new Map();}
@@ -47,12 +33,14 @@ export class Rooms{
  get(code){const r=this.rooms.get(String(code));check(r,'房间不存在或服务已重启，请重新创建房间。');r.touched=Date.now();return r;}
  join(code,player=this.identify()){this.available(player);const r=this.get(code);check(r.phase!=='cancelled','房主已取消这个房间，不能再加入。');check(!r.tokens[1]&&r.phase==='lobby','房间已有两位训练家，不能再加入。');r.players[1]=player;r.tokens[1]=secret();this.memberships.set(player,{code:r.code,seat:1});this.bump(r);return {code:r.code,token:r.tokens[1],seat:1};}
  auth(code,token,player){const r=this.get(code),seat=token?r.tokens.indexOf(token):-1;check(seat>=0&&(!player||r.players[seat]===player),'座位凭证无效，请重新加入房间。');return {r,seat};}
- cancel(r,seat){
+ cancel(r,seat,source='human'){
   check(seat===0,'只有房主可以取消房间。');check(r.phase!=='cancelled'&&r.game?.s.phase!=='finished','房间已取消或对战已经结束。');
-  r.phase='cancelled';const pending=r.pending;r.pending=null;this.release(r);this.bump(r);pending?.reject(new ActionCancelled('房主已取消房间。'));
+  if(r.journal)r.journal.capture(source==='rule'?'interrupted':'cancelled',{seat,source});r.phase='cancelled';const pending=r.pending;r.pending=null;this.release(r);this.bump(r);pending?.reject(new ActionCancelled('房主已取消房间。'));
  }
  bump(r){r.revision++;for(const fn of [...r.listeners])fn();}
  subscribe(r,fn){r.listeners.add(fn);return ()=>r.listeners.delete(fn);}
+ recordResult(r,seat,outcome='completed',message=''){try{r.journal?.result(outcome,message);}catch(error){r.errors[seat]={id:secret(),message:'对局记录暂未保存，正在等待重试同步。',recording:true};console.error('Battle recording failed:',error.message);}}
+ flushRecordings(r){if(!r.journal?.pending.length)return;try{r.journal.flush();for(const seat of [0,1])if(r.errors[seat]?.recording)r.errors[seat]=null;this.bump(r);}catch{/* Keep the unacknowledged event for the next sync. */}}
  selectDeck(r,seat,deck){
   check(r.phase==='lobby','对局开始后不能更换卡组。');
   check(deck&&typeof deck.name==='string'&&deck.name.length<=80&&deck.list&&Object.keys(deck.list).length<=120,'卡组资料无效。');
@@ -61,9 +49,10 @@ export class Rooms{
   if(r.decks.every(Boolean)&&r.tokens.every(Boolean)){r.phase='initiative';r.coin=randomInt(2);}
   this.bump(r);
  }
- initiative(r,seat,first){
+ initiative(r,seat,first,source='human'){
   check(r.phase==='initiative'&&r.coin===seat,'请由投币获胜的训练家选择先后攻。');check(first===0||first===1,'先后攻选择无效。');
-  r.game=new Game();r.game.newGame(first,r.decks);r.phase='battle';r.setupRevisions=[r.revision+1,r.revision+1];this.bump(r);
+  r.game=new Game();if(this.battles){const id=this.battles.create({mode:r.mode==='ai'?'ai':'multiplayer',source:'server',participants:r.players,ownerId:r.players[0]});r.recordingId=id;r.journal=new BattleJournal(r.game,{id,onEvent:e=>this.battles.append(id,[e])});}
+  r.game.newGame(first,r.decks);r.journal?.initial(false,{coinWinner:r.coin,first,source});r.phase='battle';r.setupRevisions=[r.revision+1,r.revision+1];this.bump(r);
  }
  legal(r,seat){
   const g=r.game,result={};if(!g||r.phase==='cancelled')return result;
@@ -83,34 +72,35 @@ export class Rooms{
   check(r.phase!=='cancelled','房间已取消。');return new Promise((resolve,reject)=>{
    const id=secret(),ids=spec.options.map(()=>secret());
    const wire={...structuredClone(spec),id,options:spec.options.map((o,i)=>spec.hidden?{id:ids[i],card:{hidden:true}}:{...structuredClone(o),id:ids[i]})};
-   r.pending={id,spec,ids,wire,resolve,reject};this.bump(r);
+   r.journal?.choice(spec);r.pending={id,spec,ids,wire,resolve,reject};this.bump(r);
   });
  }
- answer(r,seat,id,answer){
+ answer(r,seat,id,answer,source='human'){
   const p=r.pending;check(p&&p.id===id,'这一步选择已失效，请等待界面同步。');check(p.spec.owner===seat,'只能完成自己一方的选择。');
   let value;
   if(answer===null){check(p.spec.canCancel,'本次效果已经开始结算，需要完成当前选择。');value=null;}
   else if(answer==='back'){check(p.spec.backLabel,'这一步不能返回。');value=CHOICE_BACK;}
   else{check(Array.isArray(answer)&&answer.length>=p.spec.min&&answer.length<=p.spec.max&&new Set(answer).size===answer.length&&answer.every(x=>p.ids.includes(x)),'选择数量或目标不符合规则。');value=answer.map(x=>p.spec.options[p.ids.indexOf(x)].id);if(p.spec.energyCost!==undefined)check(energyPaymentValid(p.spec.options,value,p.spec.energyCost),'请选择足够支付撤退费用的能量，不要多弃能量。');}
-  r.pending=null;this.bump(r);p.resolve(value);
+  r.journal?.answer(value,source);r.pending=null;this.bump(r);p.resolve(value);
  }
- action(r,seat,action,revision){
+ action(r,seat,action,revision,source='human'){
   check(r.game&&r.phase==='battle','对局尚未开始或房间已取消。');check(revision===(r.game.s.phase==='setup'?r.setupRevisions[seat]:r.revision),'牌桌已更新，请按最新状态重新操作。');check(!r.busy,'请先完成当前效果的结算。');
   check(action&&['play','ready','setupReturn','end','retreat','stadium','ability','attack','concede'].includes(action.type),'无效操作。');
   // Conceding is always attributed to the authenticated seat, even out of turn.
-  if(action.type==='concede'){check(r.game.s.phase!=='finished','对局已经结束。');r.game.finish(1-seat,`${r.game.p(seat).name}认输`);this.release(r);this.bump(r);return;}
+  if(action.type==='concede'){check(r.game.s.phase!=='finished','对局已经结束。');r.journal?.begin(seat,{type:'concede'},source);r.game.finish(1-seat,`${r.game.p(seat).name}认输`);this.recordResult(r,seat);this.release(r);this.bump(r);return;}
   // Accept an explicit allow-list of command fields. Client state, owner and RNG are ignored.
   const a=Object.fromEntries(['type','id','index','energyIds','copyIndex','nightId'].filter(k=>Object.hasOwn(action,k)).map(k=>[k,action[k]]));
   if(r.game.s.phase==='setup'){
-   r.game.checkSetup(a,seat);r.setupRevisions[seat]++;
-   if(a.type!=='ready'||!r.game.s.setupDone[1-seat]){r.game.setupAction(a,seat);r.errors[seat]=null;this.bump(r);return;}
+   r.game.checkSetup(a,seat);
+   if(a.type!=='ready'||!r.game.s.setupDone[1-seat]){r.journal?.begin(seat,a,source);r.game.setupAction(a,seat);r.setupRevisions[seat]++;r.errors[seat]=null;this.recordResult(r,seat);this.bump(r);return;}
    r.game.s.current=seat;
   }else check(r.game.s.current===seat,'只能在自己的操作阶段出牌。');
-  r.game.check(a);r.errors=[null,null];r.busy=true;
+  r.game.check(a);r.journal?.begin(seat,a,source);if(r.game.s.phase==='setup')r.setupRevisions[seat]++;r.errors=[null,null];r.busy=true;let outcome='completed',message='';
   r.task=r.game.act(a,spec=>this.choose(r,spec)).catch(e=>{
+   outcome=e instanceof ActionCancelled?'cancelled':'failed';message=e instanceof RuleError?e.message:'结算异常';
    if(r.phase!=='cancelled')r.errors[seat]={id:secret(),message:e instanceof RuleError?e.message:'结算未完成，已恢复操作前的牌桌。',...(e instanceof ActionCancelled?{cancelled:true}:{})};
    if(!(e instanceof RuleError||e instanceof ActionCancelled))console.error('Room action failed:',e);
-  }).finally(()=>{r.pending=null;r.busy=false;if(r.game.s.phase==='finished')this.release(r);this.bump(r);});
+  }).finally(()=>{if(r.phase!=='cancelled')this.recordResult(r,seat,outcome,message);r.pending=null;r.busy=false;if(r.game.s.phase==='finished')this.release(r);this.bump(r);});
   this.bump(r);
  }
 }
