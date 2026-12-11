@@ -12,7 +12,7 @@ export class RoomClient{
  async request(path,body,signal){
   const generation=this.generation;
   const response=await fetch('/api/'+path,{method:body===undefined?'GET':'POST',headers:{...(body===undefined?{}:{'Content-Type':'application/json'}),...(this.credentials?{Authorization:'Bearer '+this.credentials.token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal,cache:'no-store'});
-  let data;try{data=await response.json();}catch{throw Error('当前服务尚未支持房间，请关闭旧服务并重新运行启动文件。');}if(!response.ok){const error=new Error(data.error||'请求未完成。');error.status=response.status;if(response.status===401&&generation===this.generation)this.onUnauthorized?.();throw error;}return data;
+  let data;try{data=await response.json();}catch{throw Error('当前服务尚未支持房间，请关闭旧服务并重新运行启动文件。');}if(!response.ok){const error=new Error(data.error||'请求未完成。');error.status=response.status;if(response.status===401&&generation===this.generation)this.onUnauthorized?.(error.message);throw error;}return data;
  }
  async create(){await this.requireAvailable();const seat=await this.request('rooms',{});this.connect(seat);}
  async join(code){if(!/^\d{6}$/.test(code))throw Error('请输入6位房间号。');await this.requireAvailable();const seat=await this.request(`rooms/${code}/join`,{});this.connect(seat);}

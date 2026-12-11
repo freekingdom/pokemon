@@ -8,6 +8,32 @@ import {passwordError} from '../dist/password-policy.js';
 async function fixture(t){const dir=await mkdtemp(path.join(tmpdir(),'pokemon-users-'));t.after(()=>rm(dir,{recursive:true,force:true}));const file=path.join(dir,'users.json'),users=new Users(file);await users.ready;const admin=await users.login({username:'admin',password:'123456'});return {users,file,dir,admin:admin.token};}
 const register=(users,username='trainer')=>users.register({username,password:'Trainer1!'});
 
+test('a successful login replaces the same account session without affecting other accounts or saved data',async t=>{
+ const {users,admin}=await fixture(t),u=await register(users);await users.review(admin,u.id,'approved');
+ const one=await users.login({username:u.username,password:'Trainer1!'}),before=structuredClone(users.db);
+ await assert.rejects(users.login({username:u.username,password:'wrong!'}),/不正确/);assert.equal((await users.session(one.token)).id,u.id);
+ const two=await users.login({username:u.username.toUpperCase(),password:'Trainer1!'});
+ assert.equal(await users.session(one.token),null);assert.match(users.sessionMessage(one.token),/其他浏览器或设备/);assert.equal((await users.session(two.token)).id,u.id);assert.ok(await users.session(admin));assert.deepEqual(users.db,before);
+ users.logout(one.token);assert.equal(users.sessionMessage(one.token),null);assert.equal((await users.session(two.token)).id,u.id);
+ const nextAdmin=await users.login({username:'admin',password:'123456'});assert.equal(await users.session(admin),null);assert.ok(await users.session(nextAdmin.token));assert.ok(await users.session(two.token));
+});
+
+test('concurrent logins leave exactly one valid session and failed disabled logins do not replace an active account',async t=>{
+ const {users,admin}=await fixture(t),u=await register(users);await users.review(admin,u.id,'approved');
+ const logins=await Promise.all(Array.from({length:5},()=>users.login({username:u.username,password:'Trainer1!'})));
+ const states=await Promise.all(logins.map(s=>users.session(s.token)));assert.equal(states.filter(Boolean).length,1);assert.equal(users.sessions.size,2);assert.ok(await users.session(admin));
+ await users.setDisabled(admin,u.id,true);await assert.rejects(users.login({username:u.username,password:'Trainer1!'}),/禁用/);assert.ok(await users.session(admin));assert.equal(users.sessions.size,1);
+});
+
+test('replacement notices expire and expired sessions do not block a fresh login',async t=>{
+ const {users}=await fixture(t),one=await users.login({username:'admin',password:'123456'});
+ for(const s of users.sessions.values())s.expires=0;
+ const two=await users.login({username:'admin',password:'123456'});assert.equal(await users.session(one.token),null);assert.equal(users.sessionMessage(one.token),null);
+ const three=await users.login({username:'admin',password:'123456'});assert.match(users.sessionMessage(two.token),/其他浏览器或设备/);
+ for(const key of users.replacedSessions.keys())users.replacedSessions.set(key,0);
+ assert.equal(users.sessionMessage(two.token),null);assert.ok(await users.session(three.token));
+});
+
 test('first start creates one hashed admin; restarting preserves users and changed passwords',async t=>{
  const {users,file}=await fixture(t);await users.changePassword({username:'admin',password:'123456',newPassword:'New-admin1!'});
  const pending=await register(users);const stored=JSON.stringify(users.db);assert.ok(!stored.includes('123456')&&!stored.includes('New-admin1!')&&!stored.includes('Trainer1!'));assert.equal((await stat(users.storage.file)).mode&0o777,0o600);

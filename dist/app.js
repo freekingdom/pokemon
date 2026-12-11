@@ -34,7 +34,7 @@ function updateTurnNotice(view){
  notice.innerHTML=`<div class="eyebrow">YOUR TURN · ${view.seat?'B':'A'} 方</div><h2 id="room-turn-title">轮到你了</h2><div class="room-turn-count">第 ${status.turn} 回合</div><p id="room-turn-description">回合开始已自动抽牌，现在可以操作你的宝可梦与手牌。</p><button class="primary" autofocus>开始我的回合</button>`;
  notice.querySelector('button').onclick=clearTurnNotice;notice.addEventListener('cancel',e=>{e.preventDefault();clearTurnNotice();});document.body.append(notice);notice.showModal();
 }
-const roomClient=new RoomClient({onView:receiveRoom,onStatus:roomConnection,onMembership:roomMembershipChanged,onUnauthorized:()=>authUI.signedOut('登录已失效，请重新登录。')});
+const roomClient=new RoomClient({onView:receiveRoom,onStatus:roomConnection,onMembership:roomMembershipChanged,onUnauthorized:message=>authUI.signedOut(message||'登录已失效，请重新登录。')});
 const roomActionKey=a=>`${a.type}:${a.id??''}:${a.index??''}`;
 function roomMembershipChanged(){if(!currentUser)return;if(!online&&!game.s&&screen==='multiplayer')multiplayerLanding();}
 function roomEntry(){const active=roomClient.occupied?roomClient.saved():null;return `<section class="rooms-entry"><div class="eyebrow">TWO BROWSERS · PRIVATE HANDS</div><h2>${active?'你已有一个未结束的房间':'创建或加入房间'}</h2><p>${active?`房间 ${esc(active.code)} 尚未结束。请返回原房间，结束对战或由房主取消房间后再开始新房间。`:'只需启动一次服务。两个浏览器打开当前地址，各自选择卡组，手牌仅自己可见。'}</p><div class="room-actions"><button class="primary" data-cmd="createRoom" ${active?'disabled':''}>创建房间</button><input id="join-room-code" aria-label="6位房间号" placeholder="6位房间号" inputmode="numeric" maxlength="6" ${active?'disabled':''}><button data-cmd="joinRoom" ${active?'disabled':''}>加入房间</button>${roomClient.saved()?'<button class="quiet" data-cmd="restoreRoom">返回我的房间</button>':''}</div></section>`;}

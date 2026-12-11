@@ -152,10 +152,29 @@ test('registration, admin approval, session cookies, password reset and password
  assert.equal((await user('/api/auth/password',{username:'newplayer',password:'Changed2!',newPassword:'Changed3!'})).status,200);assert.equal((await user('/api/auth/login',{username:'newplayer',password:'Changed3!'})).status,200);
 }));
 
+test('a new browser login immediately revokes old private APIs and room bearers, preserves room recovery and reports the reason',()=>service(async base=>{
+ const old=browser(base),next=browser(base,false),opponent=browser(base),admin=browser(base,false),secondAdmin=browser(base,false);
+ const identity=(await old('/api/auth/me')).data.user,collection=(await old('/api/collection')).data.collection,host=(await old('/api/rooms',{})).data;
+ await opponent('/api/auth/me');
+ assert.equal((await next('/api/auth/login',{username:identity.username,password:'wrong!'})).status,401);assert.equal((await old('/api/collection')).status,200);
+ const route=`/api/rooms/${host.code}`,view=(await old(route+'/state',undefined,host.token)).data,poll=old(route+`/state?after=${view.revision}`,undefined,host.token);
+ assert.equal((await next('/api/auth/login',{username:identity.username.toUpperCase(),password:'Trainer1!'})).status,200);
+ const me=await old('/api/auth/me');assert.equal(me.data.user,null);assert.match(me.data.message,/其他浏览器或设备/);
+ for(const [endpoint,body,token]of [['/api/collection'],['/api/collection',{collection}],['/api/rooms',{}],[route+'/deck',{deckId:collection.decks[0].id},host.token],[route+'/action',{action:{type:'end'},revision:0},host.token],[route+'/cancel',{},host.token]]){
+  const denied=await old(endpoint,body,token);assert.equal(denied.status,401);assert.match(denied.data.error,/其他浏览器或设备/);
+ }
+ assert.deepEqual((await next('/api/collection')).data.collection,collection);assert.equal((await opponent('/api/collection')).status,200);
+ const recovered=(await next('/api/rooms/current')).data.room;assert.equal(recovered.code,host.code);assert.equal((await next(route+'/state',undefined,recovered.token)).status,200);
+ await old('/api/auth/logout',{});assert.equal((await next('/api/collection')).status,200);
+ await admin('/api/auth/login',{username:'admin',password:'123456'});await secondAdmin('/api/auth/login',{username:'admin',password:'123456'});assert.equal((await admin('/api/admin/users')).status,401);assert.equal((await secondAdmin('/api/admin/users')).status,200);
+ await next(route+'/cancel',{},recovered.token);const ended=await poll;assert.equal(ended.status,401);
+}));
+
 test('admin disable revokes all browsers, blocks private data and room actions, and enable requires a fresh login',()=>service(async base=>{
- const admin=browser(base,false),a=browser(base),b=browser(base,false),anonymous=browser(base,false);await admin('/api/auth/login',{username:'admin',password:'123456'});
- const identity=(await a('/api/auth/me')).data.user,collection=(await a('/api/collection')).data.collection;await b('/api/auth/login',{username:identity.username,password:'Trainer1!'});const host=(await a('/api/rooms',{})).data,route=`/api/admin/users/${identity.id}/disabled`;
- assert.equal((await anonymous(route,{disabled:true})).status,401);assert.equal((await a(route,{disabled:true})).status,403);assert.equal((await admin(route,{disabled:'true'})).status,400);
+ const admin=browser(base,false),a=browser(base),b=browser(base,false),anonymous=browser(base,false);
+ const identity=(await a('/api/auth/me')).data.user,collection=(await a('/api/collection')).data.collection,host=(await a('/api/rooms',{})).data,route=`/api/admin/users/${identity.id}/disabled`;
+ await admin('/api/auth/login',{username:'admin',password:'123456'});await b('/api/auth/login',{username:identity.username,password:'Trainer1!'});
+ assert.equal((await anonymous(route,{disabled:true})).status,401);assert.equal((await b(route,{disabled:true})).status,403);assert.equal((await admin(route,{disabled:'true'})).status,400);
  const adminIdentity=(await admin('/api/auth/me')).data.user;assert.equal((await admin(`/api/admin/users/${adminIdentity.id}/disabled`,{disabled:true})).status,400);
  assert.equal((await admin(route,{disabled:true})).data.user.status,'disabled');assert.equal((await a('/api/auth/me')).data.user,null);assert.equal((await b('/api/collection')).status,401);assert.equal((await a('/api/collection',{collection})).status,401);assert.equal((await a(`/api/rooms/${host.code}/cancel`,{},host.token)).status,401);
  const denied=await b('/api/auth/login',{username:identity.username,password:'Trainer1!'});assert.equal(denied.status,403);assert.match(denied.data.error,/禁用/);assert.equal((await b('/api/auth/password',{username:identity.username,password:'Trainer1!',newPassword:'Changed2!'})).status,403);
@@ -188,9 +207,10 @@ test('global login attempt limit also bounds attempts spread across usernames',(
 }));
 
 test('shared presets are admin-only to write; personal collections are private and survive fresh sessions',()=>service(async base=>{
- const a=browser(base),b=browser(base),admin=browser(base,false),anonymous=browser(base,false);await admin('/api/auth/login',{username:'admin',password:'123456'});
+ const a=browser(base),b=browser(base),admin=browser(base,false),anonymous=browser(base,false);
  for(const route of ['/api/collection','/api/presets'])assert.equal((await anonymous(route)).status,401);
  const original=(await a('/api/presets')).data.presets,one=(await a('/api/collection')).data.collection,two=(await b('/api/collection')).data.collection;assert.deepEqual(one,two);assert.equal(one.decks.length,11);
+ await admin('/api/auth/login',{username:'admin',password:'123456'});
  one.decks[0].name='只属于A的卡组';one.decks.push({id:'a-private-draft',name:'A的私人草稿',list:{ralts:1}});assert.equal((await a('/api/collection',{collection:one})).status,200);
  assert.ok(!JSON.stringify((await b('/api/collection')).data).includes('只属于A'));assert.ok(!JSON.stringify((await b('/api/presets')).data).includes('A的私人草稿'));assert.ok(!JSON.stringify((await admin('/api/admin/users')).data).includes('A的私人草稿'));
  const edited={...original.decks[0],name:'所有人看到的预组卡'};assert.equal((await b('/api/presets',{deck:edited,revision:original.revision})).status,403);assert.equal((await admin('/api/presets',{deck:edited,revision:original.revision})).status,200);assert.equal((await a('/api/presets')).data.presets.decks[0].name,edited.name);assert.equal((await b('/api/presets')).data.presets.decks[0].name,edited.name);

@@ -41,12 +41,12 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
      const chunks=[];let length=0;for await(const chunk of req){length+=chunk.length;if(length>(url.pathname==='/api/collection'?1048576:65536))return json({error:'请求过大。'},413);chunks.push(chunk);}body=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}');
     }
     if(!body||typeof body!=='object'||Array.isArray(body))return json({error:'请求内容无效。'},400);
-    if(url.pathname==='/api/auth/me'&&req.method==='GET')return json({user:await users.session(token)});
+    if(url.pathname==='/api/auth/me'&&req.method==='GET'){const user=await users.session(token),message=user?null:users.sessionMessage(token);return json({user,...(message?{message}:{})});}
     if(url.pathname==='/api/auth/register'&&req.method==='POST'){throttle(req,'register');await users.register(body);return json({message:'注册申请已提交，等待管理员审核。'},201);}
     if(url.pathname==='/api/auth/login'&&req.method==='POST'){throttle(req,'login',body.username);throttle(req,'login-ip');const session=await users.login(body);cookie(session.token,604800);return json({user:session.user});}
     if(url.pathname==='/api/auth/logout'&&req.method==='POST'){users.logout(token);cookie('',0);return json({ok:true});}
     if(url.pathname==='/api/auth/password'&&req.method==='POST'){throttle(req,'password',body.username);throttle(req,'password-ip');const current=await users.session(token);if(current&&current.username.toLowerCase()!==String(body.username).trim().toLowerCase())throw new AuthError('只能修改当前登录用户的密码。',403);await users.changePassword(body);cookie('',0);return json({message:'密码已修改，请使用新密码登录。'});}
-    const user=await users.session(token);if(!user)throw new AuthError('请先登录。',401);
+    const user=await users.session(token);if(!user)throw new AuthError(users.sessionMessage(token)||'请先登录。',401);
     // A stable account identity also enforces one unfinished room across browsers.
     const player='user:'+user.id;
     if(url.pathname==='/api/admin/users'&&req.method==='GET')return json({users:await users.list(token)});
@@ -67,7 +67,7 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
      if(url.searchParams.has('after')&&Number(url.searchParams.get('after'))===r.revision){
       await new Promise(resolve=>{let timer;const done=()=>{clearTimeout(timer);unsubscribe();res.off('close',done);resolve();};const unsubscribe=rooms.subscribe(r,done);timer=setTimeout(done,20000);res.on('close',done);});
      }
-     if(!await users.session(token))throw new AuthError('登录已失效，请重新登录。',401);
+     if(!await users.session(token))throw new AuthError(users.sessionMessage(token)||'登录已失效，请重新登录。',401);
      return json(rooms.view(r,seat));
     }
     if(req.method!=='POST')return json({error:'请求方式无效。'},405);
