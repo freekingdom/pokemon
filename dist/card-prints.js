@@ -4394,5 +4394,18 @@ export const CARD_PRINTS = {
       "name": "支配锁链",
       "text": "在自己的回合可以使用1次。选择自己备战区中的1只【恶】宝可梦（除「桃歹郎【ex】」外），将其与战斗宝可梦互换。然后，令新的战斗宝可梦陷入【中毒】状态。在这个回合，如果已经使用了其他的「支配锁链」的话，则无法使用这个特性。"
     }
+  },
+  "colressTenacity": {
+    "name": "阿克罗玛的执念",
+    "set": "CSV9.5C",
+    "cardIndex": "184",
+    "image": "./assets/cards/colressTenacity.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/184",
+    "rawText": "选择自己牌库中的竞技场和能量各1张，在给对手看过之后，加入手牌。并重洗牌库。",
+    "imageWebp": "./assets/cards/webp/colressTenacity.e055245a68ef.webp",
+    "imageOriginal": "./assets/cards/colressTenacity.png?v=7237ed9ad8da",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "text": "选择自己牌库中的竞技场和能量各1张，在给对手看过之后，加入手牌。并重洗牌库。"
   }
 };

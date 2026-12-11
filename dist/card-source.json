@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/Bingtuu/ptcg-cn-db",
-  "retrieved": "2026-12-10",
+  "retrieved": "2026-12-11",
   "cards": {
     "charmander": {
       "setCode": "CSVM1aC",
@@ -31865,6 +31865,92 @@
         "nameEn": "Pecharunt ex"
       },
       "image": "./assets/cards/pecharunt.png"
+    },
+    "colressTenacity": {
+      "setCode": "CSV9.5C",
+      "cardIndex": "184",
+      "name": "阿克罗玛的执念",
+      "effectId": "f7415384905a382f6f8ffe95dca595cb",
+      "source": "https://tcg.mik.moe",
+      "data": {
+        "name": "阿克罗玛的执念",
+        "cardType": "Supporter",
+        "mechanic": null,
+        "label": null,
+        "description": "选择自己牌库中的竞技场和能量各1张，在给对手看过之后，加入手牌。并重洗牌库。",
+        "yorenCode": "Y1480",
+        "pokemonAttr": null,
+        "setCode": "CSV9.5C",
+        "cardIndex": "184",
+        "setCardsNum": "",
+        "artist": "hncl",
+        "rarity": "U",
+        "releaseDate": "2026-06-11T16:00:00Z",
+        "regulationMark": "H",
+        "effectId": "f7415384905a382f6f8ffe95dca595cb",
+        "regulationLegal": {
+          "standard": true,
+          "expanded": true
+        },
+        "effectSameCards": [
+          {
+            "setCode": "SVP",
+            "cardIndex": "408",
+            "cardName": "阿克罗玛的执念",
+            "rarity": "无标记",
+            "effectId": "f7415384905a382f6f8ffe95dca595cb",
+            "cardType": "Supporter",
+            "yorenCode": "Y1480",
+            "is": [],
+            "setCodeEn": "SFA",
+            "cardIndexEn": "57",
+            "nameEn": "Colress's Tenacity"
+          },
+          {
+            "setCode": "CSV9.5C",
+            "cardIndex": "184",
+            "cardName": "阿克罗玛的执念",
+            "rarity": "U",
+            "effectId": "f7415384905a382f6f8ffe95dca595cb",
+            "cardType": "Supporter",
+            "yorenCode": "Y1480",
+            "is": [],
+            "setCodeEn": "SFA",
+            "cardIndexEn": "57",
+            "nameEn": "Colress's Tenacity"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "191",
+            "cardName": "阿克罗玛的执念",
+            "rarity": "U",
+            "effectId": "f7415384905a382f6f8ffe95dca595cb",
+            "cardType": "Supporter",
+            "yorenCode": "Y1480",
+            "is": [],
+            "setCodeEn": "SFA",
+            "cardIndexEn": "57",
+            "nameEn": "Colress's Tenacity"
+          },
+          {
+            "setCode": "CSV8C",
+            "cardIndex": "232",
+            "cardName": "阿克罗玛的执念",
+            "rarity": "SR",
+            "effectId": "f7415384905a382f6f8ffe95dca595cb",
+            "cardType": "Supporter",
+            "yorenCode": "Y1480",
+            "is": [],
+            "setCodeEn": "SFA",
+            "cardIndexEn": "57",
+            "nameEn": "Colress's Tenacity"
+          }
+        ],
+        "setCodeEn": "SFA",
+        "cardIndexEn": "57",
+        "nameEn": "Colress's Tenacity"
+      },
+      "image": "./assets/cards/colressTenacity.png"
     }
   }
 }

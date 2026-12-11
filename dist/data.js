@@ -4,6 +4,7 @@ const A=(name,cost,damage=0,effect='',text='')=>({name,cost,damage,effect,text})
 const B=(name,effect,text)=>({name,effect,text});
 const T=(name,kind,text,extra={})=>({name,kind,text,...extra});
 export const CARDS={
+ colressTenacity:T('阿克罗玛的执念','supporter','选择自己牌库中的竞技场和能量各1张，在给对手看过之后，加入手牌。并重洗牌库。'),
  judge:T('裁判','supporter','双方玩家各将所有手牌放回牌库并重洗，然后各抽4张。'),
  pokemonCatcher:T('宝可梦捕捉器','item','投币，正面时选择对手1只备战宝可梦与战斗宝可梦互换。'),
  enhancedHammer:T('改造之锤','item','将对手场上附着的1张特殊能量放于弃牌区。'),

@@ -1457,6 +1457,14 @@
       "imageWebp": "./assets/cards/webp/pecharunt.972dea293eb9.webp",
       "width": 300,
       "height": 419
+    },
+    "colressTenacity": {
+      "sourceHash": "7237ed9ad8dad9a7e363963389ac2141427856767aa85f9ffba6b92423b0333a",
+      "webpHash": "e055245a68efc555a1bf237dceec15dcdbf5db18ac92e3cb50ea29beb3987f9d",
+      "imageOriginal": "./assets/cards/colressTenacity.png?v=7237ed9ad8da",
+      "imageWebp": "./assets/cards/webp/colressTenacity.e055245a68ef.webp",
+      "width": 300,
+      "height": 419
     }
   }
 }

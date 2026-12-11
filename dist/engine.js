@@ -171,7 +171,7 @@ export class Game{
   if(key==='superretrieval'){assert(p.hand.length>=3,'超级能量回收需要弃掉另外2张手牌。');assert(p.discard.some(c=>def(c).basic),'弃牌区没有基本能量，不能使用超级能量回收。');}
   if(key==='vessel')assert(p.hand.length>=2,'大地容器需要弃掉另外1张手牌。');
   if(key==='technoRadar'){assert(p.hand.length>=2,'高科技雷达需要弃掉另外1张手牌。');assert(p.deck.length,'牌库为空，无法使用高科技雷达。');}
-  if(['cilan','arven','ultra','pad','energysearch','bug','crispin','secretbox','cipher','pokegear','vessel','energypro','hilda'].includes(key))assert(p.deck.length,'牌库为空，无法使用此卡。');
+  if(['cilan','arven','ultra','pad','energysearch','bug','crispin','secretbox','cipher','pokegear','vessel','energypro','hilda','colressTenacity'].includes(key))assert(p.deck.length,'牌库为空，无法使用此卡。');
   if(key==='hammer')assert(inPlay(o).some(m=>m.energies.length),'对手场上没有可弃掉的能量，无法使用粉碎之锤。');
   if(key==='enhancedHammer')assert(inPlay(o).some(m=>m.energies.some(c=>def(c).kind==='energy'&&!def(c).basic)),'对手场上没有可弃掉的特殊能量。');
   if(key==='lillie')assert(p.deck.length||p.hand.length>1,'没有可洗回或抽取的卡牌。');
@@ -245,7 +245,9 @@ export class Game{
   }else if(key==='cilan')await this.search(choose,'席蓝：选择最多3张宝可梦ex',c=>def(c).kind==='pokemon'&&def(c).ex,3);
   else if(key==='palPad'){const found=await this.pickCards(choose,'朋友手册：选择最多2张支援者洗回牌库',p.discard.filter(c=>def(c).kind==='supporter'),0,2);for(const c of found)p.deck.push(remove(p.discard,c.id));this.shuffle(p.deck);this.log(`朋友手册展示并洗回：${found.map(c=>def(c).name).join('、')||'未选择卡牌'}。`);}
   else if(key==='nPP'){const energy=(await this.pickCards(choose,'N的PP提升剂：选择1张弃牌区基本能量',p.discard.filter(c=>def(c).basic)))[0],target=this.mon(await this.pickMon(choose,'N的PP提升剂：附着给哪只备战N的宝可梦？',p.bench.filter(m=>top(m).n)));this.commitAction();target.energies.push(remove(p.discard,energy.id));this.log(`N的PP提升剂为${top(target).name}附着${def(energy).name}，不占通常附能次数。`);}
-  else if(key==='hilda'){
+  else if(key==='colressTenacity'){
+   this.commitAction();const found=[];for(const kind of ['stadium','energy'])found.push(...await this.pickCards(choose,`阿克罗玛的执念：选择最多1张${kind==='stadium'?'竞技场':'能量（包含特殊能量）'}`,p.deck.filter(c=>def(c).kind===kind),0,1));for(const c of found)p.hand.push(remove(p.deck,c.id));this.shuffle(p.deck);this.log(`阿克罗玛的执念展示并加入手牌：${found.map(c=>def(c).name).join('、')||'0张卡牌'}，并洗牌。`);
+  }else if(key==='hilda'){
    this.commitAction();const found=[];for(const kind of ['evolution','energy'])found.push(...await this.pickCards(choose,`斗子：选择最多1张${kind==='evolution'?'进化宝可梦':'能量（包含特殊能量）'}`,p.deck.filter(c=>kind==='energy'?def(c).kind==='energy':def(c).kind==='pokemon'&&def(c).stage>0),0,1));for(const c of found)p.hand.push(remove(p.deck,c.id));this.shuffle(p.deck);this.log(`斗子展示并加入手牌：${found.map(c=>def(c).name).join('、')||'未选择卡牌'}。`);
   }else if(key==='ultra'){
    const costs=await this.pickCards(choose,'高级球：选择必须弃掉的2张手牌',p.hand,2,2);for(const c of costs)p.discard.push(remove(p.hand,c.id));this.log(`高级球费用：弃掉${costs.map(c=>def(c).name).join('、')}。`);await this.search(choose,'高级球：选择1张宝可梦（可检索失败）',pok);
