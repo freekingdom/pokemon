@@ -1,6 +1,6 @@
 import {PASSWORD_RULES,passwordError} from './password-policy.js';
 
-export function createAuthUI({app,header,esc,confirmDialog,onLogin,onLogout,canLeave}){
+export function createAuthUI({app,header,esc,confirmDialog,onLogin,onLogout,canLeave,onBattleRecords=async()=>{}}){
  let user=null,mode='login',busy=false,notice='',name='';
  async function request(route,body){
   const response=await fetch('/api/'+route,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},cache:'no-store',...(body===undefined?{}:{body:JSON.stringify(body)})});
@@ -19,7 +19,7 @@ export function createAuthUI({app,header,esc,confirmDialog,onLogin,onLogout,canL
  function table(users,pending){return users.length?`<div class="users-table-wrap"><table class="users-table"><thead><tr><th>用户名</th><th>状态</th><th>注册时间</th><th>操作</th></tr></thead><tbody>${userRows(users,pending)}</tbody></table></div>`:`<p class="users-empty">${pending?'暂无待审核的注册申请。':'暂无用户。'}</p>`;}
  async function admin(message=''){
   if(user?.role!=='admin')return;
-  app.innerHTML=header()+`<main class="account-page admin-page"><div class="account-heading"><div><div class="eyebrow">USER MANAGEMENT</div><h1>用户管理</h1><p>审核注册申请，禁用或启用账号，重置用户密码。</p></div><button class="quiet" data-auth="admin">刷新列表</button></div><p class="auth-feedback" role="status">${esc(message||'正在读取用户列表…')}</p><div id="users-content"></div></main>`;
+  app.innerHTML=header()+`<main class="account-page admin-page"><nav class="admin-switch" aria-label="管理功能"><button class="active" data-auth="admin" aria-current="page">用户管理</button><button class="quiet" data-auth="battles">对战记录管理</button></nav><div class="account-heading"><div><div class="eyebrow">USER MANAGEMENT</div><h1>用户管理</h1><p>审核注册申请，禁用或启用账号，重置用户密码。</p></div><button class="quiet" data-auth="admin">刷新列表</button></div><p class="auth-feedback" role="status">${esc(message||'正在读取用户列表…')}</p><div id="users-content"></div></main>`;
   try{const {users}=await request('admin/users');if(!app.querySelector('#users-content'))return;const pending=users.filter(u=>u.status==='pending');app.querySelector('#users-content').innerHTML=`<section class="users-section"><h2>待审核申请 <span>${pending.length}</span></h2>${table(pending,true)}</section><section class="users-section"><h2>用户列表 <span>${users.length}</span></h2>${table(users,false)}</section>`;feedback(message);}catch(e){if(e.status===401)return signedOut(e.message);feedback(e.message);}
  }
  app.addEventListener('input',e=>{if(!e.target.matches('[data-strong-password]'))return;const hints=app.querySelector('#password-requirements');if(hints)hints.outerHTML=passwordHints(e.target.value);});
@@ -39,6 +39,7 @@ export function createAuthUI({app,header,esc,confirmDialog,onLogin,onLogout,canL
   try{
    if(cmd==='logout'){await request('auth/logout',{});await signedOut();}
    else if(cmd==='admin')await admin();
+   else if(cmd==='battles'&&user?.role==='admin')await onBattleRecords();
    else if(['login','register','password'].includes(cmd))page(cmd);
    else if(cmd==='approve'||cmd==='reject'){if(cmd==='reject'&&!await confirmDialog('拒绝这次注册申请？','该用户将无法登录。'))return;await request(`admin/users/${el.dataset.id}/review`,{status:cmd==='approve'?'approved':'rejected'});await admin(cmd==='approve'?'审核已通过，该用户现在可以登录。':'已拒绝注册申请。');}
    else if(cmd==='disable'||cmd==='enable'){const disabled=cmd==='disable';if(!await confirmDialog(`${disabled?'禁用':'启用'}「${el.dataset.name}」的账号？`,disabled?'该用户将无法登录，现有登录会话会失效，个人卡组仍保留。':'该用户可以重新登录，原有登录会话不会恢复。'))return;const data=await request(`admin/users/${el.dataset.id}/disabled`,{disabled});await admin(data.message);}
