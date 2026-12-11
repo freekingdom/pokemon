@@ -8,6 +8,13 @@ const counts=cards=>Object.entries(tally(cards)).sort(([a],[b])=>a.localeCompare
 const cardSummary=key=>{const c=CARDS[key];return {name:c.name,kind:c.kind,stage:c.stage,from:c.from,...(c.kind==='energy'?{energyType:c.energy,basic:!!c.basic}:{})};};
 export const ownDeckInfo=deck=>({name:deck.name,cards:Object.entries(deck.list||{}).sort(([a],[b])=>a.localeCompare(b)).map(([key,count])=>({key,count,...cardSummary(key)}))});
 
+export function phaseRules(phase,g,seat,choice=false){
+ const turnRules=['双方轮流进行回合，回合开始自动抽1张牌；先攻玩家的第一个回合不能攻击或使用支援者。','通常每回合手动附能1次、使用支援者1张、撤退1次；卡面效果可能提供额外操作，以合法候选为准。','通常自己的首回合、宝可梦刚登场的回合及本回合已进化后不能再进化；卡面例外由引擎校验。','攻击通常结束本回合；连续攻击等卡面效果按后续合法步骤结算。拿完奖赏、对手没有可继续战斗的宝可梦或对手回合开始无法抽牌等情况可获胜。'];
+ if(phase==='initiative')return ['现在只选择先攻或后攻，尚未抽取起手牌，不能假定自己会抽到哪些卡。',turnRules[0]];
+ if(phase==='setup')return ['当前是开局准备阶段，尚未进入第一个回合，不能附能、进化、使用训练家、主动特性或招式。',`第一只摆放的基础宝可梦进入战斗场，之后摆放的进入备战区；当前备战上限为${g.benchLimit(g.p(seat))}只。`,'战斗场需要1只基础宝可梦，备战区可以为空，不要求摆完手上所有基础宝可梦。','setupReturn仅把已摆放的宝可梦放回手牌，用于重新安排开局；摆放和收回不会抽牌、触发登场特性或推进回合。','ready表示确认自己的开局摆放，确认后不能再调整；双方独立准备，不必等待对方先操作，双方确认后才继续开局流程。',...(choice?['当前还有开局效果需要选择，先按当前choice的数量和可选操作作答。']:[])];
+ return [...turnRules,...(choice?['当前正在结算一个效果，只能回答choice指定的目标、数量及允许的取消/返回；提交选择不等于整个出牌动作已完成。']:[])];
+}
+
 // Every possible printed/modified cost is reported; no attachment or attack is ranked.
 function energyCosts(g,m,attack){return (g.s.phase==='setup'?[attack.cost]:g.attackCosts(m,attack)).map(cost=>{
  const pool=[...g.energyPool(m)],missing=[];
@@ -40,7 +47,7 @@ export function observation(r,seat,choice=null){
  });
  remember(s.stadium?.card);choice?.options?.forEach(o=>{remember(o.card);o.mon?.stack?.forEach(remember);});choice?.view?.forEach(remember);
  const cardRules=Object.fromEntries([...keys].sort().map(key=>{const c=CARDS[key];return [key,{...cardSummary(key),type:c.type,hp:c.hp,retreat:c.retreat,ex:c.ex,tera:c.tera,text:c.text,ability:c.ability,attacks:c.attacks?.map(a=>({name:a.name,cost:a.cost,costText:costText(a.cost),printedDamage:a.damage,text:a.text,effect:a.effect}))}];}));
- return {seat,phase:s.phase,turn:s.turn,current:s.current,first:s.first,setupDone:s.setupDone,ownDeck:ownDeckInfo({name:p.name,list:p.deckList}),knownResources:knownResources(g,seat),players,stadium:cardInfo(s.stadium?.card),
+ return {seat,phase:s.phase,turn:s.turn,current:s.current,first:s.first,setupDone:s.setupDone,phaseRules:phaseRules(s.phase,g,seat,!!choice),ownDeck:ownDeckInfo({name:p.name,list:p.deckList}),knownResources:knownResources(g,seat),players,stadium:cardInfo(s.stadium?.card),
  recentLogs:s.logs.filter(l=>!/^\[AI(?:决策|调用)/.test(l.text)).slice(-12).map(l=>l.text),cardRules,
  ...(choice?{choice:{title:choice.title,min:choice.min,max:choice.max,energyCost:choice.energyCost,backHelp:choice.backHelp,options:choice.options.map(o=>({id:o.id,label:o.label,hint:o.hint,card:cardInfo(o.card),mon:o.mon?monInfo(g,o.mon):undefined,energyUnits:o.energyUnits})),view:choice.view?.map(cardInfo)}}:{})};
 }
