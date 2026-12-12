@@ -64,6 +64,8 @@ export function compactObservation(observation){
   for(const zone of Object.keys(obs.knownResources.basicEnergy))obs.knownResources.basicEnergy[zone]=obs.knownResources.basicEnergy[zone].map(({key,count})=>({key,count}));
  }
  obs.stadium=ref(obs.stadium);
+ // Candidate effects already exist in the central card catalog; keep only references.
+ for(const candidate of obs.candidates||[]){const rule=catalog[candidate.cardKey];if(rule&&(candidate.effect===rule.text||candidate.effect===rule.ability?.text))delete candidate.effect;}
  if(obs.choice){const groups=new Map();obs.choice.options=obs.choice.options.map(option=>{
   const {mon,...rest}=option;if(mon)return {...rest,card:undefined,monId:mon.id,...(rest.label===option.card?.name?{label:undefined}:{})};
   return {...rest,card:ref(rest.card),...(rest.label===option.card?.name?{label:undefined}:{})};

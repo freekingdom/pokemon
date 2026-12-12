@@ -17,7 +17,7 @@ export function battleActionCandidates(g,seat){
  return actions;
 }
 export function newBattleId(){if(crypto.randomUUID)return crypto.randomUUID();const bytes=crypto.getRandomValues(new Uint8Array(16));bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;const h=[...bytes].map(n=>n.toString(16).padStart(2,'0')).join('');return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;}
-function legalActions(g,seat){
+export function legalBattleActions(g,seat){
  if(g.s.phase==='finished')return [];if(g.s.phase!=='setup'&&g.s.current!==seat)return [{type:'concede'}];
  return [...battleActionCandidates(g,seat),{type:'concede'}].flatMap(a=>{
   if(a.type!=='attack'||g.s.phase!=='play')return [a];
@@ -28,7 +28,7 @@ function legalActions(g,seat){
   if(attack?.effect==='nightJoker')return g.nightOptions().map(o=>({...a,nightId:o.id}));return [a];
  }).filter(a=>{try{if(a.type==='concede')g.check(a);else g.s.phase==='setup'?g.checkSetup(a,seat):g.check(a);return true;}catch{return false;}});
 }
-export function recordingObservation(game,seat,spec,{includeActions=true}={}){return {state:visibleBattleState(cleanState(game.s),seat),legalActions:spec||!includeActions?[]:legalActions(game,seat),...(spec?{choice:{...structuredClone(spec),options:spec.options.map((o,i)=>spec.hidden?{id:`o${i}`,card:{hidden:true}}:{...structuredClone(o),id:`o${i}`})}}:{})};}
+export function recordingObservation(game,seat,spec,{includeActions=true}={}){return {state:visibleBattleState(cleanState(game.s),seat),legalActions:spec||!includeActions?[]:legalBattleActions(game,seat),...(spec?{choice:{...structuredClone(spec),options:spec.options.map((o,i)=>spec.hidden?{id:`o${i}`,card:{hidden:true}}:{...structuredClone(o),id:`o${i}`})}}:{})};}
 function cleanState(s){const {recordingId,...state}=s;return structuredClone({...state,logs:s.logs.slice(-12)});}
 export class BattleJournal{
  constructor(game,{id=newBattleId(),seq=0,onEvent=()=>{},trackRandom=true}={}){

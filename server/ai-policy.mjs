@@ -1,5 +1,6 @@
 import {def,top,inPlay,energyPaymentValid} from '../dist/engine.js';
-import {actionKey,actionCandidates} from './rooms.mjs';
+import {actionKey} from './rooms.mjs';
+import {legalBattleActions} from '../dist/battle-records.js';
 import {attackPlan,attackThreat,attachmentValue,bestAttachment,choiceEnergy,costText} from './ai-tactics.mjs';
 
 export {observation} from './ai-observation.mjs';
@@ -7,8 +8,7 @@ export {observation} from './ai-observation.mjs';
 export function legalActions(r,seat,blocked=new Set()){
  const g=r.game;if(!g||r.busy||r.phase!=='battle'||g.s.phase==='finished')return [];
  if(g.s.phase!=='setup'&&g.s.current!==seat)return [];
- const candidates=[...actionCandidates(g,seat),{type:'concede'}].flatMap(a=>{if(a.type!=='attack'||g.s.phase!=='play'||g.s.current!==seat)return [a];const attack=g.attackFor(a.index);if(attack?.effect==='copy')return g.copyOptions().map(o=>({...a,copyIndex:o.index}));if(attack?.effect==='nightJoker')return g.nightOptions().map(o=>({...a,nightId:o.id}));return [a];});
- return candidates.filter(a=>!blocked.has(actionKey(a))).filter(a=>{try{if(a.type==='concede')g.check(a);else g.s.phase==='setup'?g.checkSetup(a,seat):g.check(a);return true;}catch{return false;}});
+ return legalBattleActions(g,seat).filter(a=>!blocked.has(actionKey(a)));
 }
 
 export function actionDescription(g,a,seat){
