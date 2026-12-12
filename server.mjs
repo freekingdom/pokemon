@@ -42,7 +42,7 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
     if(url.pathname==='/api/health'&&req.method==='GET')return json({service:'pokemon-duel-rooms',version:1});
     let body={};if(req.method==='POST'){
      if(!req.headers['content-type']?.startsWith('application/json'))return json({error:'需要 JSON 请求。'},415);
-     const chunks=[];let length=0;for await(const chunk of req){length+=chunk.length;if(length>(url.pathname==='/api/recordings/practice'?2097152:url.pathname==='/api/collection'?1048576:65536))return json({error:'请求过大。'},413);chunks.push(chunk);}body=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}');
+     const chunks=[];let length=0;for await(const chunk of req){length+=chunk.length;if(length>(['/api/recordings/practice','/api/recordings/practice/recover'].includes(url.pathname)?2097152:url.pathname==='/api/collection'?1048576:65536))return json({error:'请求过大。'},413);chunks.push(chunk);}body=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}');
     }
     if(!body||typeof body!=='object'||Array.isArray(body))return json({error:'请求内容无效。'},400);
     if(url.pathname==='/api/auth/me'&&req.method==='GET'){const user=await users.session(token),message=user?null:users.sessionMessage(token);return json({user,...(message?{message}:{})});}
@@ -55,6 +55,7 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
     // A stable account identity also enforces one unfinished room across browsers.
     const player='user:'+user.id;
     if(url.pathname==='/api/recordings/practice'&&req.method==='POST')return json(await battles.practice(user.id,body));
+    if(url.pathname==='/api/recordings/practice/recover'&&req.method==='POST')return json(await battles.recoverPractice(user.id,body));
     if(url.pathname==='/api/admin/battles'&&req.method==='GET'){await users.admin(token);return json(archivePage(users.storage,url.searchParams));}
     if(url.pathname==='/api/admin/battles/delete'&&req.method==='POST'){await users.admin(token);return json(deleteArchives(users.storage,body));}
     if(url.pathname==='/api/admin/battles/export-check'&&req.method==='GET'){await users.admin(token);const {total,eligible,format}=exportSelection(users.storage,url.searchParams);return json({total,eligible,format});}
@@ -100,7 +101,7 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
    const name=decodeURIComponent(url.pathname)==='/'?'/index.html':decodeURIComponent(url.pathname),file=path.resolve(root,'.'+name);
    if(!file.startsWith(root+path.sep))return json({error:'不存在。'},404);
    await serveStatic(req,res,file,url,types[path.extname(file)]||'application/octet-stream');
-  }catch(e){if(!res.headersSent)json({error:e instanceof RuleError||e instanceof AuthError?e.message:e instanceof SyntaxError?'请求内容无效。':'请求未完成。'},e instanceof AuthError?e.status:e instanceof RuleError?400:e.code==='ENOENT'?404:500);else res.end();}
+  }catch(e){if(!res.headersSent)json({...(e.code==='RECORDING_SEQUENCE_GAP'?{code:e.code,expectedSeq:e.expectedSeq}:{}),error:e instanceof RuleError||e instanceof AuthError?e.message:e instanceof SyntaxError?'请求内容无效。':'请求未完成。'},e instanceof AuthError?e.status:e instanceof RuleError?400:e.code==='ENOENT'?404:500);else res.end();}
  });
  server.requestTimeout=30000;server.authReady=Promise.all([users.ready,collections.ready,battles.ready]);server.once('close',()=>{ai.close();for(const r of rooms.rooms.values())if(r.recordingId){rooms.flushRecordings(r);battles.interrupt(r.recordingId);r.journal=null;}users.close();});return server;
 }

@@ -16,7 +16,7 @@ let collection={version:1,decks:[],selected:[null,null]},sharedPresets={decks:[]
 const MODE_KEY='pokemon-duel-mode';
 try{preferredMode=sessionStorage.getItem(MODE_KEY);if(['multiplayer','ai'].includes(preferredMode))screen=preferredMode;}catch{}
 function setMode(mode){screen=mode;preferredMode=mode;try{sessionStorage.setItem(MODE_KEY,mode);}catch{}}
-async function accountRequest(route,body,signal){const response=await fetch('/api/'+route,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},cache:'no-store',signal,...(body===undefined?{}:{body:JSON.stringify(body)})});let data;try{data=await response.json();}catch{throw Error('无法读取账号卡组，请更新并重启服务。');}if(!response.ok){const e=new Error(data.error||'卡组操作未完成。');e.status=response.status;throw e;}return data;}
+async function accountRequest(route,body,signal){const response=await fetch('/api/'+route,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},cache:'no-store',signal,...(body===undefined?{}:{body:JSON.stringify(body)})});let data;try{data=await response.json();}catch{throw Error('无法读取账号卡组，请更新并重启服务。');}if(!response.ok){const e=new Error(data.error||'卡组操作未完成。');e.status=response.status;e.code=data.code;e.expectedSeq=data.expectedSeq;throw e;}return data;}
 async function refreshCollection(){const id=currentUser?.id,data=await accountRequest('collection');if(!id||id!==currentUser?.id)throw Error('登录账号已变化，请重新打开我的卡组。');collection=data.collection;return collection;}
 async function refreshPresets(){const id=currentUser?.id,data=await accountRequest('presets');if(!id||id!==currentUser?.id)throw Error('登录账号已变化。');sharedPresets=data.presets;return sharedPresets;}
 async function updateCollection(next){if(!currentUser||collectionSaving)return false;const id=currentUser.id;collectionSaving=true;try{const data=await accountRequest('collection',{collection:next});if(id!==currentUser?.id)return false;collection=data.collection;return true;}catch(e){if(e.status===401)await authUI.signedOut(e.message);else toast(e.message);return false;}finally{collectionSaving=false;}}
@@ -25,7 +25,7 @@ function legacyDecks(){return legacyDecksForImport(loadCollection(storage),colle
 
 let KEY='pokemon-duel-v1';let game=new Game(),selected=null,handVisible=true,viewOwner=null,toastTimer,actionRunning=false,pendingChoice=null;
 let practiceRecording=null;
-function recordingFor(g,id){const ownerId=currentUser?.id;return new PracticeRecording(g,{...(id?{id}:{}),storage,key:KEY+':recording',request:(route,body,signal)=>{if(!ownerId||currentUser?.id!==ownerId)throw Error('登录已变化，请重新打开自己的练习存档。');return accountRequest(route,body,signal);},onWarning:toast});}
+function recordingFor(g,id){const ownerId=currentUser?.id;return new PracticeRecording(g,{...(id?{id}:{}),storage,key:KEY+':recording',request:(route,body,signal)=>{if(!ownerId||currentUser?.id!==ownerId)throw Error('登录已变化，请重新打开自己的练习存档。');return accountRequest(route,body,signal);},onWarning:toast,onRecovered:()=>{if(practiceRecording?.game===game)persist();}});}
 function savedPractice(){const {recordingId,...state}=structuredClone(saved);const g=new Game(state);return {g,recordingId};}
 let online=null,roomView=null,roomChoiceId=null,roomErrorId=null,roomSending=false,roomWasConnected=false;
 const roomTurnTracker=new RoomTurnTracker();
@@ -231,7 +231,7 @@ async function chooseUI(spec){
 async function perform(a){
  if(online){if(roomSending)return;roomSending=true;try{await roomClient.action(a);}catch(e){toast(e.message);}finally{roomSending=false;}return;}
  if(actionRunning)return;actionRunning=true;const before=game.s.current;
- try{if(practiceRecording)await practiceRecording.flush();game.check(a);practiceRecording?.journal.begin(game.s.current,a);if(practiceRecording)await practiceRecording.flush();await game.act(a,choose);practiceRecording?.journal.result();selected=null;handVisible=true;persist();await practiceRecording?.tryFlush();root.innerHTML='';render();if(game.s.phase==='finished'){actionRunning=false;showWinner();return;}if(game.s.current!==before||viewOwner!==game.s.current)await handoff(game.s.current,game.s.phase==='setup'?'请手动选择开局宝可梦。':'回合交接已完成，抽牌已按规则结算。');render();}
+ try{if(practiceRecording)await practiceRecording.flush();game.check(a);if(practiceRecording)await practiceRecording.begin(game.s.current,a);await game.act(a,choose);practiceRecording?.journal.result();selected=null;handVisible=true;persist();await practiceRecording?.tryFlush();root.innerHTML='';render();if(game.s.phase==='finished'){actionRunning=false;showWinner();return;}if(game.s.current!==before||viewOwner!==game.s.current)await handoff(game.s.current,game.s.phase==='setup'?'请手动选择开局宝可梦。':'回合交接已完成，抽牌已按规则结算。');render();}
  catch(e){if(practiceRecording?.journal.actionId)practiceRecording.journal.result(e instanceof ActionCancelled?'cancelled':'failed',e instanceof RuleError?e.message:'操作未完成');persist();await practiceRecording?.tryFlush();pendingChoice=null;root.innerHTML='';document.body.dataset.private='false';if(e instanceof ActionCancelled){selected=null;handVisible=true;}else console.error(e);toast(e instanceof RuleError?e.message:'操作未完成：'+e.message);render();}finally{pendingChoice=null;actionRunning=false;}
 }
 async function start(){

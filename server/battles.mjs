@@ -31,7 +31,7 @@ export class Battles{
   let row=this.storage.stmt('SELECT * FROM battle_records WHERE id=?').get(id);check(row,'对局档案不存在。',404);
   for(const event of events){this.validateEvent(event);const json=JSON.stringify(event);check(Buffer.byteLength(json)<=1048576,'单条对局事件过大。',413);
    if(event.seq<=row.last_seq){const old=this.storage.stmt('SELECT event_json FROM battle_events WHERE battle_id=? AND seq=?').get(id,event.seq),a=old?JSON.parse(old.event_json):null,b=structuredClone(event);if(row.source==='browser'){if(a)delete a.observation;delete b.observation;}check(isDeepStrictEqual(a,b),'同一事件编号内容不一致，请勿在多个页面继续同一练习。',409);continue;}
-   check(event.seq===row.last_seq+1,'对局事件不连续，请先同步之前的操作。',409);check(!['finished','cancelled','interrupted'].includes(row.status),'该对局档案已经结束。',409);
+   if(event.seq!==row.last_seq+1){const error=new AuthError('对局事件不连续，请先同步之前的操作。',409);error.code='RECORDING_SEQUENCE_GAP';error.expectedSeq=row.last_seq+1;throw error;}check(!['finished','cancelled','interrupted'].includes(row.status),'该对局档案已经结束。',409);
    this.storage.stmt('INSERT INTO battle_events VALUES(?,?,?,?,?,?)').run(id,event.seq,event.type,event.seat,new Date().toISOString(),json);
    let status=event.type==='cancelled'?'cancelled':event.type==='interrupted'?'interrupted':event.state.phase==='finished'?'finished':row.status;
    this.storage.stmt('UPDATE battle_records SET last_seq=?,updated_at=?,status=? WHERE id=?').run(event.seq,new Date().toISOString(),status,id);row={...row,last_seq:event.seq,status};
@@ -45,8 +45,23 @@ export class Battles{
   if(row)check(row.owner_id===ownerId&&row.source==='browser'&&row.mode==='practice','不能写入这份对局档案。',403);
   else check(first.seq===1&&['initial','partial_start'].includes(first.type),'缺少练习开局记录。');
   // Rebuild visible input from the submitted snapshot instead of trusting hidden input.
-  const normalized=events.map(e=>{const copy=structuredClone(e);delete copy.observation;if(e.seat===0||e.seat===1){copy.observation=recordingObservation(new Game(e.state),e.seat,e.spec);if(e.type!=='action')copy.observation.legalActions=[];}return copy;});
+  const normalized=events.map(e=>{const copy=structuredClone(e);delete copy.observation;if(e.seat===0||e.seat===1)copy.observation=recordingObservation(new Game(e.state),e.seat,e.spec,{includeActions:e.type==='action'});return copy;});
   return this.storage.transaction(()=>{if(!row)this.create({id,mode:'practice',source:'browser',ownerId,participants:[ownerId,ownerId],partial:first.type==='partial_start'});return this.append(id,normalized,true);});
+ }
+ async recoverPractice(ownerId,{previousId,id,expectedSeq,event}){
+  await this.ready;check(uuid(previousId)&&uuid(id)&&id!==previousId&&Number.isSafeInteger(expectedSeq)&&expectedSeq>1,'练习续记请求无效。');this.validateEvent(event);check(event.seq===1&&event.type==='partial_start'&&event.seat===null&&event.source==='rule'&&event.setup?.recoveredFrom===previousId,'缺少有效的练习恢复点。');check(Buffer.byteLength(JSON.stringify(event))<=1048576,'恢复点过大。',413);
+  return this.storage.transaction(()=>{
+   const removed=this.deleted(previousId);if(removed){check(removed.owner_id===ownerId&&removed.source==='browser','不能续记这份对局档案。',403);return this.discarded(previousId,[event]);}
+   const old=this.storage.stmt('SELECT * FROM battle_records WHERE id=?').get(previousId);check(old?.owner_id===ownerId&&old.source==='browser'&&old.mode==='practice','不能续记这份对局档案。',403);
+   const removedContinuation=this.deleted(id);if(removedContinuation){check(removedContinuation.owner_id===ownerId&&removedContinuation.source==='browser','练习恢复点归属无效。',403);return this.discarded(id,[event]);}
+   const existing=this.storage.stmt('SELECT * FROM battle_records WHERE id=?').get(id);
+   if(existing){check(existing.owner_id===ownerId&&existing.source==='browser'&&existing.mode==='practice'&&!existing.initial_complete,'练习恢复点归属无效。',403);return this.append(id,[event],true);}
+   check(old.last_seq+1===expectedSeq&&['active','partial'].includes(old.status),'原记录已经变化，请刷新后继续练习。',409);
+   const last=JSON.parse(this.storage.stmt('SELECT event_json FROM battle_events WHERE battle_id=? AND seq=?').get(previousId,old.last_seq).event_json);
+   this.append(previousId,[{seq:expectedSeq,type:'interrupted',at:new Date().toISOString(),seat:null,source:'rule',actionId:null,state:last.state,logs:[],random:[],message:'浏览器记录存在缺失，已从当前局面另建不完整续记。',recovery:{continuedAs:id,missingFrom:expectedSeq}}],true);
+   this.storage.stmt('UPDATE battle_records SET initial_complete=0 WHERE id=?').run(previousId);
+   this.create({id,mode:'practice',source:'browser',ownerId,participants:[ownerId,ownerId],partial:true});return this.append(id,[event],true);
+  });
  }
  list(limit=100){return this.storage.stmt('SELECT id,mode,source,started_at,updated_at,status,last_seq,initial_complete FROM battle_records ORDER BY started_at DESC,id LIMIT ?').all(limit);}
  get(id){const record=this.storage.stmt('SELECT * FROM battle_records WHERE id=?').get(id);check(record,'对局档案不存在。',404);return {version:1,...record,participants:JSON.parse(record.participants_json),events:this.storage.stmt('SELECT event_json FROM battle_events WHERE battle_id=? ORDER BY seq').all(id).map(e=>JSON.parse(e.event_json))};}
