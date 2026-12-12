@@ -20,7 +20,10 @@ export function newBattleId(){if(crypto.randomUUID)return crypto.randomUUID();co
 function legalActions(g,seat){
  if(g.s.phase==='finished')return [];if(g.s.phase!=='setup'&&g.s.current!==seat)return [{type:'concede'}];
  return [...battleActionCandidates(g,seat),{type:'concede'}].flatMap(a=>{
-  if(a.type!=='attack'||g.s.phase!=='play'||!g.p(seat).active)return [a];const attack=g.attackFor(a.index);
+  if(a.type!=='attack'||g.s.phase!=='play')return [a];
+  // Neither attacks nor copied attacks exist until both mandatory promotions finish.
+  if(!g.p(seat).active||!g.p(1-seat).active||a.id!==g.p(seat).active.id)return [];
+  const attack=g.attackFor(a.index);
   if(attack?.effect==='copy')return g.copyOptions().map(o=>({...a,copyIndex:o.index}));
   if(attack?.effect==='nightJoker')return g.nightOptions().map(o=>({...a,nightId:o.id}));return [a];
  }).filter(a=>{try{if(a.type==='concede')g.check(a);else g.s.phase==='setup'?g.checkSetup(a,seat):g.check(a);return true;}catch{return false;}});
