@@ -5,6 +5,7 @@ import {survivalFacts,acquiredCardUseFacts} from './ai-facts.mjs';
 import {attackEnergyCosts} from './ai-energy-costs.mjs';
 import {evolutionTargetFacts} from './ai-evolution.mjs';
 import {attachmentTargetFacts} from './ai-attachments.mjs';
+import {opponentNextTurnFacts,compactOpponentThreats} from './ai-opponent-threats.mjs';
 
 const cardInfo=c=>c?.hidden?{hidden:true}:c?.key?{key:c.key,name:def(c).name,kind:def(c).kind,...(def(c).kind==='energy'?{energyType:def(c).energy,basic:!!def(c).basic}:{})}:null;
 const tally=cards=>cards.reduce((counts,c)=>(counts[c.key]=(counts[c.key]||0)+1,counts),{});
@@ -44,9 +45,9 @@ export function observation(r,seat,choice=null,actionContext=null){
  });
  remember(s.stadium?.card);knownDeckTop.cards.forEach(remember);choice?.options?.forEach(o=>{remember(o.card);o.mon?.stack?.forEach(remember);});choice?.view?.forEach(remember);
  const cardRules=Object.fromEntries([...keys].sort().map(key=>{const c=CARDS[key];return [key,{...cardSummary(key),type:c.type,hp:c.hp,retreat:c.retreat,ex:c.ex,tera:c.tera,text:c.text,ability:c.ability,attacks:c.attacks?.map(a=>({name:a.name,cost:a.cost,costText:costText(a.cost),printedDamage:a.damage,text:a.text,effect:a.effect}))}];}));
- const acquired=choice?.title.startsWith('派帕：选择最多1张'),evolution=choice?evolutionTargetFacts(g,seat,choice,actionContext?.action):null,attachment=choice?attachmentTargetFacts(g,seat,choice,actionContext):null;
+ const acquired=choice?.title.startsWith('派帕：选择最多1张'),evolution=choice?evolutionTargetFacts(g,seat,choice,actionContext?.action):null,attachment=choice?attachmentTargetFacts(g,seat,choice,actionContext):null,opponentNextTurn=opponentNextTurnFacts(g,seat);
  return {seat,phase:s.phase,turn:s.turn,current:s.current,first:s.first,setupDone:s.setupDone,phaseRules:phaseRules(s.phase,g,seat,!!choice),survival:survivalFacts(g,seat),ownDeck:ownDeckInfo({name:p.name,list:p.deckList}),knownResources:knownResources(g,seat),knownDeckTop,players,stadium:cardInfo(s.stadium?.card),
- recentLogs:s.logs.filter(l=>!/^\[AI(?:决策|调用)/.test(l.text)).slice(-12).map(l=>l.text),cardRules,
+ recentLogs:s.logs.filter(l=>!/^\[AI(?:决策|调用)/.test(l.text)).slice(-12).map(l=>l.text),cardRules,...(opponentNextTurn?{opponentNextTurn}:{}),
  ...(choice?{choice:{title:choice.title,min:choice.min,max:choice.max,energyCost:choice.energyCost,backHelp:choice.backHelp,...(evolution?{evolutionComparison:evolution}:{}),...(attachment?{attachmentComparison:attachment}:{}),...(acquired?{useFactsScope:'选项的useFacts仅说明取得后从手牌使用的效果及按当前资源能否使用；本次选卡不会自动执行它，后续结算可能改变条件。'}:{}),options:choice.options.map(o=>({id:o.id,label:o.label,hint:o.hint,card:cardInfo(o.card),mon:o.mon?monInfo(g,o.mon):undefined,energyUnits:o.energyUnits,...(acquired&&o.card&&!o.card.hidden?{useFacts:acquiredCardUseFacts(g,seat,o.card)}:{})})),view:choice.view?.map(cardInfo)}}:{})};
 }
 
@@ -95,6 +96,7 @@ export function compactObservation(observation){
 // Only the wire request is compressed. Engine observations and training archives
 // retain their complete facts. No candidate, selectable ID or tactical option is cut.
 function compactPlayObservation(obs){
+ if(obs.opponentNextTurn)obs.opponentNextTurn=compactOpponentThreats(obs.opponentNextTurn);
  const detailed=new Set(),remember=c=>{if(c?.key)detailed.add(c.key);};
  for(const p of obs.players){p.hand?.forEach(remember);for(const m of [p.active,...p.bench].filter(Boolean)){remember(m.card);m.energies.forEach(remember);remember(m.tool);}}
  remember(obs.stadium);obs.knownDeckTop?.cards.forEach(remember);for(const o of obs.choice?.options||[])remember(o.card);obs.choice?.view?.forEach(remember);
