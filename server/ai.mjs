@@ -8,7 +8,7 @@ import {AIDecisionHistory} from './ai-history.mjs';
 import {decisionTask,candidateFacts,validSelectionShape} from './ai-decisions.mjs';
 
 export class AIPlayers{
- constructor(rooms,{client=new OllamaClient(),report=metrics=>console.info('[AI调用]',JSON.stringify(metrics))}={}){this.rooms=rooms;this.client=client;this.report=report;this.entries=new Map();this.closed=false;}
+ constructor(rooms,{client=new OllamaClient(),report=metrics=>console.info('[AI调用]',JSON.stringify(metrics)),reportDiscard=event=>console.info('[AI结果丢弃]',JSON.stringify(event))}={}){this.rooms=rooms;this.client=client;this.report=report;this.reportDiscard=reportDiscard;this.entries=new Map();this.closed=false;}
  create(player,humanDeck,botDeck){
   const seat=this.rooms.create(player),r=this.rooms.get(seat.code);
   try{
@@ -36,6 +36,7 @@ export class AIPlayers{
  }
  rememberPlan(e,decision){const plan=decision.value?.plan;if(decision.source==='千问模型'&&typeof plan==='string'&&plan.length<=AI_PLAN_LIMIT)e.plan=plan.trim()?{text:plan.trim(),turn:e.r.game?.s.turn??0,phase:e.r.game?.s.phase||e.r.phase}:null;}
  record(e,decision,label){const m=decision.metrics;e.r.game.log(`[AI决策·${decision.source}] ${label}${decision.reason?'；'+decision.reason:''}${m?`；调用${m.callId} 输入${m.inputChars??0}字${m.inputTokens===undefined?'':`/${m.inputTokens} tokens`}，耗时${m.elapsedMs}ms`:''}。`);}
+ discarded(decision,step,reason){try{this.reportDiscard({callId:decision.metrics?.callId,step,reason});}catch{/* Diagnostics must not affect a later decision. */}}
  async pump(e){
   if(this.terminal(e)||e.running)return;e.running=true;const r=e.r,seat=e.seat;
   try{
@@ -69,11 +70,12 @@ export class AIPlayers{
    if(!actions.length){e.paused=true;this.status(e,'error','AI 当前没有可执行的操作，可取消对局后重试。');return;}
    const candidates=actions.map((action,i)=>({id:`a${i}`,action,description:actionDescription(r.game,action,seat),...candidateFacts(r.game,action,seat),...(action.type==='attack'?{preview:r.game.previewAttack(action.index,null,action.copyIndex??null,action.nightId??null)}:{})}));
    const fallback=()=>{let pool=actions;if(e.count>=24&&r.game.s.phase==='play')pool=actions.filter(a=>['attack','end'].includes(a.type));const best=rankActions(r,seat,pool)[0];if(!best)throw Error('没有可执行的回退动作');const chosen=candidates.find(c=>c.action===best.action),action=best.action.type==='attack'?attackPlan(r.game,seat,best.action).action:best.action;return {actionId:chosen.id,fallbackAction:action};};
-   this.status(e,Date.now()<e.fallbackUntil?'fallback':'thinking',Date.now()<e.fallbackUntil?'模型暂不可用，AI 使用规则策略继续':'AI 正在思考…');const revision=r.revision,game=r.game;
+   this.status(e,Date.now()<e.fallbackUntil?'fallback':'thinking',Date.now()<e.fallbackUntil?'模型暂不可用，AI 使用规则策略继续':'AI 正在思考…');const game=r.game,phase=game.s.phase,revision=phase==='setup'?r.setupRevisions[seat]:r.revision;
    const schema={type:'object',properties:{actionId:{type:'string',enum:candidates.map(c=>c.id)}},required:['actionId'],additionalProperties:false};
    const obs={...observation(r,seat),decisionTask:decisionTask('action'),candidates:candidates.map(({action,...candidate})=>candidate)};
    const decision=await this.decision(e,obs,schema,fallback,x=>x&&candidates.some(c=>c.id===x.actionId));
-   if(this.terminal(e)||r.game!==game||r.revision!==revision)return;
+   const stale=this.terminal(e)?'battle_ended':r.game!==game?'game_replaced':r.phase!=='battle'||game.s.phase!==phase?'phase_changed':r.busy||r.pending?'effect_pending':phase==='setup'?(game.s.setupDone[seat]?'already_ready':r.setupRevisions[seat]!==revision?'own_setup_changed':null):r.revision!==revision?'room_revision_changed':null;
+   if(stale){this.discarded(decision,'action',stale);return;}
    this.rememberPlan(e,decision);
    const chosen=candidates.find(c=>c.id===decision.value.actionId),action=decision.source==='规则回退'?decision.value.fallbackAction:chosen.action;
    const played=r.game.p(seat).hand.find(c=>c.id===action.id);e.actionContext={action,cardId:played?.id,cardKey:played?.key};if(decision.source==='规则回退')e.count++;e.inflight=actionKey(action);
