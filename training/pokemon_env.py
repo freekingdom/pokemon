@@ -55,6 +55,9 @@ class PokemonEnv:
     def final_view(self, seat, env_id=0):
         return self._call("final_view", envId=env_id, seat=seat)
 
+    def truncate(self, reason="policy_loop", env_id=0):
+        return self._call("truncate", envId=env_id, reason=reason)
+
     def baseline(self, kind="random", env_id=0):
         return self._call("baseline", envId=env_id, kind=kind)
 

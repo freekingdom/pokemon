@@ -25,7 +25,7 @@ def atomic_json(path,data):
 def save_checkpoint(path,model,optimizer,encoder,config,progress):
     path=Path(path)
     path.parent.mkdir(parents=True,exist_ok=True)
-    state={'formatVersion':1,'encoder':encoder.metadata,'config':config,'progress':progress,
+    state={'formatVersion':2,'encoder':encoder.metadata,'config':config,'progress':progress,
            'model':model.state_dict(),'optimizer':optimizer.state_dict(), 'torch_rng':torch.get_rng_state()}
     fd,name=tempfile.mkstemp(prefix='.'+path.name,dir=path.parent)
     os.close(fd)
@@ -39,8 +39,8 @@ def save_checkpoint(path,model,optimizer,encoder,config,progress):
 
 def load_checkpoint(path,encoder,model=None,optimizer=None,restore_rng=False):
     data=torch.load(path,map_location='cpu',weights_only=True)
-    if data.get('formatVersion')!=1 or data.get('encoder')!=encoder.metadata:
-        raise ValueError('Checkpoint rules/card vocabulary/encoder mismatch; use matching project code')
+    if data.get('formatVersion')!=2 or data.get('encoder')!=encoder.metadata:
+        raise ValueError('Checkpoint incompatible with history/feedback schema v2. Keep old runs unchanged; use matching old code or start a new run directory.')
     if model is not None:
         model.load_state_dict(data['model'],strict=True)
     if optimizer is not None:

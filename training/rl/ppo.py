@@ -14,18 +14,21 @@ class Transition:
     transaction_id: str
     advantage: float=0.0
     returns: float=0.0
+    reward: float=0.0
+    outcome: str='pending'
 
 
 def finish_trajectory(records,reward,bootstrap=0.0,gamma=1.0,lam=0.95):
-    """Only the learner's final decision receives the terminal zero-sum reward.
+    """Combine explicit per-decision feedback and the final learning reward.
 
     gamma=1 avoids preferring tactics merely because they require fewer target
-    choices. External truncations bootstrap and never become a synthetic loss.
+    choices. External limits bootstrap; diagnostic loops instead receive their
+    explicit failure target without pretending the opponent won the game.
     """
     next_value,advantage=bootstrap,0.0
     for i in reversed(range(len(records))):
         row=records[i]
-        immediate=reward if i==len(records)-1 else 0.0
+        immediate=row.reward+(reward if i==len(records)-1 else 0.0)
         delta=immediate+gamma*next_value-row.value
         advantage=delta+gamma*lam*advantage
         row.advantage=advantage

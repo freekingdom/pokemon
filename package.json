@@ -8,7 +8,7 @@
     "backup": "node tools/backup-sqlite.mjs",
     "train:batch": "node tools/run-training-batch.mjs",
     "train:env": "node tools/training-env.mjs",
-    "test:ppo": "python3 -B -m unittest discover -s tests -p test_training_ppo.py",
+    "test:ppo": "python3 -B -m unittest discover -s tests -p 'test_training*.py'",
     "dev": "node server.mjs",
     "start": "python3 launcher.py",
     "build": "node tools/build-card-images.mjs && node tools/build-card-prints.mjs && node tools/update-cache-version.mjs",

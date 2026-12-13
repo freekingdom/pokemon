@@ -17,7 +17,8 @@ def validate_config(c):
     ranges={'seed':(0,2**31-1),'threads':(1,8),'envs':(1,8),'max_steps':(8,100000),
             'max_turns':(1,10000),'total_steps':(1,100000000),'rollout_steps':(2,65536),
             'hidden':(32,1024),'embedding':(8,128),'epochs':(1,20),'minibatch_size':(2,4096),
-            'eval_every':(0,10000),'eval_games_per_case':(1,1000)}
+            'eval_every':(0,10000),'eval_games_per_case':(1,1000),'loop_review_after':(3,32),
+            'loop_stop_after':(4,64),'trace_top_k':(0,256)}
     for key,(lo,hi) in ranges.items():
         if type(c.get(key)) is not int or not lo<=c[key]<=hi:
             raise ValueError(f'{key} must be an integer in [{lo}, {hi}]')
@@ -29,3 +30,12 @@ def validate_config(c):
             raise ValueError(f'Invalid {key}')
     if c.get('device') not in ('cpu','mps','auto'):
         raise ValueError('Invalid device')
+    if c['loop_stop_after']<=c['loop_review_after']:
+        raise ValueError('loop_stop_after must exceed loop_review_after')
+    for key in ('loop_penalty','loop_penalty_cap'):
+        if type(c.get(key)) not in (int,float) or not 0<=c[key]<=1:
+            raise ValueError(f'Invalid {key}')
+    if c['loop_penalty']>c['loop_penalty_cap']:
+        raise ValueError('loop_penalty exceeds its episode cap')
+    if type(c.get('loop_failure_return')) not in (int,float) or not -1<=c['loop_failure_return']<0:
+        raise ValueError('loop_failure_return must be in [-1,0)')

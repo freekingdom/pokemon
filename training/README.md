@@ -50,7 +50,7 @@ try {
 | `observation.knownDeckTop` | 该玩家通过合法效果已知的牌顶，不是实际牌库顺序 |
 | `decision` | 下一次合法动作或效果选择；结束后为 null |
 | `rewards` | 双方即时奖励 `[A, B]`，正常步骤为0，真实终局胜者+1、败者-1，平局为0 |
-| `terminated`, `truncated` | 真实结束，或达到环境上限 |
+| `terminated`, `truncated` | 真实结束，或环境上限／显式循环诊断停止 |
 | `info` | 种子、先攻、胜负、截断原因及当前玩家自己的动作上下文 |
 
 对手手牌、双方牌库与奖赏身份始终遮蔽；准备阶段对手摆放也遮蔽。全牌库检索时只显示规则允许选择的卡，候选按卡牌类型排序并重新编号，不透露原牌库顺序。确实由卡牌效果揭示的顺序保留。不要把数据库原始双边隐藏快照拼进策略输入。
@@ -76,6 +76,8 @@ await env.step({decisionId: packet.decision.id,
 
 `maxSteps` 统计动作和效果子步骤，`maxTurns` 对照规则引擎全局回合号。若在动作尚未完成时触发限制，环境取消回调并回滚整个未完成动作，标记 `info.interruptedAction`；该末步不是成功结算样本，训练时应保留截断标记，不当作胜利或失败示范。`close()` 与重新 `reset()` 同样释放等待中的选择。每个环境操作应串行等待，不要同时对同一环境调用 `step/reset/close`。
 
+`info.lastActionResult` 提供最近结算的引擎动作编号、所属方、类型和 `completed/cancelled/failed/interrupted` 状态，不含卡牌身份。取消不能当作使用成功。`truncate('policy_loop')` 可显式停止持续循环的采样，同样回滚待完成动作，保持游戏奖励0和无胜负；不修改网页对战规则。PPO适配器维护最近12次自身选择和相同可见局面的重复次数，并单独处理循环失败反馈与普通时间截断bootstrap，详情见 [反馈与评测轨迹](PPO_STAGE1.md#4-策略与合法性)。环境本身不执行战术惩罚或替策略选下一步。
+
 ## 向量与 Python 接口
 
 `TrainingBatch({size, maxSteps, maxTurns})` 提供 `reset({seed,...})`、`step([{envId,selection},...])` 和 `close()`。重置时每个环境使用 `seed + envId`（32位回绕）。每个批次可只推进部分环境，每个环境最多一个命令；返回各环境自己的 transition 或 error，某个选择错误不会阻塞其他环境。结束的环境可单独通过 `batch.envs[id].reset()` 重开。
@@ -95,8 +97,8 @@ with PokemonEnv(size=8, max_steps=1000, max_turns=200) as env:
                   'actionId': candidate['id']}, env_id=0)
 ```
 
-Python 还提供 `reset/observe/batch_step/catalog`，按上述同一协议返回字典。桥接是同步接口，单个实例应由一个调用者使用；多进程各自创建实例。局面传输使用 JSONL，RPC错误不当作环境奖励。
+Python 还提供 `reset/observe/batch_step/catalog/truncate`，按上述同一协议返回字典。桥接是同步接口，单个实例应由一个调用者使用；多进程各自创建实例。局面传输使用 JSONL，RPC错误不当作环境奖励。
 
-其他语言可直接启动 `node tools/training-env.mjs`，通过 stdin/stdout 每行一条 JSON 通信。不要用带启动横幅的 `npm run` 输出作为 RPC流。命令为 `configure`、`catalog`、`reset`、`observe`、`step`、`batch_reset`、`batch_step`、`baseline`、`final_view`、`close`、`shutdown`；请求带 `requestId`，响应回传同一编号以及 `result` 或 `error.message`。配置参数用 `options`，单环境选择用 `envId/selection`，向量选择用 `commands`。stdin关闭时自动释放所有环境。
+其他语言可直接启动 `node tools/training-env.mjs`，通过 stdin/stdout 每行一条 JSON 通信。不要用带启动横幅的 `npm run` 输出作为 RPC流。命令为 `configure`、`catalog`、`reset`、`observe`、`step`、`truncate`、`batch_reset`、`batch_step`、`baseline`、`final_view`、`close`、`shutdown`；请求带 `requestId`，响应回传同一编号以及 `result` 或 `error.message`。配置参数用 `options`，单环境选择用 `envId/selection`，向量选择用 `commands`，`truncate` 只接受诊断原因 `reason: 'policy_loop'`。stdin关闭时自动释放所有环境。
 
 `catalog.rulesFingerprint` 标记当前引擎、卡牌、训练协议和基线规则版本。每个观察的 `fieldFacts` 提供公开场上的实际HP、撤退费用、能量池及招式费用缺口，不包含战术评分。`baseline(kind, env_id)` 只根据该环境当前玩家的同一遮蔽观察返回可提交选择；`kind` 为 `random` 或 `fallback`，同局同方保持独立、可复现的随机流，重开后重置。`final_view(seat, env_id)` 仅在真实终局或截断后提供指定玩家自己的视角，供零和奖励归属和截断价值估计使用，不能在实时对局窥看另一方手牌。`info.engineActionId` 关联一个引擎动作及其效果选择，用于在截断回滚时排除整个未完成动作的训练子步骤。

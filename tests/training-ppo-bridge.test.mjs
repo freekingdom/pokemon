@@ -36,3 +36,12 @@ test('baseline RPC returns seeded legal selections and final-view errors never e
  const rows=execFileSync(process.execPath,['tools/training-env.mjs'],{input:requests.map(r=>JSON.stringify(r)).join('\n')+'\n',encoding:'utf8',timeout:10000}).trim().split('\n').map(JSON.parse);
  assert.equal(rows[1].result.actionId,rows[4].result.actionId);assert.ok(rows[2].error);assert.match(rows[5].result.rulesFingerprint,/^[a-f0-9]{64}$/);assert.equal(trainingCatalog().rulesFingerprint,rows[5].result.rulesFingerprint);
 });
+
+test('diagnostic truncation RPC is explicit, bounded to its environment and keeps actual rewards zero',()=>{
+ const requests=[{requestId:1,command:'configure',options:{size:2}},
+  {requestId:2,command:'batch_reset',options:{seed:100}},
+  {requestId:3,command:'truncate',envId:0,reason:'policy_loop'},
+  {requestId:4,command:'observe',envId:1},{requestId:5,command:'shutdown'}];
+ const rows=execFileSync(process.execPath,['tools/training-env.mjs'],{input:requests.map(r=>JSON.stringify(r)).join('\n')+'\n',encoding:'utf8',timeout:10000}).trim().split('\n').map(JSON.parse);
+ assert.equal(rows[2].result.info.reason,'policy_loop');assert.equal(rows[2].result.info.winner,null);assert.deepEqual(rows[2].result.rewards,[0,0]);assert.equal(rows[2].result.terminated,false);assert.equal(rows[3].result.truncated,false);assert.ok(rows[3].result.decision);
+});

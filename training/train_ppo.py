@@ -16,6 +16,7 @@ from .rl.rollout import Collector,lineup
 from .rl.config import load_config,validate_config
 from .rl.checkpoint import atomic_json,save_checkpoint,load_checkpoint
 from .rl.evaluation import evaluate
+from .rl.traces import TraceWriter
 
 
 def main(argv=None):
@@ -84,7 +85,7 @@ def main(argv=None):
         if previous.get('encoder')!=encoder.metadata or previous.get('runId')!=progress.get('runId'):
             raise ValueError('Output directory belongs to another training run or rules/encoder version')
     atomic_json(manifest,{'config':cfg,'encoder':encoder.metadata,'networkParameters':sum(p.numel() for p in model.parameters()),
-                          'runId':progress.get('runId'),'reward':'terminal +1/-1, draw 0; no tactical shaping','device':device})
+                          'runId':progress.get('runId'),'reward':'game terminal +1/-1; repeated no-progress feedback and explicit policy-loop failure; no tactical bonuses','device':device})
     optimizer=PPO(model,cfg,device)
     if loaded:
         optimizer.optimizer.load_state_dict(loaded['optimizer'])
@@ -93,6 +94,8 @@ def main(argv=None):
     start=time.monotonic()
     try:
         with PokemonEnv(size=cfg['envs'],max_steps=cfg['max_steps'],max_turns=cfg['max_turns']) as env:
+            if env.catalog()['rulesFingerprint']!=encoder.catalog['rulesFingerprint']:
+                raise ValueError('Rules changed before rollout; use a consistent checkout')
             collector=Collector(env,encoder,model,cfg,device,progress['nextEpisode'])
             while progress['steps']<cfg['total_steps']:
                 records,episodes=collector.collect(min(cfg['rollout_steps'],cfg['total_steps']-progress['steps']))
@@ -100,7 +103,9 @@ def main(argv=None):
                 progress.update(steps=progress['steps']+len(records),updates=progress['updates']+1,
                                 episodes=progress['episodes']+len(episodes),nextEpisode=collector.episode_index)
                 metrics.update(progress=progress.copy(),elapsedSeconds=time.monotonic()-start,
-                               rolloutEpisodes=len(episodes),rolloutTruncated=sum(e['truncated'] for e in episodes))
+                               rolloutEpisodes=len(episodes),rolloutTruncated=sum(e['truncated'] for e in episodes),
+                               rolloutPolicyLoops=sum(e['reason']=='policy_loop' for e in episodes),
+                               loopPenalty=sum(e['appliedLoopPenalty'] for e in episodes))
                 checkpoint=output/'checkpoints'/f"{progress['steps']:09d}.pt"
                 save_checkpoint(checkpoint,model,optimizer.optimizer,encoder,cfg,progress)
                 save_checkpoint(output/'latest.pt',model,optimizer.optimizer,encoder,cfg,progress)
@@ -113,7 +118,10 @@ def main(argv=None):
                     with PokemonEnv(max_steps=cfg['max_steps'],max_turns=cfg['max_turns']) as evaluation_env:
                         if evaluation_env.catalog()['rulesFingerprint']!=encoder.catalog['rulesFingerprint']:
                             raise ValueError('Rules changed while training; stop and use a consistent checkout')
-                        report=evaluate(evaluation_env,encoder,model,cfg,cfg['eval_games_per_case'],device=device)
+                        trace_path=output/'evaluations'/f"{progress['steps']:09d}.trace.jsonl"
+                        with TraceWriter(trace_path) as trace:
+                            report=evaluate(evaluation_env,encoder,model,cfg,cfg['eval_games_per_case'],device=device,trace_sink=trace)
+                        report['traceFile']=trace_path.name
                     atomic_json(output/'evaluations'/f"{progress['steps']:09d}.json",report)
                     print(json.dumps({'evaluation':report['byOpponent'],'steps':progress['steps']}),flush=True)
     except KeyboardInterrupt:

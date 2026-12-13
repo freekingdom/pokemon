@@ -16,6 +16,7 @@ for await(const line of input){
    case 'reset':result=await env().reset(request.options);for(const key of baselines.keys())if(key.startsWith(envId+':'))baselines.delete(key);break;
    case 'observe':result=env().observe();break;
    case 'final_view':result=env().finalView(request.seat);break;
+   case 'truncate':result=await env().truncate(request.reason);break;
    case 'baseline':{const packet=env().observe(),kind=request.kind||'random',key=`${envId}:${packet.episode}:${packet.player}:${kind}`;if(!baselines.has(key))baselines.set(key,baselineAgent(kind,(packet.info.seed+packet.player*100003)>>>0));result=baselines.get(key)(packet);break;}
    case 'step':result=await env().step(request.selection);break;
    case 'batch_reset':result=await batch.reset(request.options);baselines.clear();break;

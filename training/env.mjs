@@ -15,7 +15,7 @@ const actionFeature=(g,seat,a)=>{const c=g.p(seat).hand.find(c=>c.id===a.id),m=[
 // This class never starts a server, reads accounts/SQLite, calls a model, or
 // silently chooses a target. Its game and pending engine callbacks are private.
 export class TrainingEnv{
- #game;#seed;#pending=null;#task=null;#error=null;#waiters=[];#locked=false;#closed=false;#ending=false;#episode=0;#index=0;#steps=0;#truncated=false;#interrupted=false;#reason='';#context=null;#limits;#decision=null;
+ #game;#seed;#pending=null;#task=null;#error=null;#waiters=[];#locked=false;#closed=false;#ending=false;#episode=0;#index=0;#steps=0;#truncated=false;#interrupted=false;#reason='';#context=null;#limits;#decision=null;#lastResult=null;
  constructor({maxSteps=1000,maxTurns=200}={}){this.#limits={maxSteps:integer(maxSteps,1,100000,'maxSteps'),maxTurns:integer(maxTurns,1,10000,'maxTurns')};}
  #notify(){for(const done of this.#waiters.splice(0))done();}
  async #wait(){while(this.#task&&!this.#pending)await new Promise(resolve=>this.#waiters.push(resolve));if(this.#error){const e=this.#error;this.#error=null;throw e;}}
@@ -23,15 +23,16 @@ export class TrainingEnv{
  #choose(spec){return new Promise((resolve,reject)=>{this.#pending={spec,resolve,reject};this.#notify();});}
  #run(action,seat){
   this.#context={seat,action,decisionIndex:this.#index,cardId:action.type==='play'?action.id:null,cardKey:this.#game.p(seat).hand.find(c=>c.id===action.id)?.key||[this.#game.p(seat).active,...this.#game.p(seat).bench].find(m=>m?.id===action.id)?.stack.at(-1).key};
-  const s=this.#game.s;if(s.phase==='setup'&&(action.type!=='ready'||!s.setupDone[1-seat])){this.#game.setupAction(action,seat);return;}
+  const context=this.#context,result=status=>{this.#lastResult={id:`${this.#episode}:${context.decisionIndex}`,seat,status,type:action.type};};
+  const s=this.#game.s;if(s.phase==='setup'&&(action.type!=='ready'||!s.setupDone[1-seat])){this.#game.setupAction(action,seat);result('completed');return;}
   if(s.phase==='setup')s.current=seat;
-  this.#task=this.#game.act(action,spec=>this.#choose(spec)).catch(error=>{if(!this.#ending&&!(error instanceof ActionCancelled))this.#error=error;}).finally(()=>{this.#pending=null;this.#task=null;this.#notify();});
+  this.#task=this.#game.act(action,spec=>this.#choose(spec)).then(()=>result('completed')).catch(error=>{result(this.#ending?'interrupted':error instanceof ActionCancelled?'cancelled':'failed');if(!this.#ending&&!(error instanceof ActionCancelled))this.#error=error;}).finally(()=>{this.#pending=null;this.#task=null;this.#notify();});
  }
  #actor(){if(this.#pending)return this.#pending.spec.owner;const s=this.#game.s;return s.phase==='setup'?(s.setupDone[0]?1:0):s.current;}
  #packet(observer=null){
   const g=this.#game,s=g.s,terminated=s.phase==='finished',done=terminated||this.#truncated,seat=observer??this.#actor(),state=visibleBattleState({...s,logs:s.logs.slice(-12)},seat);
   const rewards=terminated?[0,1].map(i=>s.winner==='tie'?0:s.winner===i?1:-1):[0,0];
-  const base={episode:this.#episode,steps:this.#steps,player:seat,observation:{state,knownDeckTop:g.deckKnowledge.facts(seat),fieldFacts:trainingFieldFacts(g,seat)},rewards,terminated,truncated:this.#truncated,info:{seed:this.#seed,first:s.first,reason:done?(this.#reason||s.reason):'',winner:terminated?s.winner:null,...(this.#context?{engineActionId:`${this.#episode}:${this.#context.decisionIndex}`} :{}),...(this.#interrupted?{interruptedAction:true}:{}),...(this.#context?.seat===seat?{actionContext:structuredClone(this.#context)}:{})}};
+  const base={episode:this.#episode,steps:this.#steps,player:seat,observation:{state,knownDeckTop:g.deckKnowledge.facts(seat),fieldFacts:trainingFieldFacts(g,seat)},rewards,terminated,truncated:this.#truncated,info:{seed:this.#seed,first:s.first,reason:done?(this.#reason||s.reason):'',winner:terminated?s.winner:null,...(this.#lastResult?{lastActionResult:{...this.#lastResult}}:{}),...(this.#context?{engineActionId:`${this.#episode}:${this.#context.decisionIndex}`} :{}),...(this.#interrupted?{interruptedAction:true}:{}),...(this.#context?.seat===seat?{actionContext:structuredClone(this.#context)}:{})}};
   if(done){this.#decision=null;return {...base,decision:null};}
   const id=`${this.#episode}:${this.#index}`;
   if(this.#pending){
@@ -46,11 +47,16 @@ export class TrainingEnv{
  async reset({seed=1,decks=[DECKS[0].id,DECKS[1].id],first=seed%2}={}){
   if(this.#locked)throw new RuleError('An environment operation is already in progress');this.#locked=true;
   try{integer(seed,0,0xffffffff,'seed');integer(first,0,1,'first');if(!Array.isArray(decks)||decks.length!==2)throw new RuleError('Choose two decks');const selected=decks.map(deck),g=new Game(null,seededRandom(seed));g.newGame(first,selected);
-   this.#ending=true;await this.#interrupt();this.#ending=false;this.#game=g;this.#closed=false;this.#error=null;this.#seed=seed;this.#episode++;this.#index=0;this.#steps=0;this.#truncated=false;this.#interrupted=false;this.#reason='';this.#context=null;return this.#packet();
+   this.#ending=true;await this.#interrupt();this.#ending=false;this.#game=g;this.#closed=false;this.#error=null;this.#seed=seed;this.#episode++;this.#index=0;this.#steps=0;this.#truncated=false;this.#interrupted=false;this.#reason='';this.#context=null;this.#lastResult=null;return this.#packet();
   }finally{this.#locked=false;}
  }
  observe(){if(this.#locked)throw new RuleError('An environment operation is already in progress');if(!this.#game||this.#closed)throw new RuleError('Reset the environment first');return this.#packet();}
  finalView(seat){integer(seat,0,1,'seat');if(this.#locked||!this.#game||this.#closed||(!this.#truncated&&this.#game.s.phase!=='finished'))throw new RuleError('finalView requires an ended episode');return this.#packet(seat);}
+ async truncate(reason='policy_loop'){
+  if(reason!=='policy_loop')throw new RuleError('Unknown diagnostic truncation reason');
+  if(this.#locked||!this.#game||this.#closed||this.#truncated||this.#game.s.phase==='finished')throw new RuleError('Episode is not active');
+  this.#locked=true;try{this.#interrupted=!!this.#pending;this.#ending=true;await this.#interrupt();this.#ending=false;this.#truncated=true;this.#reason=reason;return this.#packet();}finally{this.#locked=false;}
+ }
  async step(selection){
   if(this.#locked)throw new RuleError('An environment operation is already in progress');this.#locked=true;
   try{
@@ -58,7 +64,7 @@ export class TrainingEnv{
    const d=this.#decision;if(!selection||selection.decisionId!==d?.id)throw new RuleError('Stale decisionId');
    if(d.kind==='action'){
     if(Object.keys(selection).some(k=>!['decisionId','actionId'].includes(k)))throw new RuleError('Unexpected action selection field');const index=typeof selection.actionId==='string'?Number(selection.actionId.match(/^a(\d+)$/)?.[1]):NaN,action=d.actions[index];if(!action||selection.actionId!==`a${index}`)throw new RuleError('Unknown actionId');
-    const seat=this.#actor();if(action.type==='concede')this.#game.finish(1-seat,`${this.#game.p(seat).name}认输`);else this.#run(action,seat);
+    const seat=this.#actor();if(action.type==='concede'){this.#context={seat,action,decisionIndex:this.#index,cardId:null};this.#game.finish(1-seat,`${this.#game.p(seat).name}认输`);this.#lastResult={id:d.id,seat,status:'completed',type:'concede'};}else this.#run(action,seat);
    }else{
     if(Object.keys(selection).some(k=>!['decisionId','operation','ids'].includes(k)))throw new RuleError('Unexpected choice selection field');const {operation='select',ids=[]}=selection,spec=d.spec;let answer;
     if(!Array.isArray(ids))throw new RuleError('ids must be an array');

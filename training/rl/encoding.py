@@ -4,8 +4,9 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 import numpy as np
+from .history import HISTORY_LENGTH,HISTORY_DIM,HISTORY_STATS_DIM,ACTION_STATS_DIM,OUTCOMES,normalized_title
 
-ENCODER_VERSION = 1
+ENCODER_VERSION = 2
 DECK_IDS = ('preset-festival', 'preset-gholdengo')
 TYPES = 'GRWLPFDMC*'
 KINDS = ('pokemon', 'supporter', 'item', 'tool', 'stadium', 'energy')
@@ -33,6 +34,8 @@ class Encoded:
     candidate_cards: np.ndarray
     candidates: np.ndarray
     mask: np.ndarray
+    recent_cards: np.ndarray
+    recent_features: np.ndarray
 
 
 class Encoder:
@@ -47,14 +50,14 @@ class Encoder:
         for key, c in catalog['cards'].items():
             self.static[self.ids[key]] = self.card_features(c, effects, abilities)
         self.board_dim = 24 + len(TYPES) * 2 + self.max_attacks * (5+2*len(TYPES))
-        self.global_dim = 35
-        self.candidate_dim = len(OPERATIONS) + 36
+        self.global_dim = 35+HISTORY_STATS_DIM
+        self.candidate_dim = len(OPERATIONS) + 36+ACTION_STATS_DIM
         code=hashlib.sha256()
-        for name in ('encoding.py','choices.py','network.py'):
+        for name in ('encoding.py','choices.py','network.py','history.py','session.py'):
             code.update(Path(__file__).with_name(name).read_bytes())
         self.metadata = {'encoderVersion': ENCODER_VERSION, 'rulesFingerprint': catalog['rulesFingerprint'],
                          'keys': self.keys, 'maxAttacks': self.max_attacks,'boardDim':self.board_dim,
-                         'globalDim':self.global_dim,'candidateDim':self.candidate_dim,'encoderCode':code.hexdigest()}
+                         'globalDim':self.global_dim,'candidateDim':self.candidate_dim,'historyLength':HISTORY_LENGTH,'encoderCode':code.hexdigest()}
         self.metadata['layoutFingerprint'] = hashlib.sha256(json.dumps(self.metadata, sort_keys=True).encode()).hexdigest()
 
     @staticmethod
@@ -76,7 +79,7 @@ class Encoder:
             raise ValueError(f'Unknown card key: {key}')
         return self.ids[key]
 
-    def encode(self, packet, controller=None):
+    def encode(self, packet, controller=None, history=None):
         state = packet['observation']['state']
         seat = packet['player']
         own, other = state['players'][seat], state['players'][1-seat]
@@ -146,7 +149,7 @@ class Encoder:
         for c in packet['observation'].get('knownDeckTop', {}).get('cards', []):
             bags[5, self.key(c)] += 1/(max(1, c['position'])*10)
         context = packet.get('info', {}).get('actionContext') or {}
-        context_card = {'key': context['cardKey']} if context.get('cardKey') else None
+        context_card = {'key': context['cardKey']} if context.get('cardKey') and (packet.get('decision') or {}).get('kind')=='choice' else None
         selected = controller.selected if controller else []
         d = packet.get('decision') or {}
         choice = d.get('choice', {})
@@ -168,6 +171,7 @@ class Encoder:
                           sum(options[i].get('energyUnits',0) for i in selected)/10,
                           float(state.get('stadium') is not None), len(options)/60,
                           float(state.get('setupDone',[False,False])[seat]), float(state.get('setupDone',[False,False])[1-seat])]
+        global_values += history.vector() if history else [0.]*HISTORY_STATS_DIM
         assert len(global_values) == self.global_dim
         if state.get('stadium'):
             bags[4, self.key(state['stadium']['card'])] += 1/60
@@ -204,17 +208,26 @@ class Encoder:
                        choice.get('min',0)/60, choice.get('max',0)/60, len(selected)/60,
                        float(valid_finish(choice, selected)) if choice else 0,
                        float(operation=='attack'), float(operation=='ability'), float(operation=='setupReturn')]
+            values += history.stats(packet,candidate) if history and token.kind=='action' else [0.]*ACTION_STATS_DIM
             assert len(values) == self.candidate_dim, len(values)
             rows.append(values)
-        title = choice.get('title','') if choice else ''
-        for p in state['players']:
-            name=p.get('name','')
-            if name and any(title.startswith(name+separator) for separator in ('：',':')):
-                title='<player>'+title[len(name):]
+        title = normalized_title(packet,choice.get('title','')) if choice else ''
         context_id = int.from_bytes(hashlib.sha256(title.encode()).digest()[:4], 'big') % 257
+        recent_cards=np.zeros((HISTORY_LENGTH,2),dtype=np.int64)
+        recent_features=np.zeros((HISTORY_LENGTH,HISTORY_DIM),dtype=np.float32)
+        events=list(history.events) if history else []
+        for row,event in enumerate(events,start=HISTORY_LENGTH-len(events)):
+            target=event.get('target') or {}
+            recent_cards[row]=[self.ids.get(event.get('sourceCardKey'),0),self.ids.get(target.get('cardKey') or (target.get('field') or {}).get('cardKey'),0)]
+            numbers=([1.]+onehot(event['kind'],OPERATIONS)+onehot(event['status'],OUTCOMES)
+                     +[min(history.serial-event['step'],32)/32,float(event['turn']==state['turn']),
+                       float(event['phase']==state['phase']),event.get('selectedCount',0)/60,
+                       float(event['status']=='cancelled')])
+            assert len(numbers)==HISTORY_DIM
+            recent_features[row]=numbers
         return Encoded(board_cards, board_tools, board_energy, board, bags, np.asarray(global_values,np.float32), context_id,
                        np.asarray(candidate_cards,np.int64).reshape(-1,3),
-                       np.asarray(rows,np.float32).reshape(-1,self.candidate_dim), np.asarray(mask,bool))
+                       np.asarray(rows,np.float32).reshape(-1,self.candidate_dim), np.asarray(mask,bool),recent_cards,recent_features)
 
 
 def valid_finish(choice, selected):

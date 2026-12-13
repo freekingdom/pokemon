@@ -51,16 +51,35 @@ test('training rejects stale and forged IDs, arbitrary command fields and invali
 });
 
 test('training cancellation, resetting and closing a pending target choice release engine callbacks and restore staged resources',async()=>{
- const env=new TrainingEnv();let p=await start(env),source=p.decision.candidates.find(c=>c.features.cardKey==='metal');p=await act(env,p,c=>c.id===source.id);assert.ok(p.decision.allowedOperations.includes('cancel'));
+ const env=new TrainingEnv();let p=await start(env),source=p.decision.candidates.find(c=>c.features.cardKey==='metal'),transaction=p.decision.id;p=await act(env,p,c=>c.id===source.id);assert.ok(p.decision.allowedOperations.includes('cancel'));
  p=await select(env,p,[],'cancel');assert.ok(p.observation.state.players[0].hand.some(c=>c.id===source.action.id));assert.equal(p.observation.state.players[0].active.energies.length,0);
+ assert.deepEqual(p.info.lastActionResult,{id:transaction,seat:0,status:'cancelled',type:'play'});
  p=await act(env,p,c=>c.action.id===source.action.id);assert.equal(p.decision.kind,'choice');p=await env.reset(resetOptions);assert.equal(p.steps,0);assert.equal(p.episode,2);
  p=await start(env);p=await act(env,p,c=>c.features.cardKey==='metal');await env.close();assert.throws(()=>env.observe(),/Reset/);await env.close();
+});
+
+test('policy-loop truncation rolls back a pending action, labels interruption and never creates a game loss',async()=>{
+ const env=new TrainingEnv();try{
+  let p=await start(env);const before=structuredClone(p.observation.state.players[0]),transaction=p.decision.id;
+  p=await act(env,p,c=>c.features.cardKey==='metal');assert.equal(p.decision.kind,'choice');
+  await assert.rejects(env.truncate('arbitrary'),/Unknown diagnostic/);assert.equal(env.observe().decision.id,p.decision.id);
+  p=await env.truncate('policy_loop');assert.equal(p.truncated,true);assert.equal(p.terminated,false);assert.equal(p.info.reason,'policy_loop');assert.equal(p.info.winner,null);assert.deepEqual(p.rewards,[0,0]);assert.equal(p.info.interruptedAction,true);
+  assert.deepEqual(p.observation.state.players[0],before);assert.deepEqual(p.info.lastActionResult,{id:transaction,seat:0,status:'interrupted',type:'play'});
+  assert.ok(env.finalView(1).observation.state.players[0].hand.every(c=>c.hidden));await assert.rejects(env.truncate(),/not active/);
+ }finally{await env.close();}
+});
+
+test('policy-loop stop at a root decision does not invent an interrupted action or overwrite its prior result',async()=>{
+ const env=new TrainingEnv();try{
+  const before=await start(env),end=await env.truncate();assert.equal(end.info.interruptedAction,undefined);assert.deepEqual(end.info.lastActionResult,before.info.lastActionResult);assert.deepEqual(end.rewards,[0,0]);assert.equal(end.info.winner,null);
+ }finally{await env.close();}
 });
 
 test('step limits truncate rather than award a win and roll back a partially resolved action',async()=>{
  const env=new TrainingEnv({maxSteps:5});try{
   const p=await start(env,{...resetOptions,seed:4});assert.equal(p.steps,4);const source=p.decision.candidates.find(c=>c.features.cardKey==='metal'),end=await act(env,p,c=>c.id===source.id);
   assert.equal(end.truncated,true);assert.equal(end.terminated,false);assert.equal(end.decision,null);assert.equal(end.info.interruptedAction,true);assert.equal(end.info.reason,'max_steps');assert.deepEqual(end.rewards,[0,0]);assert.equal(end.info.winner,null);assert.equal(end.observation.state.players[0].active.energies.length,0);assert.ok(end.observation.state.players[0].hand.some(c=>c.id===source.action.id));await assert.rejects(env.step({decisionId:p.decision.id,actionId:source.id}),/not active/);
+  assert.deepEqual(end.info.lastActionResult,{id:p.decision.id,seat:0,status:'interrupted',type:'play'});
  }finally{await env.close();}
 });
 
