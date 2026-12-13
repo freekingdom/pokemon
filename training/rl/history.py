@@ -51,6 +51,8 @@ def option_identity(packet,option):
            'value':option.get('value'),'energyUnits':option.get('energyUnits')}
     if option.get('mon'):
         value['field']=field_ref(packet,option['mon']['id'])
+    if not option.get('card') and not option.get('mon') and option.get('value') is None and option.get('label'):
+        value['mode']=normalized_title(packet,option['label'])
     return value
 
 

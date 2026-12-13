@@ -148,3 +148,17 @@ print('ok')`;
 });
 
 test('seed validation rejects non-integer inputs rather than silently wrapping them',()=>{for(const value of [-1,NaN,1.5,2**32])assert.throws(()=>seededRandom(value));});
+
+test('real rare-candy choices retain their selected evolution and projected target facts after the item leaves hand',async()=>{
+ const d={id:'candy-facts',name:'糖果上下文测试',list:{togepi:4,togekiss:4,candy:4,metal:48}},env=new TrainingEnv({maxSteps:300}),agent=baselineAgent('fallback',14);let p,source;
+ try{
+  for(let seed=1;seed<=8&&!source;seed++){
+   p=await env.reset({seed,decks:[d,d],first:0});
+   while(p.decision){source=p.decision.kind==='action'&&p.decision.candidates.find(c=>c.features.cardKey==='candy'&&c.features.ruleFacts?.options.length);if(source)break;p=await env.step(agent(p));}
+  }
+  assert.ok(source);p=await act(env,p,c=>c.id===source.id);assert.equal(p.decision.kind,'choice');assert.equal(p.info.actionContext.cardKey,'candy');
+  const evo=p.decision.choice.options[0];assert.equal(evo.card.key,'togekiss');assert.ok(evo.ruleFacts.options.length);p=await select(env,p,[evo.id]);
+  assert.ok(p.info.actionContext.selections.some(s=>s.cards.includes('togekiss')));assert.ok(p.decision.choice.options.every(o=>o.ruleFacts.options.every(f=>f.after.cardKey==='togekiss')));
+  p=await select(env,p,[p.decision.choice.options[0].id]);assert.equal(p.info.lastActionResult.status,'completed');assert.equal(p.decision.kind,'action');
+ }finally{await env.close();}
+});

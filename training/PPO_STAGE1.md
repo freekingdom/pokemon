@@ -28,7 +28,7 @@ python3 -m venv .runtime/ppo-venv
 **下面的命令才会采集对局并更新模型参数：**
 
 ```sh
-.runtime/ppo-venv/bin/python -m training.train_ppo --train --total-steps 100000 --output ../pokemon-training/stage1-history-v2
+.runtime/ppo-venv/bin/python -m training.train_ppo --train --total-steps 100000 --output ../pokemon-training/stage1-facts-v3
 ```
 
 不传 `--output` 时，在代码目录之外的 `../pokemon-training/<唯一运行编号>` 创建新目录。已有目录不会被新训练覆盖；恢复时也会核对运行编号。输出与应用的用户、卡组、对局数据库分开。
@@ -45,7 +45,7 @@ python3 -m venv .runtime/ppo-venv
 | `hidden` / `embedding` | 256 / 32 | 编码网络尺寸，实际参数数以检查输出为准 |
 | `learning_rate` | 0.0003 | Adam学习率 |
 | `gamma` | 1.0 | 不因一条战术需要更多目标子步骤而额外折扣 |
-| `gae_lambda` | 0.95 | GAE参数 |
+| `gae_lambda` | 0.95 | GAE在已结算引擎动作之间衰减，目标／资源子步骤不额外衰减 |
 | `epochs` / `minibatch_size` | 4 / 64 | 每轮PPO更新次数与小批大小 |
 | `entropy_coef` | 0.01 | 合法动作内的探索奖励项 |
 | `eval_every` | 10 | 每10次更新自动只读评测；设0可关闭 |
@@ -63,6 +63,10 @@ python3 -m venv .runtime/ppo-venv
 
 卡牌使用可学习嵌入与结构化卡面属性；候选动作内容与局面一起进入共享评分网络，另有价值分支估计学习方长期收益。每个候选编号只作提交时映射，不把临时 `a0/o0` 当作固定战术类别；普通候选顺序改变时，评分随候选内容对应改变。候选批次按长度补齐并掩码，不截掉合法动作。
 
+v3补齐决策信息：进化／神奇糖果和附能／道具候选附带所有合法目标的前后HP、特性可用性、实际能量缺口及伤害上限；根动作按所有目标的均值／最小值／最大值描述，目标子步骤保留该目标的精确事实。伤害使用引擎预览，备战伤害明确以换入为条件，弃能和投币伤害标记为上限，不假定未来抽牌、检索、登场附能或未知对手手牌。附能会扣除手牌弹药，气球会改变撤退费用，进化保留伤害与附着牌并按引擎解除状态。
+
+价值网络也接收当前待结算动作类型、来源卡和之前已提交的可见资源／目标信息；根动作阶段清空这些待结算特征，避免上一张牌污染当前决策。公开的非卡牌模式选项使用稳定的标签编码，例如乌栗的换位／增伤不再变成相同的候选向量；临时ID和隐藏奖赏标签不用于编码。这些是信息和表示修复，不给进化、攻击或某个模式预设优先级。
+
 多选资源在Python适配器内逐张选择，网络可在满足数量／支付条件时选择完成；达到最大数量后仅提交网络刚选出的集合。撤退支付使用动态规划检查是否仍可完成合法的不可多付组合，支持多单位特殊能量；不能重复选同一张卡。允许时提供取消／返回。所有提交仍由Node规则引擎复核。
 
 **掩码只约束合法性。** 不按规则策略筛掉“差动作”，不强制铺场、进化、附能、攻击、准备完成或结束回合；合法的认输和收回也提供给网络。模型的候选分数由训练学习，不调用回退策略给学习方选动作。随机／规则策略只作为对手与评测基线；两种基线不主动认输，随机基线对能量支付随机采样合法组合，不使用战术评分。
@@ -72,6 +76,8 @@ python3 -m venv .runtime/ppo-venv
 v2另加无进展反馈：同一回合内按可见场面、手牌资源、使用限制、合法候选和已选集合识别相同决策局面，忽略临时编号、日志和隐藏牌。首次正常取消／返回不扣分；达到第3次访问后，实际返回重复局面的操作收到最多0.02扣分，每局累计最多0.25，不因打开一次目标选择或选择更多资源直接扣分。第8次访问停止本局采样，原因是 `policy_loop`，给训练器-1的明确失败反馈，bootstrap为0；环境本身仍为 `truncated=true`、`winner=null`、双方游戏奖励0。导致该循环的选择保留为失败反馈，未结算部分标记 `loop_interrupted`。不会自动换成攻击、铺场或结束回合，也不会删除合法取消、返回或收回候选。
 
 外部步数／回合上限仍不作输赢标注，以学习方遮蔽视角的价值估计做bootstrap。若限制触发时引擎回滚未完成动作，按 `engineActionId` 丢弃该整个动作中学习方的子步骤，同时恢复进入该动作前的历史，避免把取消后的检索内容或已选资源带入回滚局面的价值估计。完整取消的动作保留，并明确标注 `cancelled`，不会当作出牌成功。`episodes.jsonl` 区分实际 `reward`、训练 `terminalLearningReward`、`appliedLoopPenalty`、`bootstrapValue` 和 `feedbackMode`。
+
+v3的回报时间单位是已结算引擎动作。同一动作内选目标、选资源、确认的步骤不额外衰减gamma或lambda；完整取消或失败回滚的事务也不凭空推进这个时间。实际完成动作之间仍应用配置的gamma／lambda。这样不会仅因进化或检索多了子步骤就稀释回报，也避免待结算价值估计偏高时，“打开再取消”凭空取得正优势。已有首次正常取消免费、重复循环扣分和时间截断规则保持一致；没有新增战术奖励。诊断依据与边界见 [本次问题检查](PPO_DIAGNOSTICS.md)。
 
 ## 5. 输出、恢复与兼容性
 
@@ -90,17 +96,17 @@ evaluations/*.trace.jsonl 每步操作、动作概率、取消／完成结果与
 停止可以用 Ctrl+C。未完成采样批次不更新，最近完成的检查点保留；首次更新前中断时没有可恢复权重。恢复命令：
 
 ```sh
-.runtime/ppo-venv/bin/python -m training.train_ppo --train --resume ../pokemon-training/stage1-history-v2/latest.pt --total-steps 200000
+.runtime/ppo-venv/bin/python -m training.train_ppo --train --resume ../pokemon-training/stage1-facts-v3/latest.pt --total-steps 200000
 ```
 
 总步数包含已有进度。恢复使用保存的配置，可覆盖总步数和设备，不同时接受新的 `--config`。检查点保存权重、优化器、CPU采样随机流、下一局编号与进度；仅在整批更新边界恢复，不尝试恢复半局。规则、卡表、训练协议、编码／选择器／网络代码不匹配会拒绝加载，需保留相应代码版本，不能强行把旧模型用于不同编码。
 
-**编码与检查点格式现为v2。** 旧 `stage1-first` 模型使用v1输入，不能直接恢复到本版本；保留旧运行目录和对应代码即可复查旧结果。需要验证这些修复时，由使用者自行决定是否在新目录启动训练；代码升级与检查命令都不会重训、转换或覆盖旧模型。
+**编码、检查点和评测协议现为v3。** 旧 `stage1-first`（v1）及 `stage1-history-v2`（v2，含30万步模型）不能直接恢复到本版本；保留旧运行目录和对应代码即可复查旧结果。v2代码对应提交 `42472aa`，切换版本需在独立副本／工作目录进行，避免覆盖正在使用的源码。需要验证本次修复时，由使用者自行决定是否在新的 `stage1-facts-v3` 目录训练；升级代码与检查命令都不会重训、转换或覆盖旧模型。修复接线与反馈不等于已改善训练后的胜率，需重新训练并评测验证。
 
 ## 6. 独立评测
 
 ```sh
-.runtime/ppo-venv/bin/python -m training.evaluate_ppo --checkpoint ../pokemon-training/stage1-history-v2/latest.pt --games-per-case 25 --output ../pokemon-training/stage1-history-v2/eval-final.json
+.runtime/ppo-venv/bin/python -m training.evaluate_ppo --checkpoint ../pokemon-training/stage1-facts-v3/latest.pt --games-per-case 25 --output ../pokemon-training/stage1-facts-v3/eval-final.json
 ```
 
 总分组为：2套学习方卡组 × 2个座位 × 2种先攻归属 × 2种对手 = 16。每组25局合计400局。评测种子在独立于训练的32位种子区间中生成；同场景的随机／规则对手使用相同初始局面种子。
@@ -112,6 +118,8 @@ evaluations/*.trace.jsonl 每步操作、动作概率、取消／完成结果与
 指定 `--output .../eval-final.json` 时，同目录自动流式生成 `eval-final.trace.jsonl`；也可用 `--trace-output` 指定新路径。未指定报告路径时，轨迹放在代码之外的 `../pokemon-training/evaluations/` 唯一文件。默认记录前5个合法候选的概率，`--trace-top-k 0` 记录全部合法候选；无论前几名是否包括所选动作，都会保留实际 `chosenProbability` 和合法认输候选的 `concedeProbability`。
 
 轨迹按 `episodeId` 分局，含 `episode_start`、`policy_step`、`opponent_step`、`engine_result`、`loop_stop`、`episode_end`。`policy_step` 保存玩家可见局面、实际选择、概率、熵、价值估计、近期动作及重复信息；用 `engineActionId` 关联后续引擎完成／取消／中断结果。多选过程的内部选择也记录。对手步骤只保留动作类型和公开场面，不导出其隐藏手牌或检索选项。轨迹用于排查模型行为，不能把取消、中断或低质量决策直接当成专家训练示范。
+
+v3轨迹另记录所选候选的 `ruleFacts` 和效果阶段的 `pendingAction`，用于核对模型收到的事实与待结算上下文，不保存未公开对手资源。
 
 可显式使用 `--untrained` 评测随机初始化网络以检查接线；这不产生训练权重，不代表已学习的策略。当前网页人机对战仍使用原千问接口，尚未将PPO权重接入网页推理，也没有修改千问的正常自主选择。
 
@@ -125,3 +133,5 @@ npm test
 优化器测试仅使用合成数值样本；真实引擎测试使用冻结／未训练网络采样和评测，并核对权重未变化。包括合法支付的穷举对照、隐藏信息不影响编码、候选排列对应性、回报符号、截断bootstrap／回滚排除、规则指纹检查、检查点与随机流恢复、以及检查命令不创建优化器。测试不会启动正式对局训练任务。
 
 循环回归另覆盖首次取消免费、取消／返回持续循环的有限停止、循环反馈不被回滚过滤丢失、普通截断历史恢复、动作概率与实际分布一致、轨迹隐藏信息隔离和排他写入。
+
+v3回归覆盖进化预览与真实规则结算一致、备战攻击条件、神奇糖果跨阶段目标、附能扣除手牌弹药、隐藏区禁止枚举、模式选项区分、价值网络的待结算上下文，以及取消零收益与多子步骤回报不被稀释。真实对局样本只用于冻结检查，不进入优化器。

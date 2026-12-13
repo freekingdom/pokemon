@@ -22,15 +22,20 @@ def finish_trajectory(records,reward,bootstrap=0.0,gamma=1.0,lam=0.95):
     """Combine explicit per-decision feedback and the final learning reward.
 
     gamma=1 avoids preferring tactics merely because they require fewer target
-    choices. External limits bootstrap; diagnostic loops instead receive their
+    choices. Lambda decays only across resolved engine actions, not resource
+    prefixes or cancelled transactions. External limits bootstrap; loops receive
     explicit failure target without pretending the opponent won the game.
     """
     next_value,advantage=bootstrap,0.0
     for i in reversed(range(len(records))):
         row=records[i]
         immediate=row.reward+(reward if i==len(records)-1 else 0.0)
-        delta=immediate+gamma*next_value-row.value
-        advantage=delta+gamma*lam*advantage
+        same_action=i+1<len(records) and row.transaction_id==records[i+1].transaction_id
+        staged=row.outcome in ('cancelled','failed','loop_interrupted')
+        step_gamma=1.0 if same_action or staged else gamma
+        trace_lambda=1.0 if same_action or staged else lam
+        delta=immediate+step_gamma*next_value-row.value
+        advantage=delta+step_gamma*trace_lambda*advantage
         row.advantage=advantage
         row.returns=advantage+row.value
         next_value=row.value

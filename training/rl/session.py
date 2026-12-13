@@ -63,6 +63,14 @@ class PolicySession:
                'value':value,'legalCandidateCount':sum(controller.menu()[1]),'topCandidates':top,
                'repetition':self.history.facts.copy(),'recentActions':copy.deepcopy(list(self.history.events)),
                'visiblePosition':position_identity(packet,controller)}
+        context=packet.get('info',{}).get('actionContext') if d['kind']=='choice' else None
+        if context:
+            trace['pendingAction']={'type':(context.get('action') or {}).get('type'),'cardKey':context.get('cardKey'),
+                                    'previousSelections':copy.deepcopy(context.get('selections') or [])}
+        facts=(d['candidates'][token.index].get('features',{}).get('ruleFacts') if token.kind=='action'
+               else d['choice']['options'][token.index].get('ruleFacts') if token.kind=='option' else None)
+        if facts:
+            trace['ruleFacts']=copy.deepcopy(facts)
         selection=controller.advance(index)
         after=env.step(selection,env_id=env_id) if selection is not None else packet
         event=self.history.record(packet,controller,token,selection,after if selection is not None else None)

@@ -4,6 +4,7 @@ import torch
 from torch import nn
 from torch.distributions import Categorical
 from .history import HISTORY_LENGTH,HISTORY_DIM
+from .facts import PENDING_DIM,MODE_VOCABULARY
 
 
 def collate(samples, device='cpu'):
@@ -14,17 +15,20 @@ def collate(samples, device='cpu'):
     cards = np.zeros((size, maximum, 3), dtype=np.int64)
     candidates = np.zeros((size, maximum, dim), dtype=np.float32)
     masks = np.zeros((size, maximum), dtype=bool)
+    modes = np.zeros((size, maximum), dtype=np.int64)
     for i, sample in enumerate(samples):
         n = len(sample.mask)
         if n:
             cards[i,:n], candidates[i,:n], masks[i,:n] = sample.candidate_cards, sample.candidates, sample.mask
+            modes[i,:n]=sample.candidate_modes
         else:
             masks[i,0] = True  # Value-only bootstrap: actor is not sampled.
     arrays = dict(board_cards=np.stack([s.board_cards for s in samples]), board_tools=np.stack([s.board_tools for s in samples]),
                   board_energy=np.stack([s.board_energy for s in samples]),board=np.stack([s.board for s in samples]),
                   bags=np.stack([s.bags for s in samples]), global_features=np.stack([s.global_features for s in samples]),
                   context=np.asarray([s.context for s in samples],dtype=np.int64), candidate_cards=cards,
-                  candidates=candidates, mask=masks)
+                  candidates=candidates, mask=masks,candidate_modes=modes,
+                  pending_cards=np.stack([s.pending_cards for s in samples]),pending_features=np.stack([s.pending_features for s in samples]))
     arrays.update(recent_cards=np.stack([s.recent_cards for s in samples]),recent_features=np.stack([s.recent_features for s in samples]))
     return {k:torch.as_tensor(v,device=device) for k,v in arrays.items()}
 
@@ -36,9 +40,10 @@ class PolicyNetwork(nn.Module):
         self.card_embedding=nn.Embedding(len(encoder.keys),embedding,padding_idx=0)
         self.card_rules_encoder=nn.Linear(encoder.static.shape[1],embedding,bias=False)
         self.context_embedding=nn.Embedding(257,16)
-        state_dim=18*(3*embedding+encoder.board_dim)+8*embedding+encoder.global_dim+16+HISTORY_LENGTH*(2*embedding+HISTORY_DIM)
+        self.mode_embedding=nn.Embedding(MODE_VOCABULARY,16,padding_idx=0)
+        state_dim=18*(3*embedding+encoder.board_dim)+8*embedding+encoder.global_dim+16+HISTORY_LENGTH*(2*embedding+HISTORY_DIM)+3*embedding+PENDING_DIM
         self.state=nn.Sequential(nn.Linear(state_dim,hidden),nn.Tanh(),nn.Linear(hidden,hidden),nn.Tanh())
-        self.actor=nn.Sequential(nn.Linear(hidden+3*embedding+encoder.candidate_dim,hidden),nn.Tanh(),nn.Linear(hidden,1))
+        self.actor=nn.Sequential(nn.Linear(hidden+3*embedding+encoder.candidate_dim+16,hidden),nn.Tanh(),nn.Linear(hidden,1))
         self.critic=nn.Linear(hidden,1)
         # All legal actions start with similar probabilities. No tactical bias,
         # hand-written tactical priority or mandatory progress rule.
@@ -52,9 +57,11 @@ class PolicyNetwork(nn.Module):
         bags=torch.matmul(batch['bags'],table)
         recent=torch.cat([table[batch['recent_cards']].flatten(2),batch['recent_features']],dim=-1).flatten(1)
         state=self.state(torch.cat([torch.cat([board,batch['board']],dim=-1).flatten(1),bags.flatten(1),
-                                    batch['global_features'],self.context_embedding(batch['context']),recent],dim=-1))
+                                    batch['global_features'],self.context_embedding(batch['context']),recent,
+                                    table[batch['pending_cards']].flatten(1),batch['pending_features']],dim=-1))
         n=batch['candidates'].shape[1]
-        candidates=torch.cat([state.unsqueeze(1).expand(-1,n,-1),table[batch['candidate_cards']].flatten(2),batch['candidates']],dim=-1)
+        candidates=torch.cat([state.unsqueeze(1).expand(-1,n,-1),table[batch['candidate_cards']].flatten(2),batch['candidates'],
+                              self.mode_embedding(batch['candidate_modes'])],dim=-1)
         logits=self.actor(candidates).squeeze(-1).masked_fill(~batch['mask'],-torch.inf)
         if not bool(batch['mask'].any(dim=-1).all()):
             raise ValueError('Every policy row must have a legal continuation')

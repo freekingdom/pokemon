@@ -96,7 +96,7 @@ class HistoryTests(unittest.TestCase):
         encoded,f=session.prepare(p)
         self.assertEqual(f['repeatCount'],2);self.assertEqual(f['penalty'],0)
         self.assertEqual(session.controller.menu()[1],original_mask)
-        self.assertGreater(encoded.candidates[0,-4],0)  # cancellation count
+        self.assertGreater(encoded.candidates[0,enc.action_stats_offset+1],0)  # cancellation count
         self.assertTrue(any(e['status']=='cancelled' for e in session.history.events))
         p,_=session.step(p,0,{},.2,env);session.prepare(p)
         p,_=session.step(p,cancel,{},.2,env)

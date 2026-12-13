@@ -78,6 +78,8 @@ await env.step({decisionId: packet.decision.id,
 
 `info.lastActionResult` 提供最近结算的引擎动作编号、所属方、类型和 `completed/cancelled/failed/interrupted` 状态，不含卡牌身份。取消不能当作使用成功。`truncate('policy_loop')` 可显式停止持续循环的采样，同样回滚待完成动作，保持游戏奖励0和无胜负；不修改网页对战规则。PPO适配器维护最近12次自身选择和相同可见局面的重复次数，并单独处理循环失败反馈与普通时间截断bootstrap，详情见 [反馈与评测轨迹](PPO_STAGE1.md#4-策略与合法性)。环境本身不执行战术惩罚或替策略选下一步。
 
+v3候选的 `features.ruleFacts` 和目标选项的 `ruleFacts` 提供进化、附着及攻击的纯规则事实。只在自己的手牌和公开场面上做假设比较，不执行抽牌、检索或随机事件；备战伤害以换入为条件。当前玩家自己的 `info.actionContext.selections` 是本事务近期已提交的可见选择，不等同于已结算效果；隐藏奖赏和对手私有选择不写入。PPO按已结算引擎动作分配回报时间，不因多选子步骤或完整取消而额外衰减，说明见 [问题检查](PPO_DIAGNOSTICS.md)。
+
 ## 向量与 Python 接口
 
 `TrainingBatch({size, maxSteps, maxTurns})` 提供 `reset({seed,...})`、`step([{envId,selection},...])` 和 `close()`。重置时每个环境使用 `seed + envId`（32位回绕）。每个批次可只推进部分环境，每个环境最多一个命令；返回各环境自己的 transition 或 error，某个选择错误不会阻塞其他环境。结束的环境可单独通过 `batch.envs[id].reset()` 重开。

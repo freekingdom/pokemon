@@ -35,7 +35,7 @@ def evaluate(env,encoder,model,config,games_per_case=10,seed=2026,device='cpu',d
     def emit(event):
         if trace_sink is not None:
             trace_sink(event)
-    emit({'event':'evaluation_start','protocolVersion':2,'seed':seed,'deterministic':deterministic,
+    emit({'event':'evaluation_start','protocolVersion':3,'seed':seed,'deterministic':deterministic,
           'rulesFingerprint':encoder.catalog['rulesFingerprint'],'encoderVersion':encoder.metadata['encoderVersion'],
           'loopReviewAfter':config['loop_review_after'],'loopStopAfter':config['loop_stop_after'],
           'topK':config['trace_top_k'],'privacy':'learner-visible selections only; opponent hidden identities omitted'})
@@ -101,7 +101,7 @@ def evaluate(env,encoder,model,config,games_per_case=10,seed=2026,device='cpu',d
             rows=[r for r in episodes if r['opponent']==kind and r['learnerDeck']==spec['decks'][spec['learner']]
                   and r['learnerSeat']==spec['learner'] and r['first']==spec['first']]
             cases.append(dict(opponent=kind,learnerDeck=spec['decks'][spec['learner']],learnerSeat=spec['learner'],first=spec['first'],**summarize(rows)))
-    report={'evaluationSeed':seed,'gamesPerCase':games_per_case,'deterministic':deterministic,'evaluationProtocol':2,
+    report={'evaluationSeed':seed,'gamesPerCase':games_per_case,'deterministic':deterministic,'evaluationProtocol':3,
             'rulesFingerprint':encoder.catalog['rulesFingerprint'],'summary':summarize(episodes),
             'byOpponent':groups,'cases':cases,'episodes':episodes,'traceRecorded':trace_sink is not None}
     emit({'event':'evaluation_end','summary':report['summary']})

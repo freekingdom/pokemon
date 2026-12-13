@@ -3,6 +3,7 @@ import {DECKS,CARDS} from '../dist/data.js';
 import {visibleBattleState,legalBattleActions} from '../dist/battle-records.js';
 import {numericChoiceValue} from '../server/ai-policy.mjs';
 import {trainingFieldFacts} from './features.mjs';
+import {trainingActionFacts,trainingChoiceFacts} from './decision-facts.mjs';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 
@@ -22,7 +23,7 @@ export class TrainingEnv{
  async #interrupt(){if(this.#pending){const pending=this.#pending;this.#pending=null;pending.reject(new ActionCancelled('Training episode interrupted'));}if(this.#task)await this.#task;}
  #choose(spec){return new Promise((resolve,reject)=>{this.#pending={spec,resolve,reject};this.#notify();});}
  #run(action,seat){
-  this.#context={seat,action,decisionIndex:this.#index,cardId:action.type==='play'?action.id:null,cardKey:this.#game.p(seat).hand.find(c=>c.id===action.id)?.key||[this.#game.p(seat).active,...this.#game.p(seat).bench].find(m=>m?.id===action.id)?.stack.at(-1).key};
+  this.#context={seat,action,selections:[],decisionIndex:this.#index,cardId:action.type==='play'?action.id:null,cardKey:this.#game.p(seat).hand.find(c=>c.id===action.id)?.key||[this.#game.p(seat).active,...this.#game.p(seat).bench].find(m=>m?.id===action.id)?.stack.at(-1).key};
   const context=this.#context,result=status=>{this.#lastResult={id:`${this.#episode}:${context.decisionIndex}`,seat,status,type:action.type};};
   const s=this.#game.s;if(s.phase==='setup'&&(action.type!=='ready'||!s.setupDone[1-seat])){this.#game.setupAction(action,seat);result('completed');return;}
   if(s.phase==='setup')s.current=seat;
@@ -37,12 +38,22 @@ export class TrainingEnv{
   const id=`${this.#episode}:${this.#index}`;
   if(this.#pending){
    const spec=this.#pending.spec,ordered=[...spec.options];if(!spec.view&&!spec.hidden&&ordered.every(o=>o.card?.key&&!o.mon))ordered.sort((a,b)=>a.card.key.localeCompare(b.card.key)||a.id.localeCompare(b.id));
-   const options=ordered.map((o,i)=>spec.hidden?{id:`o${i}`,card:{hidden:true}}:{...structuredClone(o),id:`o${i}`,...(numericChoiceValue(o)!==null?{value:numericChoiceValue(o)}:{})});
+   const facts=trainingChoiceFacts(g,seat,spec,this.#context);
+   const options=ordered.map((o,i)=>{
+    if(spec.hidden)return {id:`o${i}`,card:{hidden:true}};
+    const projections=facts?.options.filter(f=>o.mon?f.targetId===o.mon.id:f.evolutionCardKey===o.card?.key);
+    return {...structuredClone(o),id:`o${i}`,...(numericChoiceValue(o)!==null?{value:numericChoiceValue(o)}:{}),...(projections?.length?{ruleFacts:{kind:facts.kind,options:projections}}:{})};
+   });
    const choice={title:spec.title,min:spec.min,max:spec.max,...(spec.energyCost!==undefined?{energyCost:spec.energyCost}:{}),...(spec.view?{view:structuredClone(spec.view)}:{}),options};
    this.#decision={id,kind:'choice',ordered,spec};return {...base,decision:{id,kind:'choice',choice,allowedOperations:['select',...(spec.canCancel?['cancel']:[]),...(spec.backLabel?['back']:[])]}};
   }
   const actions=legalBattleActions(g,seat);if(!actions.length)throw new RuleError('Engine has no legal decision');
-  this.#decision={id,kind:'action',actions};return {...base,decision:{id,kind:'action',candidates:actions.map((a,i)=>({id:`a${i}`,action:structuredClone(a),features:actionFeature(g,seat,a)}))}};
+  const cache=new Map();
+  this.#decision={id,kind:'action',actions};return {...base,decision:{id,kind:'action',candidates:actions.map((a,i)=>{
+   const features=actionFeature(g,seat,a),key=a.type==='play'?`play:${features.cardKey}`:JSON.stringify(a);
+   if(!cache.has(key))cache.set(key,trainingActionFacts(g,seat,a));const facts=cache.get(key);
+   return {id:`a${i}`,action:structuredClone(a),features:{...features,...(facts?{ruleFacts:facts}:{})}};
+  })}};
  }
  async reset({seed=1,decks=[DECKS[0].id,DECKS[1].id],first=seed%2}={}){
   if(this.#locked)throw new RuleError('An environment operation is already in progress');this.#locked=true;
@@ -75,7 +86,13 @@ export class TrainingEnv{
      const indexes=ids.map(id=>typeof id==='string'&&/^o\d+$/.test(id)?Number(id.slice(1)):-1);if(indexes.some((i,n)=>i<0||i>=d.ordered.length||ids[n]!==`o${i}`))throw new RuleError('Unknown option ID');answer=indexes.map(i=>d.ordered[i].id);
      if(spec.energyCost!==undefined&&!energyPaymentValid(spec.options,answer,spec.energyCost))throw new RuleError('Invalid Energy payment');
     }else throw new RuleError('Operation not allowed');
-    if(operation!=='select'&&ids.length)throw new RuleError('Cancel/back requires empty ids');const p=this.#pending;this.#pending=null;p.resolve(answer);
+    if(operation!=='select'&&ids.length)throw new RuleError('Cancel/back requires empty ids');
+    if(operation==='select'&&!spec.hidden&&this.#context?.seat===spec.owner){
+     const selected=d.ordered.filter(o=>answer.includes(o.id));
+     this.#context.selections.push({title:spec.title,cards:selected.filter(o=>o.card&&!o.card.hidden).map(o=>o.card.key),targets:selected.filter(o=>o.mon).map(o=>({id:o.mon.id,cardKey:o.mon.stack.at(-1).key}))});
+     this.#context.selections=this.#context.selections.slice(-12);
+    }
+    const p=this.#pending;this.#pending=null;p.resolve(answer);
    }
    this.#index++;this.#steps++;this.#decision=null;await this.#wait();
    if(this.#game.s.phase!=='finished'&&(this.#steps>=this.#limits.maxSteps||this.#game.s.turn>this.#limits.maxTurns)){
@@ -93,6 +110,6 @@ export class TrainingBatch{
  async step(commands){if(!Array.isArray(commands)||new Set(commands.map(c=>c.envId)).size!==commands.length)throw new RuleError('Each batch command needs a unique envId');for(const c of commands)integer(c.envId,0,this.envs.length-1,'envId');return Promise.all(commands.map(async({envId,selection})=>{try{return {envId,transition:await this.envs[envId].step(selection)};}catch(error){return {envId,error:{message:error.message}};}}));}
  async close(){await Promise.all(this.envs.map(e=>e.close()));}
 }
-const fingerprint=createHash('sha256');for(const path of ['../dist/engine.js','../dist/data.js','../dist/decks.js','../dist/battle-records.js','../dist/deck-knowledge.js','./env.mjs','./features.mjs','./agents.mjs','../tools/training-env.mjs','../server/ai-policy.mjs','../server/ai-tactics.mjs','../server/ai-energy-costs.mjs'])fingerprint.update(readFileSync(new URL(path,import.meta.url)));
+const fingerprint=createHash('sha256');for(const path of ['../dist/engine.js','../dist/data.js','../dist/decks.js','../dist/battle-records.js','../dist/deck-knowledge.js','./env.mjs','./features.mjs','./decision-facts.mjs','./agents.mjs','../tools/training-env.mjs','../server/ai-policy.mjs','../server/ai-tactics.mjs','../server/ai-energy-costs.mjs'])fingerprint.update(readFileSync(new URL(path,import.meta.url)));
 const rulesFingerprint=fingerprint.digest('hex');
 export const trainingCatalog=()=>structuredClone({rulesFingerprint,decks:DECKS.map(({id,name,list})=>({id,name,list})),cards:Object.fromEntries(Object.entries(CARDS).map(([key,{image,imageWebp,imageOriginal,sourceUrl,...rule}])=>[key,rule]))});
