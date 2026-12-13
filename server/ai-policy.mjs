@@ -1,7 +1,7 @@
 import {def,top,inPlay,energyPaymentValid} from '../dist/engine.js';
 import {actionKey} from './rooms.mjs';
 import {legalBattleActions} from '../dist/battle-records.js';
-import {attackPlan,attackThreat,attachmentValue,bestAttachment,choiceEnergy,costText} from './ai-tactics.mjs';
+import {attackPlan,attackThreat,attachmentValue,bestAttachment,choiceEnergy,costText,returnTargetValue,recoveryValue,discardValue,activeEnergyUnlock} from './ai-tactics.mjs';
 
 export {observation} from './ai-observation.mjs';
 
@@ -31,10 +31,12 @@ function actionScore(g,a,seat){
  if(a.type==='ability'){const m=g.mon(a.id,seat),effect=g.abilityEffect(m);return ['cursedBlast','hyperBlower','subjugatingChains','transformStart'].includes(effect)?-5:effect==='adrena'?190:180;}
  if(a.type==='stadium')return 45;
  const c=def(p.hand.find(c=>c.id===a.id));
- if(c.kind==='energy'){const value=bestAttachment(g,seat,p.hand.find(c=>c.id===a.id));return value>0?70+value:-20;}
+ if(c.kind==='energy'){const card=p.hand.find(c=>c.id===a.id),value=bestAttachment(g,seat,card);return activeEnergyUnlock(g,seat,card)?300+Math.min(50,value):value>0?70+value:-20;}
  if(c.kind==='pokemon')return c.stage?200:p.bench.length<3?85:20;
  if(c.kind==='tool')return 40;
+ if(c.key==='turo')return Math.max(-80,...inPlay(p).map(m=>returnTargetValue(g,seat,m)));
  if(c.kind==='supporter')return c.key==='boss'?25:c.key==='research'&&p.hand.length>5?15:165;
+ if(['superretrieval','energyRetrieval'].includes(c.key))return recoveryValue(g,seat,p.hand.find(c=>c.id===a.id));
  if(['superretrieval','energyRetrieval','vessel','energysearch'].includes(c.key)&&inPlay(p).some(m=>top(m).attacks.some(a=>a.effect==='makeRain')))return 170;
  if(c.kind==='stadium')return g.s.stadium?.card.key===c.key?-10:35;
  return ['pokemonCatcher','enhancedHammer','hammer','catcher','prime'].includes(c.key)?15:50;
@@ -45,8 +47,10 @@ export function validAnswer(spec,ids){return Array.isArray(ids)&&ids.length>=spe
 
 function optionScore(g,seat,spec,o,context){
  const c=o.card?.key?def(o.card):null,m=o.mon;
- if(/弃掉|弃置/.test(spec.title)&&c)return c.kind==='energy'?30:c.kind==='pokemon'&&c.stage===0?20:5;
+ if(/弃掉|弃置/.test(spec.title)&&c)return discardValue(g,seat,o.card);
  if(m){
+  if(/弗图博士.*收回/.test(spec.title))return returnTargetValue(g,seat,m);
+  if(/亢奋脑力.*从哪只/.test(spec.title))return Math.min(30,m.damage)+(g.maxHP(m)-m.damage<=30?20:0);
   const energy=choiceEnergy(g,seat,spec,context);if(energy&&g.owner(m)===seat)return attachmentValue(g,seat,m,energy);
   const owner=g.owner(m),hp=g.maxHP(m)-m.damage;
   if(owner!==seat)return 1000-Math.max(0,hp)+(top(m).ex?60:0);
@@ -54,12 +58,22 @@ function optionScore(g,seat,spec,o,context){
   const attacks=top(m).attacks,ready=attacks.some(a=>g.energyOK(m,g.attackCost(m,a)));
   return (ready?120:0)+hp/10+(top(m).ex?5:0);
  }
- if(/分配几个|伤害指示物/.test(spec.title)&&/^\d+$/.test(o.id))return Number(o.id);
+ if(/分配几个|伤害指示物/.test(spec.title)){const n=numericChoiceValue(o);if(n!==null)return n;}
  if(c){if(c.kind==='energy')return bestAttachment(g,seat,o.card)+20;return c.kind==='pokemon'&&c.stage?65:c.kind==='pokemon'?45:35;}
  return 0;
 }
 
+export function numericChoiceValue(option){
+ if(option.card||option.mon)return null;
+ if(Number.isFinite(option.value))return option.value;
+ if(/^\d+$/.test(option.id))return Number(option.id);
+ const match=option.label?.match(/^(\d+)\s*(?:个|张|$)/);return match?Number(match[1]):null;
+}
+
 export function fallbackAnswer(g,seat,spec,context){
+ if(context?.action?.type==='attack'&&/淘金潮|极雷轰/.test(spec.title)){
+  const plan=attackPlan(g,seat,context.action),ids=spec.options.filter(o=>plan.energyIds?.includes(o.card?.id)).map(o=>o.id);if(validAnswer(spec,ids))return ids;
+ }
  if(spec.energyCost!==undefined){
   // Dynamic programming keeps payment valid for multi-unit special Energy as well.
   let states=new Map([['0:0',{total:0,ids:[]}]]);
@@ -69,6 +83,7 @@ export function fallbackAnswer(g,seat,spec,context){
  }
  const ranked=choiceScores(g,seat,spec,context);
  const energySearch=spec.options.length&&spec.options.every(o=>o.card?.key&&def(o.card).kind==='energy');
- const n=Math.min(spec.max,Math.max(spec.min,spec.options.length?(energySearch?Math.min(2,spec.max):1):0));const ids=ranked.slice(0,n).map(x=>x.o.id);if(!validAnswer(spec,ids))throw Error('没有合法的选择组合。');return ids;
+ const recovery=/^(?:超级能量回收|能量回收)：回收|^能量回收：选择/.test(spec.title);
+ const n=Math.min(spec.max,Math.max(spec.min,spec.options.length?(recovery?spec.max:energySearch?Math.min(2,spec.max):1):0));const ids=ranked.slice(0,n).map(x=>x.o.id);if(!validAnswer(spec,ids))throw Error('没有合法的选择组合。');return ids;
 }
 export function choiceScores(g,seat,spec,context){return spec.options.map(o=>({o,score:optionScore(g,seat,spec,o,context)})).sort((a,b)=>b.score-a.score);}

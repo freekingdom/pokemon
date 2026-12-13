@@ -58,6 +58,15 @@ test('compaction shares attachment table format and equivalent targets without d
  assert.deepEqual(sent.candidates.map(c=>c.id),candidates.map(c=>c.id));assert.deepEqual(obs,before);assert.ok(!/"(?:score|priority|recommendation)"/.test(JSON.stringify(sent)));
 });
 
+test('action requests send attachment outcomes once while the following target choice retains full before/after comparisons',()=>{
+ const g=battle(),p=g.p(),mon=g.makeMon(card('munkidori'));mon.energies=[card('psychic')];p.bench=[mon];const c=card('dark');p.hand=[c];
+ const raw=attachmentFacts(g,1,c),obs={...observation({game:g},1),candidates:[{id:'a0',...candidateFacts(g,{type:'play',id:c.id},1)}]},wire=JSON.parse(JSON.parse(modelRequest(obs,{},'test').body).messages[1].content),facts=wire.cardRules.dark.directEffect.attachmentComparison;
+ assert.deepEqual(wire.attachmentFormat.attackColumns,['index','costAfter','missingAfter','canAttackAfter','baseDamageAfter']);
+ for(const expected of raw.options){const sent=facts.options.find(o=>(o.targetIds||[o.targetId]).includes(expected.targetId));assert.deepEqual(sent.attacks,expected.attacks.map(r=>[r[0],r[3],r[4],r[6],r[8]]));assert.deepEqual(wire.attachmentBefore[expected.targetId].attacks,expected.attacks.map(r=>[r[0],r[5],r[7]]));assert.equal(sent.position,expected.position[1]);assert.equal(sent.energyPool,expected.energyPool[1].join(''));}
+ const spec={title:'将基本恶能量附着给哪只宝可梦？',min:1,max:1,options:[p.active,mon].map((m,i)=>({id:`o${i}`,card:m.stack.at(-1),mon:m}))},choice=observation({game:g},1,spec,{cardId:c.id,action:{type:'play',id:c.id}}),targetWire=JSON.parse(JSON.parse(modelRequest(choice,{},'test').body).messages[1].content);
+ assert.equal(targetWire.attachmentFormat.attackColumns.length,9);assert.deepEqual(targetWire.choice.attachmentComparison.options.find(o=>o.targetId===mon.id).ability.energyConditionSatisfied,[false,true]);
+});
+
 test('a healthy model can still choose Steel for Munkidori and end without being overridden by the new facts',async t=>{
  const g=battle(),p=g.p(),mon=g.makeMon(card('munkidoriM2c'));p.bench=[mon];p.hand=[card('metal')];let calls=0;
  const rooms=new Rooms(),ai=new AIPlayers(rooms,{client:{model:'autonomous-attachment',decide:async obs=>{calls++;if(obs.choice){const fact=obs.choice.attachmentComparison.options.find(o=>o.targetId===mon.id);assert.deepEqual(fact.ability.energyConditionSatisfied,[false,false]);return {ids:[obs.choice.options.find(o=>o.mon.id===mon.id).id]};}return {actionId:obs.candidates.find(c=>c.description===(calls===1?'附着 基本钢能量':'结束回合')).id};}},report:()=>{}}),host=ai.create('human',deck,deck),r=rooms.get(host.code);r.game=g;r.phase='battle';t.after(()=>ai.close());rooms.bump(r);

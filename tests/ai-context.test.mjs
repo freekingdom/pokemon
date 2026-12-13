@@ -88,6 +88,15 @@ test('large selections receive a longer default budget while explicit timeouts r
  const explicit=new OllamaClient({timeout:75,report:m=>reports.push(m),fetchImpl});await explicit.decide({choice:{title:'大型检索',options}},{});assert.equal(reports[2].timeoutMs,75);
 });
 
+test('large action requests also receive the extended timeout, with a bounded output budget based on selection size',async()=>{
+ const reports=[],bodies=[],fetchImpl=async(url,{body})=>{bodies.push(JSON.parse(body));return Response.json({message:{content:'{"actionId":"a0","plan":""}'},prompt_eval_count:7800});};
+ const client=new OllamaClient({report:m=>reports.push(m),fetchImpl});
+ await client.decide({phase:'play',payload:'x'.repeat(13000)},{});assert.equal(reports[0].timeoutMs,60000);assert.equal(reports[0].timeoutProfile,'large_request');assert.equal(reports[0].outputBudgetTokens,384);assert.equal(bodies[0].options.num_predict,384);assert.equal(reports[0].contextNearLimit,true);
+ await client.decide({choice:{min:0,max:60,options:[]}},{});assert.equal(reports[1].outputBudgetTokens,864);
+ await client.decide({choice:{min:0,max:100,options:[]}},{});assert.equal(reports[2].outputBudgetTokens,896);
+ const explicit=new OllamaClient({timeout:75,report:m=>reports.push(m),fetchImpl});await explicit.decide({payload:'x'.repeat(13000)},{});assert.equal(reports.at(-1).timeoutMs,75);
+});
+
 test('controller diagnoses invalid selections and retries independent actions without leaking model answers',async t=>{
  const reports=[],g=battle();const client={model:'metrics-model',decide:async(obs,schema,signal,{onMetrics})=>{onMetrics({callId:'test-call',inputChars:123,inputTokens:45,elapsedMs:67,status:'ok'});return {actionId:'forged',plan:'private-plan: invalid'};}};const {r}=managed(t,g,client,m=>reports.push(m));await until(()=>g.s.current===0&&!r.busy);assert.equal(reports.length,2);assert.ok(reports.every(m=>m.status==='invalid'&&m.errorCode==='invalid_selection'));const log=g.s.logs.find(l=>l.text.includes('test-call')).text;assert.ok(log.includes('输入123字/45 tokens')&&log.includes('67ms'));assert.ok(!log.includes('private-plan'));assert.ok(g.s.logs.some(l=>l.text.includes('invalid_selection')));
 });

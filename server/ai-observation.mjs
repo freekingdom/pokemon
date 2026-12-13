@@ -118,6 +118,15 @@ function compactPlayObservation(obs){
   for(const [key,child]of Object.entries(value)){
    if(key==='attachmentComparison'&&child){
     obs.attachmentFormat??={scope:child.scope,attackColumns:child.attackColumns,nextStageColumns:child.nextStageColumns};delete child.scope;delete child.attackColumns;delete child.nextStageColumns;
+    if(!obs.choice){
+     // The action step chooses an Energy/tool, not a target yet. Its current
+     // state is already in players; send each possible target's resulting
+     // capabilities once. The following target step retains the full pairs.
+     obs.attachmentFormat={scope:'附着前场面查players，当前招式及已知下一阶费用查attachmentBefore（按targetId），各候选只列附着后的结果，不指定目标。下一步选目标时提供完整前后对比。',beforeAttackColumns:['index','canAttackBefore','baseDamageBefore'],beforeNextStageColumns:['index','costBefore','missingBefore'],attackColumns:['index','costAfter','missingAfter','canAttackAfter','baseDamageAfter'],nextStageColumns:['index','costAfter','missingAfter'],retreatColumns:['costAfter','energySatisfiedAfter','canUseAfter']};
+     obs.attachmentBefore??={};
+     for(const o of child.options){const before=obs.attachmentBefore[o.targetId]??={attacks:[]},seen=new Set(before.attacks.map(r=>r[0]));for(const r of o.attacks)if(!seen.has(r[0])){before.attacks.push([r[0],r[5],r[7]]);seen.add(r[0]);}if(o.nextStageEnergyCosts)before.nextStageEnergyCosts=o.nextStageEnergyCosts.map(e=>({...e,costs:e.costs.map(r=>[r[0],r[1],r[2]])}));}
+     child.options=child.options.map(o=>({targetId:o.targetId,position:o.position[1],energyPool:o.energyPool[1].join(''),remainingHP:o.remainingHP[1],attacks:o.attacks.map(r=>[r[0],r[3],r[4],r[6],r[8]]),retreat:[o.retreat.cost[1],o.retreat.energySatisfied[1],o.retreat.canUseNow[1]],...(o.ability?{ability:{name:o.ability.name,requiredEnergy:o.ability.requiredEnergy,energyConditionSatisfied:o.ability.energyConditionSatisfied[1],canUseNow:o.ability.canUseNow[1]}}:{}),...(o.nextStageEnergyCosts?{nextStageEnergyCosts:o.nextStageEnergyCosts.map(e=>({...e,costs:e.costs.map(r=>[r[0],r[3],r[4]])}))}:{})}));
+    }
     const groups=new Map();for(const option of child.options){const {targetId,...facts}=option,text=JSON.stringify(facts);if(!groups.has(text))groups.set(text,{...facts,targetIds:[]});groups.get(text).targetIds.push(targetId);}child.options=[...groups.values()].map(({targetIds,...facts})=>targetIds.length===1?{targetId:targetIds[0],...facts}:{targetIds,...facts});
    }
    if(key==='energyCosts')value[key]=child.map(({cost,missing})=>({cost,missing:Array.isArray(missing)?missing.join(''):missing}));

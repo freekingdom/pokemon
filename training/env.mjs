@@ -1,0 +1,86 @@
+import {Game,RuleError,ActionCancelled,CHOICE_BACK,energyPaymentValid} from '../dist/engine.js';
+import {DECKS,CARDS} from '../dist/data.js';
+import {visibleBattleState,legalBattleActions} from '../dist/battle-records.js';
+import {numericChoiceValue} from '../server/ai-policy.mjs';
+
+const integer=(n,min,max,name)=>{if(!Number.isInteger(n)||n<min||n>max)throw new RuleError(`${name} must be an integer in [${min}, ${max}]`);return n;};
+export function seededRandom(seed){let state=integer(seed,0,0xffffffff,'seed')>>>0;return ()=>{state=(state+0x6D2B79F5)>>>0;let t=Math.imul(state^(state>>>15),1|state);t^=t+Math.imul(t^(t>>>7),61|t);return ((t^(t>>>14))>>>0)/4294967296;};}
+function deck(value){const d=typeof value==='string'?DECKS.find(d=>d.id===value):value;if(!d)throw new RuleError('Unknown deck');return structuredClone(d);}
+const actionFeature=(g,seat,a)=>{const c=g.p(seat).hand.find(c=>c.id===a.id),m=[g.p(seat).active,...g.p(seat).bench].filter(Boolean).find(m=>m.id===a.id);return {type:a.type,...(a.id?{sourceId:a.id}:{}),...(c?{cardKey:c.key}:m?{cardKey:m.stack.at(-1).key}:{}),...Object.fromEntries(['index','copyIndex','nightId'].filter(k=>a[k]!==undefined).map(k=>[k,a[k]]))};};
+
+// One step is exactly one engine action or one engine-requested effect choice.
+// This class never starts a server, reads accounts/SQLite, calls a model, or
+// silently chooses a target. Its game and pending engine callbacks are private.
+export class TrainingEnv{
+ #game;#seed;#pending=null;#task=null;#error=null;#waiters=[];#locked=false;#closed=false;#ending=false;#episode=0;#index=0;#steps=0;#truncated=false;#interrupted=false;#reason='';#context=null;#limits;#decision=null;
+ constructor({maxSteps=1000,maxTurns=200}={}){this.#limits={maxSteps:integer(maxSteps,1,100000,'maxSteps'),maxTurns:integer(maxTurns,1,10000,'maxTurns')};}
+ #notify(){for(const done of this.#waiters.splice(0))done();}
+ async #wait(){while(this.#task&&!this.#pending)await new Promise(resolve=>this.#waiters.push(resolve));if(this.#error){const e=this.#error;this.#error=null;throw e;}}
+ async #interrupt(){if(this.#pending){const pending=this.#pending;this.#pending=null;pending.reject(new ActionCancelled('Training episode interrupted'));}if(this.#task)await this.#task;}
+ #choose(spec){return new Promise((resolve,reject)=>{this.#pending={spec,resolve,reject};this.#notify();});}
+ #run(action,seat){
+  this.#context={seat,action,cardId:action.type==='play'?action.id:null,cardKey:this.#game.p(seat).hand.find(c=>c.id===action.id)?.key};
+  const s=this.#game.s;if(s.phase==='setup'&&(action.type!=='ready'||!s.setupDone[1-seat])){this.#game.setupAction(action,seat);return;}
+  if(s.phase==='setup')s.current=seat;
+  this.#task=this.#game.act(action,spec=>this.#choose(spec)).catch(error=>{if(!this.#ending&&!(error instanceof ActionCancelled))this.#error=error;}).finally(()=>{this.#pending=null;this.#task=null;this.#notify();});
+ }
+ #actor(){if(this.#pending)return this.#pending.spec.owner;const s=this.#game.s;return s.phase==='setup'?(s.setupDone[0]?1:0):s.current;}
+ #packet(){
+  const g=this.#game,s=g.s,terminated=s.phase==='finished',done=terminated||this.#truncated,seat=this.#actor(),state=visibleBattleState({...s,logs:s.logs.slice(-12)},seat);
+  const rewards=terminated?[0,1].map(i=>s.winner==='tie'?0:s.winner===i?1:-1):[0,0];
+  const base={episode:this.#episode,steps:this.#steps,player:seat,observation:{state,knownDeckTop:g.deckKnowledge.facts(seat)},rewards,terminated,truncated:this.#truncated,info:{seed:this.#seed,first:s.first,reason:done?(this.#reason||s.reason):'',winner:terminated?s.winner:null,...(this.#interrupted?{interruptedAction:true}:{}),...(this.#context?.seat===seat?{actionContext:structuredClone(this.#context)}:{})}};
+  if(done){this.#decision=null;return {...base,decision:null};}
+  const id=`${this.#episode}:${this.#index}`;
+  if(this.#pending){
+   const spec=this.#pending.spec,ordered=[...spec.options];if(!spec.view&&!spec.hidden&&ordered.every(o=>o.card?.key&&!o.mon))ordered.sort((a,b)=>a.card.key.localeCompare(b.card.key)||a.id.localeCompare(b.id));
+   const options=ordered.map((o,i)=>spec.hidden?{id:`o${i}`,card:{hidden:true}}:{...structuredClone(o),id:`o${i}`,...(numericChoiceValue(o)!==null?{value:numericChoiceValue(o)}:{})});
+   const choice={title:spec.title,min:spec.min,max:spec.max,...(spec.energyCost!==undefined?{energyCost:spec.energyCost}:{}),...(spec.view?{view:structuredClone(spec.view)}:{}),options};
+   this.#decision={id,kind:'choice',ordered,spec};return {...base,decision:{id,kind:'choice',choice,allowedOperations:['select',...(spec.canCancel?['cancel']:[]),...(spec.backLabel?['back']:[])]}};
+  }
+  const actions=legalBattleActions(g,seat);if(!actions.length)throw new RuleError('Engine has no legal decision');
+  this.#decision={id,kind:'action',actions};return {...base,decision:{id,kind:'action',candidates:actions.map((a,i)=>({id:`a${i}`,action:structuredClone(a),features:actionFeature(g,seat,a)}))}};
+ }
+ async reset({seed=1,decks=[DECKS[0].id,DECKS[1].id],first=seed%2}={}){
+  if(this.#locked)throw new RuleError('An environment operation is already in progress');this.#locked=true;
+  try{integer(seed,0,0xffffffff,'seed');integer(first,0,1,'first');if(!Array.isArray(decks)||decks.length!==2)throw new RuleError('Choose two decks');const selected=decks.map(deck),g=new Game(null,seededRandom(seed));g.newGame(first,selected);
+   this.#ending=true;await this.#interrupt();this.#ending=false;this.#game=g;this.#closed=false;this.#error=null;this.#seed=seed;this.#episode++;this.#index=0;this.#steps=0;this.#truncated=false;this.#interrupted=false;this.#reason='';this.#context=null;return this.#packet();
+  }finally{this.#locked=false;}
+ }
+ observe(){if(this.#locked)throw new RuleError('An environment operation is already in progress');if(!this.#game||this.#closed)throw new RuleError('Reset the environment first');return this.#packet();}
+ async step(selection){
+  if(this.#locked)throw new RuleError('An environment operation is already in progress');this.#locked=true;
+  try{
+   if(!this.#game||this.#closed||this.#truncated||this.#game.s.phase==='finished')throw new RuleError('Episode is not active');
+   const d=this.#decision;if(!selection||selection.decisionId!==d?.id)throw new RuleError('Stale decisionId');
+   if(d.kind==='action'){
+    if(Object.keys(selection).some(k=>!['decisionId','actionId'].includes(k)))throw new RuleError('Unexpected action selection field');const index=typeof selection.actionId==='string'?Number(selection.actionId.match(/^a(\d+)$/)?.[1]):NaN,action=d.actions[index];if(!action||selection.actionId!==`a${index}`)throw new RuleError('Unknown actionId');
+    const seat=this.#actor();if(action.type==='concede')this.#game.finish(1-seat,`${this.#game.p(seat).name}认输`);else this.#run(action,seat);
+   }else{
+    if(Object.keys(selection).some(k=>!['decisionId','operation','ids'].includes(k)))throw new RuleError('Unexpected choice selection field');const {operation='select',ids=[]}=selection,spec=d.spec;let answer;
+    if(!Array.isArray(ids))throw new RuleError('ids must be an array');
+    if(operation==='cancel'&&spec.canCancel)answer=null;
+    else if(operation==='back'&&spec.backLabel)answer=CHOICE_BACK;
+    else if(operation==='select'){
+     if(!Array.isArray(ids)||new Set(ids).size!==ids.length||ids.length<spec.min||ids.length>spec.max)throw new RuleError('Invalid selection count');
+     const indexes=ids.map(id=>typeof id==='string'&&/^o\d+$/.test(id)?Number(id.slice(1)):-1);if(indexes.some((i,n)=>i<0||i>=d.ordered.length||ids[n]!==`o${i}`))throw new RuleError('Unknown option ID');answer=indexes.map(i=>d.ordered[i].id);
+     if(spec.energyCost!==undefined&&!energyPaymentValid(spec.options,answer,spec.energyCost))throw new RuleError('Invalid Energy payment');
+    }else throw new RuleError('Operation not allowed');
+    if(operation!=='select'&&ids.length)throw new RuleError('Cancel/back requires empty ids');const p=this.#pending;this.#pending=null;p.resolve(answer);
+   }
+   this.#index++;this.#steps++;this.#decision=null;await this.#wait();
+   if(this.#game.s.phase!=='finished'&&(this.#steps>=this.#limits.maxSteps||this.#game.s.turn>this.#limits.maxTurns)){
+    this.#reason=this.#steps>=this.#limits.maxSteps?'max_steps':'max_turns';this.#interrupted=!!this.#pending;this.#ending=true;await this.#interrupt();this.#ending=false;this.#truncated=true;
+   }
+   return this.#packet();
+  }finally{this.#locked=false;}
+ }
+ async close(){if(this.#locked)throw new RuleError('An environment operation is already in progress');this.#locked=true;try{this.#ending=true;await this.#interrupt();this.#closed=true;this.#decision=null;}finally{this.#locked=false;}}
+}
+
+export class TrainingBatch{
+ constructor({size=1,...limits}={}){integer(size,1,128,'size');this.envs=Array.from({length:size},()=>new TrainingEnv(limits));}
+ async reset({seed=1,...options}={}){integer(seed,0,0xffffffff,'seed');return Promise.all(this.envs.map((e,i)=>e.reset({...options,seed:(seed+i)>>>0})));}
+ async step(commands){if(!Array.isArray(commands)||new Set(commands.map(c=>c.envId)).size!==commands.length)throw new RuleError('Each batch command needs a unique envId');for(const c of commands)integer(c.envId,0,this.envs.length-1,'envId');return Promise.all(commands.map(async({envId,selection})=>{try{return {envId,transition:await this.envs[envId].step(selection)};}catch(error){return {envId,error:{message:error.message}};}}));}
+ async close(){await Promise.all(this.envs.map(e=>e.close()));}
+}
+export const trainingCatalog=()=>structuredClone({decks:DECKS.map(({id,name,list})=>({id,name,list})),cards:Object.fromEntries(Object.entries(CARDS).map(([key,{image,imageWebp,imageOriginal,sourceUrl,...rule}])=>[key,rule]))});
