@@ -64,7 +64,7 @@ function compactSetupObservation(original){
  return {phase:input.phase,phaseRules:input.phaseRules,ownDeck:input.ownDeck?{name:input.ownDeck.name,cards:input.ownDeck.cards.map(({key,count})=>({key,count}))}:undefined,cardRules,
   seat:input.seat,turn:input.turn,first:input.first,setupDone:input.setupDone,decisionTask:input.decisionTask,
   players:input.players.map(p=>p.seat===input.seat?{seat:p.seat,name:p.name,active:mon(p.active),bench:p.bench.map(mon),hand:p.hand.map(c=>({id:c.id,key:c.key}))}:{seat:p.seat,name:'对手',active:null,bench:[]}),
-  survival:input.survival,candidates:input.candidates,recentActions:input.recentActions?.map(e=>({step:e.step,action:e.action,description:e.description,source:e.source,outcome:e.outcome})),repetition:input.repetition,memory:input.memory};
+  survival:input.survival,candidates:input.candidates,recentActions:input.recentActions?.map(e=>({step:e.step,action:e.action,description:e.description,source:e.source,outcome:e.outcome})),repetition:input.repetition,setupReview:input.setupReview,memory:input.memory};
 }
 
 // Equivalent card instances stay individually selectable, but their text is sent once.

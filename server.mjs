@@ -75,7 +75,7 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
     }
     if(url.pathname==='/api/rooms/current'&&req.method==='GET')return json({room:rooms.current(player)});
     if(url.pathname==='/api/rooms'&&req.method==='POST')return json(rooms.create(player),201);
-    const match=url.pathname.match(/^\/api\/rooms\/(\d{6})\/(join|state|deck|initiative|action|choice|cancel)$/);
+    const match=url.pathname.match(/^\/api\/rooms\/(\d{6})\/(join|state|deck|initiative|action|choice|cancel|ai-resume)$/);
     if(!match)return json({error:'接口不存在。'},404);
     const [,code,command]=match;
     if(command==='join'&&req.method==='POST')return json(rooms.join(code,player));
@@ -94,6 +94,7 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
     else if(command==='action')rooms.action(r,seat,body.action,body.revision);
     else if(command==='choice')rooms.answer(r,seat,body.id,body.answer);
     else if(command==='cancel')rooms.cancel(r,seat);
+    else if(command==='ai-resume'){throttle(req,'ai-resume',user.id);ai.resume(r,seat);}
     else return json({error:'请求方式无效。'},405);
     return json({ok:true});
    }

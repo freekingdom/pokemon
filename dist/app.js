@@ -49,7 +49,14 @@ function roomConnection(connected,error=''){
  const bar=$('#room-connection');if(bar){bar.classList.toggle('offline',!connected);bar.querySelector('[data-connection]').textContent=connected?'已连接 · 服务端同步中':'连接中断 · 正在重连';}
  if(!connected&&error&&!roomClient.credentials){roomHome();toast(error);}
 }
-function roomBanner(){if(!online)return;const old=$('#room-connection');old?.remove();const bar=document.createElement('div');bar.id='room-connection';bar.className='room-status'+(roomClient.connected?'':' offline');const v=roomView,s=game.s;const status=v?.busy?`等待${v.waitingFor===online.seat?'你':'对方'}完成选择`:s?.phase==='finished'?'本局已结束':s?.phase==='setup'?(s.setupDone[online.seat]?'你已准备完成，等待对方':'双方可同时摆放起手宝可梦'):s?(s.current===online.seat?'轮到你操作':'等待对方操作'):v?.phase==='initiative'?(v.coin===online.seat?'请你选择先后攻':'等待对方选择先后攻'):'等待双方选卡组';bar.innerHTML=`<span>${online.mode==='ai'?'人机对战':'房间'} <b>${esc(online.code)}</b> · 我是 ${online.seat?'B':'A'} 方 <small data-connection>${roomClient.connected?'已连接 · 服务端同步中':'连接中断 · 正在重连'}</small></span><span>${esc(status)}${online.mode==='ai'?`<small class="ai-progress" role="status">${esc(v?.ai?.message||'AI 正在准备对局')}</small>`:''}</span>${online.seat===0&&s&&s.phase!=='finished'?`<button class="quiet small danger" data-cmd="cancelRoom">${online.mode==='ai'?'结束人机对战':'取消房间'}</button>`:''}`;app.querySelector('header')?.after(bar);}
+function roomBanner(){
+ if(!online)return;$('#room-connection')?.remove();const bar=document.createElement('div');bar.id='room-connection';bar.className='room-status'+(roomClient.connected?'':' offline');
+ const v=roomView,s=game.s,paused=online.mode==='ai'&&v?.ai?.state==='paused'&&v.ai.reason==='setup_loop';
+ if(paused)bar.className+=' ai-paused';
+ const status=v?.busy?`等待${v.waitingFor===online.seat?'你':'对方'}完成选择`:s?.phase==='finished'?'本局已结束':s?.phase==='setup'?(s.setupDone[online.seat]?'你已准备完成，等待对方':'双方可同时摆放起手宝可梦'):s?(s.current===online.seat?'轮到你操作':'等待对方操作'):v?.phase==='initiative'?(v.coin===online.seat?'请你选择先后攻':'等待对方选择先后攻'):'等待双方选卡组';
+ bar.innerHTML=`<span>${online.mode==='ai'?'人机对战':'房间'} <b>${esc(online.code)}</b> · 我是 ${online.seat?'B':'A'} 方 <small data-connection>${roomClient.connected?'已连接 · 服务端同步中':'连接中断 · 正在重连'}</small></span><span>${esc(status)}${online.mode==='ai'&&!paused?`<small class="ai-progress" role="status">${esc(v?.ai?.message||'AI 正在准备对局')}</small>`:''}</span>${online.seat===0&&s&&s.phase!=='finished'?`<button class="quiet small danger" data-cmd="cancelRoom">${online.mode==='ai'?'结束人机对战':'取消房间'}</button>`:''}${paused?`<section class="ai-loop-notice" role="alert"><div><strong>AI 已暂停思考</strong><p>${esc(v.ai.message)}</p></div>${online.seat===0&&v.ai.canResume?`<button class="primary small" data-cmd="resumeAI" ${roomClient.connected?'':'disabled'}>让 AI 重新思考</button>`:''}</section>`:''}`;
+ app.querySelector('header')?.after(bar);
+}
 
 function roomLobby(){
  if(online?.mode==='ai'){aiLobby();return;}
@@ -252,6 +259,10 @@ function download(name,data,type){const url=URL.createObjectURL(new Blob([data],
 function showWinner(){const s=game.s;dialog('对局结束',`<div class="winner">${s.winner==='tie'?'需要加赛':esc(game.p(s.winner).name)+' 获胜'}</div><p class="effect-text" style="text-align:center">${esc(s.reason)}</p>`,'<button class="quiet" data-winner-home>回到首页</button> <button data-review>查看记录</button> <button class="primary" data-new>再来一局</button>');root.querySelector('.dialog-footer').classList.add('result-footer');root.querySelector('[data-winner-home]').onclick=battleHome;root.querySelector('[data-review]').onclick=showLogs;root.querySelector('[data-new]').onclick=()=>{root.innerHTML='';if(online){roomHome();return;}start();};}
 async function handle(el){if(!currentUser)return;const cmd=el.dataset.cmd;
  if(cmd==='aiStatus'){await checkAIStatus();return;}
+ if(cmd==='resumeAI'){
+  if(roomSending||online?.mode!=='ai'||online.seat!==0)return;roomSending=true;el.disabled=true;
+  try{await roomClient.send('ai-resume',{});}catch(e){toast(e.message);}finally{roomSending=false;el.disabled=false;}return;
+ }
  if(cmd==='startAI'){
   if(roomSending)return;const deckId=$('#ai-human-deck')?.value,aiDeckId=$('#ai-bot-deck')?.value;roomSending=true;el.disabled=true;
   try{await refreshCollection();await roomClient.createAI(deckId,aiDeckId);online={...roomClient.credentials};roomView=null;game=new Game();roomLobby();}catch(e){if(e.status===401)await authUI.signedOut(e.message);else toast(e.message);}finally{roomSending=false;el.disabled=false;}return;
