@@ -2,6 +2,8 @@ import {CARDS} from '../dist/data.js';
 import {def,top,inPlay} from '../dist/engine.js';
 import {costText} from './ai-tactics.mjs';
 import {survivalFacts,acquiredCardUseFacts} from './ai-facts.mjs';
+import {attackEnergyCosts} from './ai-energy-costs.mjs';
+import {evolutionTargetFacts} from './ai-evolution.mjs';
 
 const cardInfo=c=>c?.hidden?{hidden:true}:c?.key?{key:c.key,name:def(c).name,kind:def(c).kind,...(def(c).kind==='energy'?{energyType:def(c).energy,basic:!!def(c).basic}:{})}:null;
 const tally=cards=>cards.reduce((counts,c)=>(counts[c.key]=(counts[c.key]||0)+1,counts),{});
@@ -16,18 +18,11 @@ export function phaseRules(phase,g,seat,choice=false){
  return [...turnRules,...(choice?['当前正在结算一个效果，只能回答choice指定的目标、数量及允许的取消/返回；提交选择不等于整个出牌动作已完成。']:[])];
 }
 
-// Every possible printed/modified cost is reported; no attachment or attack is ranked.
-function energyCosts(g,m,attack){return (g.s.phase==='setup'?[attack.cost]:g.attackCosts(m,attack)).map(cost=>{
- const pool=[...g.energyPool(m)],missing=[];
- for(const type of [...cost].filter(t=>t!=='C')){let i=pool.indexOf(type);if(i<0)i=pool.indexOf('*');if(i<0)missing.push(type);else pool.splice(i,1);}
- missing.push(...Array(Math.max(0,[...cost].filter(t=>t==='C').length-pool.length)).fill('C'));
- return {cost,costText:costText(cost),missing,energySatisfied:missing.length===0};
-});}
 function monInfo(g,m){if(!m)return null;const setup=g.s.phase==='setup',maxHP=setup?top(m).hp:g.maxHP(m),retreat=setup?top(m).retreat:g.retreatCost(m),attacks=[...top(m).attacks.map((a,index)=>({index,attack:a})),...(g.toolAttack(m)?[{index:99,attack:g.toolAttack(m)}]:[])];return {
  id:m.id,card:cardInfo(m.stack.at(-1)),hp:Math.max(0,maxHP-m.damage),maxHP,damage:m.damage,
  energies:m.energies.map(c=>({...cardInfo(c),provides:g.energyProfile(m,c)})),energyPool:g.energyPool(m),tool:cardInfo(m.tool),status:m.status,poisoned:!!m.poisoned,burned:!!m.burned,
  retreat:{cost:retreat,energySatisfied:g.energyOK(m,'C'.repeat(retreat))},
- attacks:attacks.map(({index,attack})=>({index,name:attack.name,energyCosts:energyCosts(g,m,attack)})),
+ attacks:attacks.map(({index,attack})=>({index,name:attack.name,energyCosts:attackEnergyCosts(g,m,attack)})),
  abilityEffect:setup?top(m).ability?.effect:g.abilityEffect(m),abilityUsed:m.used===g.s.turn,
 };}
 function knownResources(g,seat){
@@ -40,7 +35,7 @@ function knownResources(g,seat){
 }
 
 // Never inspect hidden card identities to build facts or resource estimates.
-export function observation(r,seat,choice=null){
+export function observation(r,seat,choice=null,actionContext=null){
  const g=r.game,s=g.s,p=g.p(seat),keys=new Set(),remember=c=>{if(c?.key&&!c.hidden)keys.add(c.key);};
  const players=s.players.map((p,i)=>{
   if(i===seat||s.phase!=='setup')inPlay(p).forEach(m=>{m.stack.forEach(remember);m.energies.forEach(remember);remember(m.tool);});if(i===seat)p.hand.forEach(remember);p.discard.forEach(remember);
@@ -48,10 +43,10 @@ export function observation(r,seat,choice=null){
  });
  remember(s.stadium?.card);choice?.options?.forEach(o=>{remember(o.card);o.mon?.stack?.forEach(remember);});choice?.view?.forEach(remember);
  const cardRules=Object.fromEntries([...keys].sort().map(key=>{const c=CARDS[key];return [key,{...cardSummary(key),type:c.type,hp:c.hp,retreat:c.retreat,ex:c.ex,tera:c.tera,text:c.text,ability:c.ability,attacks:c.attacks?.map(a=>({name:a.name,cost:a.cost,costText:costText(a.cost),printedDamage:a.damage,text:a.text,effect:a.effect}))}];}));
- const acquired=choice?.title.startsWith('派帕：选择最多1张');
+ const acquired=choice?.title.startsWith('派帕：选择最多1张'),evolution=choice?evolutionTargetFacts(g,seat,choice,actionContext?.action):null;
  return {seat,phase:s.phase,turn:s.turn,current:s.current,first:s.first,setupDone:s.setupDone,phaseRules:phaseRules(s.phase,g,seat,!!choice),survival:survivalFacts(g,seat),ownDeck:ownDeckInfo({name:p.name,list:p.deckList}),knownResources:knownResources(g,seat),players,stadium:cardInfo(s.stadium?.card),
  recentLogs:s.logs.filter(l=>!/^\[AI(?:决策|调用)/.test(l.text)).slice(-12).map(l=>l.text),cardRules,
- ...(choice?{choice:{title:choice.title,min:choice.min,max:choice.max,energyCost:choice.energyCost,backHelp:choice.backHelp,...(acquired?{useFactsScope:'选项的useFacts仅说明取得后从手牌使用的效果及按当前资源能否使用；本次选卡不会自动执行它，后续结算可能改变条件。'}:{}),options:choice.options.map(o=>({id:o.id,label:o.label,hint:o.hint,card:cardInfo(o.card),mon:o.mon?monInfo(g,o.mon):undefined,energyUnits:o.energyUnits,...(acquired&&o.card&&!o.card.hidden?{useFacts:acquiredCardUseFacts(g,seat,o.card)}:{})})),view:choice.view?.map(cardInfo)}}:{})};
+ ...(choice?{choice:{title:choice.title,min:choice.min,max:choice.max,energyCost:choice.energyCost,backHelp:choice.backHelp,...(evolution?{evolutionComparison:evolution}:{}),...(acquired?{useFactsScope:'选项的useFacts仅说明取得后从手牌使用的效果及按当前资源能否使用；本次选卡不会自动执行它，后续结算可能改变条件。'}:{}),options:choice.options.map(o=>({id:o.id,label:o.label,hint:o.hint,card:cardInfo(o.card),mon:o.mon?monInfo(g,o.mon):undefined,energyUnits:o.energyUnits,...(acquired&&o.card&&!o.card.hidden?{useFacts:acquiredCardUseFacts(g,seat,o.card)}:{})})),view:choice.view?.map(cardInfo)}}:{})};
 }
 
 // Setup has no attachments, damage or playable Trainer effects. Keep opening choices,

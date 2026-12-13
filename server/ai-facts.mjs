@@ -1,4 +1,5 @@
 import {Game,def,inPlay} from '../dist/engine.js';
+import {evolutionFacts} from './ai-evolution.mjs';
 
 // Derived rule facts only: never inspect hidden card identities, rank or select actions.
 export function survivalFacts(g,seat){
@@ -49,7 +50,7 @@ export function cardUseEffect(g,seat,card){
 }
 
 export function directActionEffect(g,seat,action){
- if(action.type==='play'){const card=g.p(seat).hand.find(c=>c.id===action.id);return card?cardUseEffect(g,seat,card):null;}
+ if(action.type==='play'){const card=g.p(seat).hand.find(c=>c.id===action.id);if(!card)return null;const effect=cardUseEffect(g,seat,card),evolution=evolutionFacts(g,seat,card);return evolution?{...effect,evolutionComparison:evolution}:effect;}
  if(action.type==='stadium')return stadiumUse(g,seat,g.s.stadium?.card.key);
  if(action.type==='end')return {summary:'结束本回合并结算宝可梦检查；若对局未结束，再开始对方回合。',fieldPokemonDelta:0};
  if(action.type==='ready')return {summary:'确认当前开局摆放，不会自动补放手牌中的基础宝可梦。',fieldPokemonDelta:0};

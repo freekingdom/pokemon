@@ -58,7 +58,7 @@ export class AIPlayers{
     this.status(e,Date.now()<e.fallbackUntil?'fallback':'thinking',Date.now()<e.fallbackUntil?'规则策略正在完成选择':'AI 正在选择目标…');
     const operations=['select',...(spec.canCancel?['cancel']:[]),...(spec.backLabel?['back']:[])];
     const schema={type:'object',properties:{operation:{type:'string',enum:operations},ids:{type:'array',items:{type:'string',enum:spec.options.map(o=>o.id)},minItems:0,maxItems:spec.max,uniqueItems:true}},required:['ids'],additionalProperties:false};
-    const obs={...observation(r,seat,spec),decisionTask:decisionTask('effect_choice'),allowedOperations:operations};
+    const obs={...observation(r,seat,spec,context),decisionTask:decisionTask('effect_choice'),allowedOperations:operations};
     const validate=x=>x&&((x.operation===undefined||x.operation==='select')?validAnswer(spec,x.ids):operations.includes(x.operation)&&Array.isArray(x.ids)&&x.ids.length===0);
     const decision=spec.max===0?{value:{ids:[]},source:'规则确认',reason:'无需选择的确认步骤'}:await this.decision(e,obs,schema,fallback,validate);
     if(this.terminal(e)||r.pending!==pending)return;
