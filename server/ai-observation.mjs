@@ -88,5 +88,44 @@ export function compactObservation(observation){
  for(const o of obs.choice.options){const {id,...facts}=o,key=JSON.stringify(facts);if(!groups.has(key))groups.set(key,{...facts,ids:[]});groups.get(key).ids.push(id);}
  obs.choice.options=[...groups.values()].map(({ids,...facts})=>ids.length===1?{id:ids[0],...facts}:{ids,...facts});obs.choice.view=obs.choice.view?.map(ref);
  }
- obs.cardRules=catalog;return obs;
+ obs.cardRules=catalog;return obs.phase==='play'&&obs.players?compactPlayObservation(obs):obs;
+}
+
+// Only the wire request is compressed. Engine observations and training archives
+// retain their complete facts. No candidate, selectable ID or tactical option is cut.
+function compactPlayObservation(obs){
+ const detailed=new Set(),remember=c=>{if(c?.key)detailed.add(c.key);};
+ for(const p of obs.players){p.hand?.forEach(remember);for(const m of [p.active,...p.bench].filter(Boolean)){remember(m.card);m.energies.forEach(remember);remember(m.tool);}}
+ remember(obs.stadium);for(const o of obs.choice?.options||[])remember(o.card);obs.choice?.view?.forEach(remember);
+ for(const c of obs.candidates||[])if(c.cardKey)detailed.add(c.cardKey);
+ for(const [key,rule]of Object.entries(obs.cardRules)){
+  // A discarded card or a previous evolution layer has no active effect. Its
+  // identity and evolution role remain known; any later search choice includes
+  // the full card face again before the model selects a retrieval target.
+  if(!detailed.has(key)&&!rule.directEffect&&!rule.useFacts)obs.cardRules[key]=cardSummary(key);
+ }
+ for(const p of obs.players)for(const m of [p.active,...p.bench].filter(Boolean)){
+  m.attacks=m.attacks.map(({index,energyCosts})=>({index,energyCosts}));
+  for(const c of m.energies){const rule=obs.cardRules[c.key];if(rule?.basic&&c.provides?.count===1&&c.provides.type===rule.energyType)delete c.provides;}
+  for(const key of ['tool','status','poisoned','burned','abilityUsed'])if(!m[key])delete m[key];
+ }
+ for(const rule of Object.values(obs.cardRules))for(const a of rule.attacks||[])delete a.costText;
+ // Equal direct effects (e.g. different basic Energy types) are stated once.
+ const effects=new Map();for(const [key,rule]of Object.entries(obs.cardRules))if(rule.directEffect){const text=JSON.stringify(rule.directEffect),first=effects.get(text);if(first){delete rule.directEffect;for(const c of obs.candidates||[])if(c.directEffectRef===key)c.directEffectRef=first;}else effects.set(text,key);}
+ function compactFacts(value){
+  if(!value||typeof value!=='object')return;
+  for(const [key,child]of Object.entries(value)){
+   if(key==='energyCosts')value[key]=child.map(({cost,missing})=>({cost,missing:Array.isArray(missing)?missing.join(''):missing}));
+   else if(key==='damageByDiscardCount'&&Array.isArray(child))value[key]={columns:['discardCount','damage','hpAfter','knockOut'],rows:child.map(r=>[r.discardCount,r.damage,r.hpAfter,r.knockOut])};
+   else compactFacts(child);
+  }
+ }
+ compactFacts(obs);
+ // These totals can be read exactly from hand/discard counts and field Energy.
+ // Keep per-card located/unlocated counts and the full initial deck list.
+ if(obs.knownResources){delete obs.knownResources.basicEnergy;delete obs.knownResources.unlocatedMeaning;}
+ for(const e of obs.recentActions||[]){if(e.phase===obs.phase)delete e.phase;}
+ // Put stable deck facts first, before changing zones, for prefix-cache reuse.
+ const {phaseRules,ownDeck,cardRules,...state}=obs;
+ return {phaseRules,ownDeck,cardRules,...state};
 }

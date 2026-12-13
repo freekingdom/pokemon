@@ -60,14 +60,14 @@ test('fallback selections honor multi-unit Energy payments, exact counts, hidden
  assert.equal(fallbackAnswer(g,1,{title:'拿奖赏',options:[{id:'opaque',card:{hidden:true}}],min:1,max:1})[0],'opaque');
 });
 
-test('offline AI prepares concurrently, falls back once, takes a complete turn and lets the human continue',async t=>{
+test('offline AI prepares concurrently and retries the model in a new turn before completing fallback play',async t=>{
  let calls=0;const {rooms,r,ai}=pair(t,{...unavailable,decide:async()=>{calls++;throw Error('offline');}});await humanReady(rooms,r);assert.equal(r.game.s.current,0);assert.ok(r.game.s.setupDone[1]);assert.equal(rooms.current('human').mode,'ai');
- rooms.action(r,0,{type:'end'},r.revision);await until(()=>!r.busy&&r.game.s.current===0&&r.game.s.turn>=3);assert.equal(calls,1);assert.ok(r.game.p(1).active.energies.length);assert.equal(r.aiStatus.state,'fallback');assert.equal(r.errors[1],null);assert.equal(ai.entries.size,1);
+ rooms.action(r,0,{type:'end'},r.revision);await until(()=>!r.busy&&r.game.s.current===0&&r.game.s.turn>=3);assert.equal(calls,2);assert.ok(r.game.p(1).active.energies.length);assert.equal(r.aiStatus.state,'fallback');assert.equal(r.errors[1],null);assert.equal(ai.entries.size,1);
  assert.throws(()=>rooms.create('human'),/已在房间/);assert.throws(()=>rooms.join(r.code,'stranger'),/两位/);
 });
 
 test('invalid model action IDs fall back and cannot create arbitrary engine commands',async t=>{
- let calls=0;const {rooms,r}=pair(t,{...unavailable,decide:async()=>{calls++;return {actionId:'concede',action:{type:'concede'}};}});await humanReady(rooms,r);rooms.action(r,0,{type:'end'},r.revision);await until(()=>!r.busy&&r.game.s.current===0&&r.game.s.turn>=3);assert.equal(r.game.s.winner,null);assert.equal(calls,1);
+ let calls=0;const {rooms,r}=pair(t,{...unavailable,decide:async()=>{calls++;return {actionId:'concede',action:{type:'concede'}};}});await humanReady(rooms,r);rooms.action(r,0,{type:'end'},r.revision);await until(()=>!r.busy&&r.game.s.current===0&&r.game.s.turn>=3);assert.equal(r.game.s.winner,null);assert.ok(calls>=2,'invalid output must not suppress subsequent independent model decisions');
 });
 
 test('cancelled or finished rooms abort pending model requests and discard late decisions',async t=>{
