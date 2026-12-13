@@ -1,11 +1,12 @@
 import {def,top} from '../dist/engine.js';
+import {directActionEffect} from './ai-facts.mjs';
 
 // This is a selection protocol, not a second rules engine or tactical ranking.
 export function decisionTask(kind){
  return {kind,legality:kind==='effect_choice'?'engine_validated_options':'engine_validated_actions',objective:'choose_best',...(kind==='action'?{execution:'select_action_then_choose_targets_and_resources'}:{})};
 }
 
-export function candidateFacts(g,action,seat){
+function cardFacts(g,action,seat){
  const p=g.p(seat),card=action.type==='play'?p.hand.find(c=>c.id===action.id):null;
  if(card){const c=def(card);return {cardKey:card.key,cardKind:c.kind,...(c.text?{effect:c.text}:{}),...(g.s.phase==='play'?{followUp:'targets_and_resources_if_needed'}:{})};}
  if(action.type==='ability'){const m=g.mon(action.id,seat),c=top(m);return {cardKey:m.stack.at(-1).key,effect:c.ability.text,followUp:'targets_and_resources_if_needed'};}
@@ -13,6 +14,8 @@ export function candidateFacts(g,action,seat){
  if(action.type==='attack')return {followUp:'伤害预览是规则事实；需要选择目标或资源数量时，在后续步骤作答。'};
  return {};
 }
+
+export function candidateFacts(g,action,seat){const directEffect=directActionEffect(g,seat,action);return {...cardFacts(g,action,seat),...(directEffect?{directEffect}:{})};}
 
 // Even a valid ID cannot carry an extra engine command, target or state override.
 export function validSelectionShape(value,kind,planLimit){

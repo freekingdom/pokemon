@@ -1,6 +1,7 @@
 import {CARDS} from '../dist/data.js';
 import {def,top,inPlay} from '../dist/engine.js';
 import {costText} from './ai-tactics.mjs';
+import {survivalFacts,acquiredCardUseFacts} from './ai-facts.mjs';
 
 const cardInfo=c=>c?.hidden?{hidden:true}:c?.key?{key:c.key,name:def(c).name,kind:def(c).kind,...(def(c).kind==='energy'?{energyType:def(c).energy,basic:!!def(c).basic}:{})}:null;
 const tally=cards=>cards.reduce((counts,c)=>(counts[c.key]=(counts[c.key]||0)+1,counts),{});
@@ -47,9 +48,10 @@ export function observation(r,seat,choice=null){
  });
  remember(s.stadium?.card);choice?.options?.forEach(o=>{remember(o.card);o.mon?.stack?.forEach(remember);});choice?.view?.forEach(remember);
  const cardRules=Object.fromEntries([...keys].sort().map(key=>{const c=CARDS[key];return [key,{...cardSummary(key),type:c.type,hp:c.hp,retreat:c.retreat,ex:c.ex,tera:c.tera,text:c.text,ability:c.ability,attacks:c.attacks?.map(a=>({name:a.name,cost:a.cost,costText:costText(a.cost),printedDamage:a.damage,text:a.text,effect:a.effect}))}];}));
- return {seat,phase:s.phase,turn:s.turn,current:s.current,first:s.first,setupDone:s.setupDone,phaseRules:phaseRules(s.phase,g,seat,!!choice),ownDeck:ownDeckInfo({name:p.name,list:p.deckList}),knownResources:knownResources(g,seat),players,stadium:cardInfo(s.stadium?.card),
+ const acquired=choice?.title.startsWith('派帕：选择最多1张');
+ return {seat,phase:s.phase,turn:s.turn,current:s.current,first:s.first,setupDone:s.setupDone,phaseRules:phaseRules(s.phase,g,seat,!!choice),survival:survivalFacts(g,seat),ownDeck:ownDeckInfo({name:p.name,list:p.deckList}),knownResources:knownResources(g,seat),players,stadium:cardInfo(s.stadium?.card),
  recentLogs:s.logs.filter(l=>!/^\[AI(?:决策|调用)/.test(l.text)).slice(-12).map(l=>l.text),cardRules,
- ...(choice?{choice:{title:choice.title,min:choice.min,max:choice.max,energyCost:choice.energyCost,backHelp:choice.backHelp,options:choice.options.map(o=>({id:o.id,label:o.label,hint:o.hint,card:cardInfo(o.card),mon:o.mon?monInfo(g,o.mon):undefined,energyUnits:o.energyUnits})),view:choice.view?.map(cardInfo)}}:{})};
+ ...(choice?{choice:{title:choice.title,min:choice.min,max:choice.max,energyCost:choice.energyCost,backHelp:choice.backHelp,...(acquired?{useFactsScope:'选项的useFacts仅说明取得后从手牌使用的效果及按当前资源能否使用；本次选卡不会自动执行它，后续结算可能改变条件。'}:{}),options:choice.options.map(o=>({id:o.id,label:o.label,hint:o.hint,card:cardInfo(o.card),mon:o.mon?monInfo(g,o.mon):undefined,energyUnits:o.energyUnits,...(acquired&&o.card&&!o.card.hidden?{useFacts:acquiredCardUseFacts(g,seat,o.card)}:{})})),view:choice.view?.map(cardInfo)}}:{})};
 }
 
 // Setup has no attachments, damage or playable Trainer effects. Keep opening choices,
@@ -66,7 +68,7 @@ function compactSetupObservation(original){
  return {phase:input.phase,phaseRules:input.phaseRules,ownDeck:input.ownDeck?{name:input.ownDeck.name,cards:input.ownDeck.cards.map(({key,count})=>({key,count}))}:undefined,cardRules,
   seat:input.seat,turn:input.turn,first:input.first,setupDone:input.setupDone,decisionTask:input.decisionTask,
   players:input.players.map(p=>p.seat===input.seat?{seat:p.seat,name:p.name,active:mon(p.active),bench:p.bench.map(mon),hand:p.hand.map(c=>({id:c.id,key:c.key}))}:{seat:p.seat,name:'对手',active:null,bench:[]}),
-  candidates:input.candidates,recentActions:input.recentActions?.map(e=>({step:e.step,action:e.action,description:e.description,source:e.source,outcome:e.outcome})),repetition:input.repetition,memory:input.memory};
+  survival:input.survival,candidates:input.candidates,recentActions:input.recentActions?.map(e=>({step:e.step,action:e.action,description:e.description,source:e.source,outcome:e.outcome})),repetition:input.repetition,memory:input.memory};
 }
 
 // Equivalent card instances stay individually selectable, but their text is sent once.
@@ -83,9 +85,9 @@ export function compactObservation(observation){
  }
  obs.stadium=ref(obs.stadium);
  // Candidate effects already exist in the central card catalog; keep only references.
- for(const candidate of obs.candidates||[]){const rule=catalog[candidate.cardKey];if(rule&&(candidate.effect===rule.text||candidate.effect===rule.ability?.text))delete candidate.effect;}
+ for(const candidate of obs.candidates||[]){const rule=catalog[candidate.cardKey];if(rule&&(candidate.effect===rule.text||candidate.effect===rule.ability?.text))delete candidate.effect;if(rule&&candidate.directEffect){rule.directEffect=candidate.directEffect;delete candidate.directEffect;candidate.directEffectRef=candidate.cardKey;}}
  if(obs.choice){const groups=new Map();obs.choice.options=obs.choice.options.map(option=>{
-  const {mon,...rest}=option;if(mon)return {...rest,card:undefined,monId:mon.id,...(rest.label===option.card?.name?{label:undefined}:{})};
+  const {mon,...rest}=option;if(rest.useFacts&&option.card?.key){(catalog[option.card.key]??=cardSummary(option.card.key)).useFacts=rest.useFacts;delete rest.useFacts;rest.useFactsRef=option.card.key;}if(mon)return {...rest,card:undefined,monId:mon.id,...(rest.label===option.card?.name?{label:undefined}:{})};
   return {...rest,card:ref(rest.card),...(rest.label===option.card?.name?{label:undefined}:{})};
  });
  for(const o of obs.choice.options){const {id,...facts}=o,key=JSON.stringify(facts);if(!groups.has(key))groups.set(key,{...facts,ids:[]});groups.get(key).ids.push(id);}
