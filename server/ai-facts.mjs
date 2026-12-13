@@ -1,5 +1,6 @@
 import {Game,def,inPlay} from '../dist/engine.js';
 import {evolutionFacts} from './ai-evolution.mjs';
+import {attachmentFacts} from './ai-attachments.mjs';
 
 // Derived rule facts only: never inspect hidden card identities, rank or select actions.
 export function survivalFacts(g,seat){
@@ -29,7 +30,8 @@ function checkAction(g,action){try{g.check(action);return {legal:true};}catch(e)
 export function cardUseEffect(g,seat,card){
  const p=g.p(seat),c=def(card),key=card.key,slots=Math.max(0,g.benchLimit(p)-p.bench.length);
  if(c.kind==='pokemon')return c.stage===0?{summary:g.s.phase==='setup'&&!p.active?'将基础宝可梦放入战斗场。':'将基础宝可梦从手牌放入备战区；登场效果另行结算。',fieldPokemonDelta:1,pokemonAfterDirectPlacement:inPlay(p).length+1}:{summary:'选择匹配的场上宝可梦进化；保留原宝可梦及附着牌，场上宝可梦总数不增加。',fieldPokemonDelta:0};
- if(c.kind==='energy')return {summary:key==='jet'?'通常附能次数消耗1次；附给备战宝可梦时，还会将它与战斗宝可梦交换，不增加宝可梦数量。':'将这张能量附着给稍后选择的己方宝可梦；通常附能次数消耗1次，不增加宝可梦数量。',fieldPokemonDelta:0,manualEnergyUses:1};
+ if(c.kind==='energy')return {summary:key==='jet'?'通常附能次数消耗1次；附给备战宝可梦时，还会将它与战斗宝可梦交换，不增加宝可梦数量。':'将这张能量附着给稍后选择的己方宝可梦；通常附能次数消耗1次，不增加宝可梦数量。',fieldPokemonDelta:0,manualEnergyUses:1,...(g.p(seat).hand.some(c=>c.id===card.id)?{attachmentComparison:attachmentFacts(g,seat,card)}:{})};
+ if(c.kind==='tool')return {summary:'将道具附着给稍后选择的己方宝可梦；道具效果及是否被消除由当前场面决定。',fieldPokemonDelta:0,...(g.p(seat).hand.some(c=>c.id===card.id)?{attachmentComparison:attachmentFacts(g,seat,card)}:{})};
  if(c.kind==='stadium'){
   const view=viewWithCard(g,seat,card,true),use=stadiumUse(view,seat,key),availability=use?checkAction(view,{type:'stadium'}):null;
   return {summary:'替换场上的竞技场；出牌本身不会自动发动竞技场的主动检索或回收效果。',fieldPokemonDelta:0,replaces:g.s.stadium?def(g.s.stadium.card).name:null,...(use?{separateActivation:{...use,availableAfterPlay:availability.legal,...(!availability.legal?{unavailableReason:availability.reason}:{})}}:{})};

@@ -10,7 +10,7 @@ function positionKey(obs){
   if(value&&typeof value==='object')return Object.fromEntries(Object.keys(value).sort().filter(k=>value[k]!==undefined).map(k=>[k,canonical(value[k],k)]));
   return value;
  }
- const facts={phase:obs.phase,turn:obs.turn,current:obs.current,first:obs.first,setupDone:obs.setupDone,players:obs.players,stadium:obs.stadium,choice:obs.choice,allowedOperations:obs.allowedOperations,candidates:obs.candidates?.map(c=>c.description).sort()};
+ const facts={phase:obs.phase,turn:obs.turn,current:obs.current,first:obs.first,setupDone:obs.setupDone,players:obs.players,stadium:obs.stadium,knownDeckTop:obs.knownDeckTop?.cards,choice:obs.choice,allowedOperations:obs.allowedOperations,candidates:obs.candidates?.map(c=>c.description).sort()};
  return createHash('sha256').update(JSON.stringify(canonical(facts))).digest('hex');
 }
 

@@ -28,7 +28,7 @@ export function legalBattleActions(g,seat){
   if(attack?.effect==='nightJoker')return g.nightOptions().map(o=>({...a,nightId:o.id}));return [a];
  }).filter(a=>{try{if(a.type==='concede')g.check(a);else g.s.phase==='setup'?g.checkSetup(a,seat):g.check(a);return true;}catch{return false;}});
 }
-export function recordingObservation(game,seat,spec,{includeActions=true}={}){return {state:visibleBattleState(cleanState(game.s),seat),legalActions:spec||!includeActions?[]:legalBattleActions(game,seat),...(spec?{choice:{...structuredClone(spec),options:spec.options.map((o,i)=>spec.hidden?{id:`o${i}`,card:{hidden:true}}:{...structuredClone(o),id:`o${i}`})}}:{})};}
+export function recordingObservation(game,seat,spec,{includeActions=true}={}){return {state:visibleBattleState(cleanState(game.s),seat),knownDeckTop:game.deckKnowledge.facts(seat),legalActions:spec||!includeActions?[]:legalBattleActions(game,seat),...(spec?{choice:{...structuredClone(spec),options:spec.options.map((o,i)=>spec.hidden?{id:`o${i}`,card:{hidden:true}}:{...structuredClone(o),id:`o${i}`})}}:{})};}
 function cleanState(s){const {recordingId,...state}=s;return structuredClone({...state,logs:s.logs.slice(-12)});}
 export class BattleJournal{
  constructor(game,{id=newBattleId(),seq=0,onEvent=()=>{},trackRandom=true}={}){

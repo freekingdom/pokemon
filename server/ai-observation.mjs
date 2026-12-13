@@ -4,6 +4,7 @@ import {costText} from './ai-tactics.mjs';
 import {survivalFacts,acquiredCardUseFacts} from './ai-facts.mjs';
 import {attackEnergyCosts} from './ai-energy-costs.mjs';
 import {evolutionTargetFacts} from './ai-evolution.mjs';
+import {attachmentTargetFacts} from './ai-attachments.mjs';
 
 const cardInfo=c=>c?.hidden?{hidden:true}:c?.key?{key:c.key,name:def(c).name,kind:def(c).kind,...(def(c).kind==='energy'?{energyType:def(c).energy,basic:!!def(c).basic}:{})}:null;
 const tally=cards=>cards.reduce((counts,c)=>(counts[c.key]=(counts[c.key]||0)+1,counts),{});
@@ -36,17 +37,17 @@ function knownResources(g,seat){
 
 // Never inspect hidden card identities to build facts or resource estimates.
 export function observation(r,seat,choice=null,actionContext=null){
- const g=r.game,s=g.s,p=g.p(seat),keys=new Set(),remember=c=>{if(c?.key&&!c.hidden)keys.add(c.key);};
+ const g=r.game,s=g.s,p=g.p(seat),keys=new Set(),remember=c=>{if(c?.key&&!c.hidden)keys.add(c.key);},knownDeckTop=g.deckKnowledge.facts(seat);
  const players=s.players.map((p,i)=>{
   if(i===seat||s.phase!=='setup')inPlay(p).forEach(m=>{m.stack.forEach(remember);m.energies.forEach(remember);remember(m.tool);});if(i===seat)p.hand.forEach(remember);p.discard.forEach(remember);
   return {seat:i,name:i===seat?'自己':'对手',active:s.phase==='setup'&&i!==seat?null:monInfo(g,p.active),bench:s.phase==='setup'&&i!==seat?[]:p.bench.map(m=>monInfo(g,m)),hand:i===seat?p.hand.map(c=>({id:c.id,...cardInfo(c)})):undefined,handCount:p.hand.length,deckCount:p.deck.length,prizeCount:p.prizes.length,discard:counts(p.discard),turns:p.turns,flags:i===seat?p.flags:undefined};
  });
- remember(s.stadium?.card);choice?.options?.forEach(o=>{remember(o.card);o.mon?.stack?.forEach(remember);});choice?.view?.forEach(remember);
+ remember(s.stadium?.card);knownDeckTop.cards.forEach(remember);choice?.options?.forEach(o=>{remember(o.card);o.mon?.stack?.forEach(remember);});choice?.view?.forEach(remember);
  const cardRules=Object.fromEntries([...keys].sort().map(key=>{const c=CARDS[key];return [key,{...cardSummary(key),type:c.type,hp:c.hp,retreat:c.retreat,ex:c.ex,tera:c.tera,text:c.text,ability:c.ability,attacks:c.attacks?.map(a=>({name:a.name,cost:a.cost,costText:costText(a.cost),printedDamage:a.damage,text:a.text,effect:a.effect}))}];}));
- const acquired=choice?.title.startsWith('派帕：选择最多1张'),evolution=choice?evolutionTargetFacts(g,seat,choice,actionContext?.action):null;
- return {seat,phase:s.phase,turn:s.turn,current:s.current,first:s.first,setupDone:s.setupDone,phaseRules:phaseRules(s.phase,g,seat,!!choice),survival:survivalFacts(g,seat),ownDeck:ownDeckInfo({name:p.name,list:p.deckList}),knownResources:knownResources(g,seat),players,stadium:cardInfo(s.stadium?.card),
+ const acquired=choice?.title.startsWith('派帕：选择最多1张'),evolution=choice?evolutionTargetFacts(g,seat,choice,actionContext?.action):null,attachment=choice?attachmentTargetFacts(g,seat,choice,actionContext):null;
+ return {seat,phase:s.phase,turn:s.turn,current:s.current,first:s.first,setupDone:s.setupDone,phaseRules:phaseRules(s.phase,g,seat,!!choice),survival:survivalFacts(g,seat),ownDeck:ownDeckInfo({name:p.name,list:p.deckList}),knownResources:knownResources(g,seat),knownDeckTop,players,stadium:cardInfo(s.stadium?.card),
  recentLogs:s.logs.filter(l=>!/^\[AI(?:决策|调用)/.test(l.text)).slice(-12).map(l=>l.text),cardRules,
- ...(choice?{choice:{title:choice.title,min:choice.min,max:choice.max,energyCost:choice.energyCost,backHelp:choice.backHelp,...(evolution?{evolutionComparison:evolution}:{}),...(acquired?{useFactsScope:'选项的useFacts仅说明取得后从手牌使用的效果及按当前资源能否使用；本次选卡不会自动执行它，后续结算可能改变条件。'}:{}),options:choice.options.map(o=>({id:o.id,label:o.label,hint:o.hint,card:cardInfo(o.card),mon:o.mon?monInfo(g,o.mon):undefined,energyUnits:o.energyUnits,...(acquired&&o.card&&!o.card.hidden?{useFacts:acquiredCardUseFacts(g,seat,o.card)}:{})})),view:choice.view?.map(cardInfo)}}:{})};
+ ...(choice?{choice:{title:choice.title,min:choice.min,max:choice.max,energyCost:choice.energyCost,backHelp:choice.backHelp,...(evolution?{evolutionComparison:evolution}:{}),...(attachment?{attachmentComparison:attachment}:{}),...(acquired?{useFactsScope:'选项的useFacts仅说明取得后从手牌使用的效果及按当前资源能否使用；本次选卡不会自动执行它，后续结算可能改变条件。'}:{}),options:choice.options.map(o=>({id:o.id,label:o.label,hint:o.hint,card:cardInfo(o.card),mon:o.mon?monInfo(g,o.mon):undefined,energyUnits:o.energyUnits,...(acquired&&o.card&&!o.card.hidden?{useFacts:acquiredCardUseFacts(g,seat,o.card)}:{})})),view:choice.view?.map(cardInfo)}}:{})};
 }
 
 // Setup has no attachments, damage or playable Trainer effects. Keep opening choices,
@@ -96,7 +97,7 @@ export function compactObservation(observation){
 function compactPlayObservation(obs){
  const detailed=new Set(),remember=c=>{if(c?.key)detailed.add(c.key);};
  for(const p of obs.players){p.hand?.forEach(remember);for(const m of [p.active,...p.bench].filter(Boolean)){remember(m.card);m.energies.forEach(remember);remember(m.tool);}}
- remember(obs.stadium);for(const o of obs.choice?.options||[])remember(o.card);obs.choice?.view?.forEach(remember);
+ remember(obs.stadium);obs.knownDeckTop?.cards.forEach(remember);for(const o of obs.choice?.options||[])remember(o.card);obs.choice?.view?.forEach(remember);
  for(const c of obs.candidates||[])if(c.cardKey)detailed.add(c.cardKey);
  for(const [key,rule]of Object.entries(obs.cardRules)){
   // A discarded card or a previous evolution layer has no active effect. Its
@@ -115,6 +116,10 @@ function compactPlayObservation(obs){
  function compactFacts(value){
   if(!value||typeof value!=='object')return;
   for(const [key,child]of Object.entries(value)){
+   if(key==='attachmentComparison'&&child){
+    obs.attachmentFormat??={scope:child.scope,attackColumns:child.attackColumns,nextStageColumns:child.nextStageColumns};delete child.scope;delete child.attackColumns;delete child.nextStageColumns;
+    const groups=new Map();for(const option of child.options){const {targetId,...facts}=option,text=JSON.stringify(facts);if(!groups.has(text))groups.set(text,{...facts,targetIds:[]});groups.get(text).targetIds.push(targetId);}child.options=[...groups.values()].map(({targetIds,...facts})=>targetIds.length===1?{targetId:targetIds[0],...facts}:{targetIds,...facts});
+   }
    if(key==='energyCosts')value[key]=child.map(({cost,missing})=>({cost,missing:Array.isArray(missing)?missing.join(''):missing}));
    else if(key==='damageByDiscardCount'&&Array.isArray(child))value[key]={columns:['discardCount','damage','hpAfter','knockOut'],rows:child.map(r=>[r.discardCount,r.damage,r.hpAfter,r.knockOut])};
    else compactFacts(child);

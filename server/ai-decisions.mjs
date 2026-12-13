@@ -1,5 +1,6 @@
 import {def,top} from '../dist/engine.js';
 import {directActionEffect} from './ai-facts.mjs';
+import {deckEffectFacts} from './ai-deck-effects.mjs';
 
 // This is a selection protocol, not a second rules engine or tactical ranking.
 export function decisionTask(kind){
@@ -15,7 +16,7 @@ function cardFacts(g,action,seat){
  return {};
 }
 
-export function candidateFacts(g,action,seat){const directEffect=directActionEffect(g,seat,action);return {...cardFacts(g,action,seat),...(directEffect?{directEffect}:{})};}
+export function candidateFacts(g,action,seat){const directEffect=directActionEffect(g,seat,action),deckEffect=deckEffectFacts(g,seat,action);return {...cardFacts(g,action,seat),...(directEffect?{directEffect}:{}),...(deckEffect?{deckEffect}:{})};}
 
 // Even a valid ID cannot carry an extra engine command, target or state override.
 export function validSelectionShape(value,kind,planLimit){
