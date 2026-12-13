@@ -52,6 +52,12 @@ class PokemonEnv:
     def observe(self, env_id=0):
         return self._call("observe", envId=env_id)
 
+    def final_view(self, seat, env_id=0):
+        return self._call("final_view", envId=env_id, seat=seat)
+
+    def baseline(self, kind="random", env_id=0):
+        return self._call("baseline", envId=env_id, kind=kind)
+
     def batch_reset(self, **options):
         return self._call("batch_reset", options=options)
 

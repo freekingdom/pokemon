@@ -1,6 +1,6 @@
 # 批量训练环境
 
-这个目录封装现有 `dist/engine.js`，供后续强化学习程序调用。无需启动网页、项目服务器、Ollama 或 SQLite；不会读取或修改用户、个人卡组和正式对局记录。当前提供环境和基线，尚未实现神经网络训练、PPO、模型微调或竞技水平评估。
+这个目录封装现有 `dist/engine.js`，供强化学习程序调用。无需启动网页、项目服务器、Ollama 或 SQLite；不会读取或修改用户、个人卡组和正式对局记录。第一阶段已接入祭典乐舞／赛富豪的局面编码、合法候选策略网络、PPO和随机／规则对手评测。训练必须手动使用 `--train` 启动，不随项目启动或导入模块自动运行，尚未附带训练完成的权重或竞技水平结论。安装与命令见 [第一阶段 PPO 使用说明](PPO_STAGE1.md)。
 
 ## 快速运行
 
@@ -72,7 +72,7 @@ await env.step({decisionId: packet.decision.id,
 
 按 `choice.min/max`、`options` 选择目标、资源或数量；数值选项另有 `value`。撤退支付需满足 `energyCost`，特殊能量的单位见选项 `energyUnits`，不能多弃不必要的能量。`allowedOperations` 包含时才可用 `cancel` / `back`，此时传空 `ids`。编号只对本次决策有效；每个已接受步骤都更新 `decisionId`，旧编号、重复选择、越界编号、错误费用或额外命令字段都会拒绝。
 
-这是回合制多玩家、动态动作与目标集合接口，**不是可直接传给 Gymnasium/PPO 的固定动作空间**。后续学习器需要实现局面编码、合法动作掩码、目标选择编码与终局回报分配；遇到 `player` 切换时调用对应策略，补位不能交给原攻击者。环境不提供战术奖励塑形，也不自动要求铺场、进化、附能或攻击。
+这是回合制多玩家、动态动作与目标集合接口，**不是可直接传给 Gymnasium/PPO 的固定动作空间**。`training/rl` 已实现第一阶段的编码、候选打分、选择掩码及多选子步骤适配，使用独立 PyTorch PPO 训练器；遇到 `player` 切换时调用对应策略，补位不能交给原攻击者。环境不提供战术奖励塑形，也不自动要求铺场、进化、附能或攻击。
 
 `maxSteps` 统计动作和效果子步骤，`maxTurns` 对照规则引擎全局回合号。若在动作尚未完成时触发限制，环境取消回调并回滚整个未完成动作，标记 `info.interruptedAction`；该末步不是成功结算样本，训练时应保留截断标记，不当作胜利或失败示范。`close()` 与重新 `reset()` 同样释放等待中的选择。每个环境操作应串行等待，不要同时对同一环境调用 `step/reset/close`。
 
@@ -97,4 +97,6 @@ with PokemonEnv(size=8, max_steps=1000, max_turns=200) as env:
 
 Python 还提供 `reset/observe/batch_step/catalog`，按上述同一协议返回字典。桥接是同步接口，单个实例应由一个调用者使用；多进程各自创建实例。局面传输使用 JSONL，RPC错误不当作环境奖励。
 
-其他语言可直接启动 `node tools/training-env.mjs`，通过 stdin/stdout 每行一条 JSON 通信。不要用带启动横幅的 `npm run` 输出作为 RPC流。命令为 `configure`、`catalog`、`reset`、`observe`、`step`、`batch_reset`、`batch_step`、`close`、`shutdown`；请求带 `requestId`，响应回传同一编号以及 `result` 或 `error.message`。配置参数用 `options`，单环境选择用 `envId/selection`，向量选择用 `commands`。stdin关闭时自动释放所有环境。
+其他语言可直接启动 `node tools/training-env.mjs`，通过 stdin/stdout 每行一条 JSON 通信。不要用带启动横幅的 `npm run` 输出作为 RPC流。命令为 `configure`、`catalog`、`reset`、`observe`、`step`、`batch_reset`、`batch_step`、`baseline`、`final_view`、`close`、`shutdown`；请求带 `requestId`，响应回传同一编号以及 `result` 或 `error.message`。配置参数用 `options`，单环境选择用 `envId/selection`，向量选择用 `commands`。stdin关闭时自动释放所有环境。
+
+`catalog.rulesFingerprint` 标记当前引擎、卡牌、训练协议和基线规则版本。每个观察的 `fieldFacts` 提供公开场上的实际HP、撤退费用、能量池及招式费用缺口，不包含战术评分。`baseline(kind, env_id)` 只根据该环境当前玩家的同一遮蔽观察返回可提交选择；`kind` 为 `random` 或 `fallback`，同局同方保持独立、可复现的随机流，重开后重置。`final_view(seat, env_id)` 仅在真实终局或截断后提供指定玩家自己的视角，供零和奖励归属和截断价值估计使用，不能在实时对局窥看另一方手牌。`info.engineActionId` 关联一个引擎动作及其效果选择，用于在截断回滚时排除整个未完成动作的训练子步骤。

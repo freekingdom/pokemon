@@ -490,4 +490,4 @@ npm run train:batch -- --games 100 --parallel 8 --seed 42
 node tools/run-training-batch.mjs --list-decks
 ```
 
-详见 [训练环境接口与 Python 示例](training/README.md)。当前提供环境和离线基线，尚未接入强化学习算法或训练新模型；向量批次在单个 Node 进程内运行，多核训练需创建多个工作进程。
+详见 [训练环境接口与 Python 示例](training/README.md)。第一阶段已接入固定祭典乐舞／赛富豪的局面编码、合法候选策略网络、PPO训练及随机／规则对手评测，使用独立PyTorch依赖，不加载千问权重；尚未附带训练完成的权重。检查配置用 `python -m training.train_ppo --check`，只有显式 `--train` 才更新参数，启动网页服务不会自动训练。安装、训练、恢复和评测命令见 [第一阶段 PPO 使用说明](training/PPO_STAGE1.md)。向量批次在单个 Node 进程内运行，多核采样需创建多个工作进程。
