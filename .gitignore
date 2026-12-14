@@ -24,5 +24,6 @@ pokemon-data/
 
 # Local model weights and temporary training archives are not source code.
 *.pt
+!models/ppo-stage1-best.pt
 *.pth
 /training.zip

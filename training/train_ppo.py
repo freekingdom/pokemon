@@ -22,6 +22,9 @@ from .rl.retreat_ablation import summarize_retreats
 from .rl.root_resources import (
     ARMS, RootResourceCollector, RootResourceEncoder, RootResourceSession, summarize_root_resources,
 )
+from .rl.self_play import (
+    OpponentPool, SelfPlayCollector, evaluate_head_to_head, parse_opponent_mix, summarize_by_opponent,
+)
 from .rl.session import PolicySession
 
 
@@ -48,14 +51,35 @@ def main(argv=None):
                         help='same-width control or root resource features for a separate run')
     parser.add_argument('--cancel-credit',choices=CANCEL_CREDIT_MODES,
                         help='override cancel_credit_mode (joint or cancel_only) for a new run')
+    parser.add_argument('--lr',type=float,help='override learning_rate for a new run (e.g. 0.0001)')
+    parser.add_argument('--opponent-mix',type=str,
+                        help='comma-separated opponent weights for a new run, e.g. self_play=0.5,fallback=0.4,random=0.1')
+    parser.add_argument('--self-play-pool-size',type=int,help='max frozen snapshots in self-play pool (1..64)')
+    parser.add_argument('--self-play-snapshot-every',type=int,help='updates between adding self-play snapshots')
+    parser.add_argument('--self-play-latest-prob',type=float,help='probability of picking newest pool snapshot (0..1)')
+    parser.add_argument('--self-play-deterministic',action='store_true',help='use argmax for self-play opponent')
     args=parser.parse_args(argv)
     if args.resume and args.init_weights:
         parser.error('cannot combine --resume with --init-weights')
-    if args.resume and (args.config or args.cancel_credit):
+    if args.resume and (args.config or args.cancel_credit or args.lr is not None or args.opponent_mix
+                        or args.self_play_pool_size is not None or args.self_play_snapshot_every is not None
+                        or args.self_play_latest_prob is not None or args.self_play_deterministic):
         parser.error('resume uses its saved configuration; only total-steps/device may be overridden')
     cfg=load_config(args.config)
     if args.cancel_credit:
         cfg['cancel_credit_mode']=args.cancel_credit
+    if args.lr is not None:
+        cfg['learning_rate']=args.lr
+    if args.opponent_mix:
+        cfg['opponent_mix']=parse_opponent_mix(args.opponent_mix)
+    if args.self_play_pool_size is not None:
+        cfg['self_play_pool_size']=args.self_play_pool_size
+    if args.self_play_snapshot_every is not None:
+        cfg['self_play_snapshot_every']=args.self_play_snapshot_every
+    if args.self_play_latest_prob is not None:
+        cfg['self_play_latest_prob']=args.self_play_latest_prob
+    if args.self_play_deterministic:
+        cfg['self_play_deterministic']=True
     arm=args.root_resource_ablation
     make_env=partial(PokemonEnv,root_resources=bool(arm))
     make_train_env=lambda size,**kw: (ParallelPokemonEnv if size>1 else PokemonEnv)(size=size,root_resources=bool(arm),**kw)
@@ -99,6 +123,9 @@ def main(argv=None):
                               'allowConcede':cfg.get('allow_concede',True),
                               'mergeZeroCostRetreat':cfg.get('merge_zero_cost_retreat',False),
                               'cancelCreditMode':cfg.get('cancel_credit_mode','joint'),
+                              'learningRate':cfg['learning_rate'],
+                              'opponentMix':cfg.get('opponent_mix'),
+                              'selfPlayEnabled':bool(cfg.get('opponent_mix')),
                               'rootResourceArm':arm},ensure_ascii=False))
             return 0
     # Re-open after resume validation so saved env count/limits are respected.
@@ -117,44 +144,122 @@ def main(argv=None):
         raise ValueError('Checkpoint already reached total_steps; specify a larger total')
     output.mkdir(parents=True,exist_ok=True)
     manifest=output/'manifest.json'
+    previous_manifest=None
     if manifest.exists():
-        previous=json.loads(manifest.read_text())
-        if previous.get('encoder')!=encoder.metadata or previous.get('runId')!=progress.get('runId'):
+        previous_manifest=json.loads(manifest.read_text())
+        if previous_manifest.get('encoder')!=encoder.metadata or previous_manifest.get('runId')!=progress.get('runId'):
             raise ValueError('Output directory belongs to another training run or rules/encoder version')
+    init_weights_value=(previous_manifest.get('initWeights') if previous_manifest is not None else None) if args.resume else (
+        str(args.init_weights.expanduser().resolve()) if args.init_weights else None
+    )
+    use_self_play=bool(cfg.get('opponent_mix'))
+    pool=None
+    pool_dir=output/'self_play_pool'
+    saved_collector_rng=None
+    saved_checkpoint_pool_files=set()
+    if use_self_play:
+        if arm:
+            raise ValueError('Self-play opponent_mix is not combined with root_resource_ablation')
+        pool=OpponentPool(
+            encoder,cfg,device=device,
+            max_size=cfg.get('self_play_pool_size',8),
+            latest_prob=cfg.get('self_play_latest_prob',0.5),
+            deterministic=cfg.get('self_play_deterministic',False),
+        )
+        if args.resume:
+            expected_anchor=previous_manifest.get('selfPlayAnchorSha256') if previous_manifest else None
+            bound_pool=progress.get('selfPlayPool')
+            if bound_pool is None:
+                raise ValueError('Checkpoint is missing version-bound selfPlayPool state')
+            saved_collector_rng=pool.load_state_data(
+                pool_dir,
+                bound_pool,
+                expected_anchor_sha256=expected_anchor,
+                expected_steps=progress['steps'],
+                expected_updates=progress['updates'],
+            )
+            if (output/'checkpoints').is_dir():
+                for ckpt_file in (output/'checkpoints').glob('*.pt'):
+                    try:
+                        ckpt_meta=torch.load(ckpt_file,map_location='cpu',weights_only=True).get('progress',{}).get('selfPlayPool')
+                    except Exception:
+                        continue
+                    if isinstance(ckpt_meta,dict):
+                        if ckpt_meta.get('anchor',{}).get('file'):
+                            saved_checkpoint_pool_files.add(ckpt_meta['anchor']['file'])
+                        for snap_meta in ckpt_meta.get('snapshots',[]):
+                            if snap_meta.get('file'):
+                                saved_checkpoint_pool_files.add(snap_meta['file'])
+        else:
+            anchor_label='init' if args.init_weights else 'start'
+            anchor_state=init_loaded['model'] if init_loaded else model.state_dict()
+            pool.set_anchor(anchor_state,label=anchor_label)
     atomic_json(manifest,{'config':cfg,'encoder':encoder.metadata,'networkParameters':sum(p.numel() for p in model.parameters()),
                           'runId':progress.get('runId'),
-                          'initWeights':str(args.init_weights.expanduser().resolve()) if args.init_weights else None,
+                          'initWeights':init_weights_value,
+                          'selfPlayAnchorSha256':pool.anchor_sha256 if pool is not None else (
+                              previous_manifest.get('selfPlayAnchorSha256') if previous_manifest else None
+                          ),
                           'reward':'game terminal +1/-1; repeated no-progress feedback and explicit policy-loop failure; no tactical bonuses','device':device})
     optimizer=PPO(model,cfg,device)
     if loaded:
         optimizer.optimizer.load_state_dict(loaded['optimizer'])
         torch.set_rng_state(loaded['torch_rng'])
-    print(json.dumps({'mode':'training','output':str(output),'device':device,'startingProgress':progress}),flush=True)
+    print(json.dumps({'mode':'training','output':str(output),'device':device,'startingProgress':{k:v for k,v in progress.items() if k!='selfPlayPool'}}),flush=True)
     start=time.monotonic()
     try:
         with make_train_env(size=cfg['envs'],max_steps=cfg['max_steps'],max_turns=cfg['max_turns']) as env:
             check_worker(env,encoder)
-            collector_class=RootResourceCollector if arm else Collector
-            collector=collector_class(env,encoder,model,cfg,device,progress['nextEpisode'])
+            if pool is not None:
+                collector=SelfPlayCollector(env,encoder,model,cfg,pool,device,progress['nextEpisode'])
+                if saved_collector_rng is not None:
+                    collector.rng.setstate(saved_collector_rng)
+                else:
+                    pool.export_state(
+                        pool_dir,collector.rng.getstate(),
+                        steps=progress['steps'],updates=progress['updates'],write_manifest=True,
+                    )
+            else:
+                collector_class=RootResourceCollector if arm else Collector
+                collector=collector_class(env,encoder,model,cfg,device,progress['nextEpisode'])
             checkpoint_every=cfg.get('checkpoint_every',1)
+            snapshot_every=cfg.get('self_play_snapshot_every',10)
             eval_trace=cfg.get('eval_trace',True)
             while progress['steps']<cfg['total_steps']:
                 records,episodes=collector.collect(min(cfg['rollout_steps'],cfg['total_steps']-progress['steps']))
                 metrics=optimizer.update(records)
                 progress.update(steps=progress['steps']+len(records),updates=progress['updates']+1,
                                 episodes=progress['episodes']+len(episodes),nextEpisode=collector.episode_index)
+                if pool is not None:
+                    if progress['updates']%snapshot_every==0:
+                        pool.add_snapshot(model.state_dict(),label=f"u{progress['updates']}")
+                    # Persist any new pool weight files BEFORE atomically committing the checkpoint,
+                    # and bind the exact pool manifest + collector RNG into progress['selfPlayPool'].
+                    progress['selfPlayPool']=pool.export_state(
+                        pool_dir,collector.rng.getstate(),
+                        steps=progress['steps'],updates=progress['updates'],write_manifest=False,
+                    )
+                progress_log={k:v for k,v in progress.items() if k!='selfPlayPool'}
                 metrics.update(behavior=summarize_behavior(episodes),retreat=summarize_retreats(episodes),
                                klDiagnostics=optimizer.last_kl_diagnostics,
-                               progress=progress.copy(),elapsedSeconds=time.monotonic()-start,
+                               progress=progress_log,elapsedSeconds=time.monotonic()-start,
                                rolloutEpisodes=len(episodes),rolloutTruncated=sum(e['truncated'] for e in episodes),
                                rolloutPolicyLoops=sum(e['reason']=='policy_loop' for e in episodes),
                                loopPenalty=sum(e['appliedLoopPenalty'] for e in episodes))
+                if pool is not None:
+                    metrics['byOpponent']=summarize_by_opponent(episodes)
+                    metrics['selfPlayPoolSize']=len(pool.entries())
                 if arm:
                     metrics['rootResources']=summarize_root_resources(episodes)
                 if progress['updates']%checkpoint_every==0 or progress['steps']>=cfg['total_steps']:
                     checkpoint=output/'checkpoints'/f"{progress['steps']:09d}.pt"
                     save_checkpoint(checkpoint,model,optimizer.optimizer,encoder,cfg,progress)
+                    if pool is not None:
+                        saved_checkpoint_pool_files.update(pool.referenced_files())
                 save_checkpoint(output/'latest.pt',model,optimizer.optimizer,encoder,cfg,progress)
+                if pool is not None:
+                    atomic_json(pool_dir/'pool_state.json',progress['selfPlayPool'])
+                    pool.prune_unreferenced(pool_dir,saved_checkpoint_pool_files|pool.referenced_files())
                 for filename,rows in [('metrics.jsonl',[metrics]),('episodes.jsonl',episodes)]:
                     with (output/filename).open('a',encoding='utf8') as stream:
                         for row in rows:
@@ -170,8 +275,21 @@ def main(argv=None):
                                                metadata={'checkpointSteps':progress['steps'],'policy':'checkpoint',
                                                          'rootResourceArm':arm},
                                                session_factory=RootResourceSession if arm else PolicySession)
-                    print(json.dumps({'evaluation':{mode:r['byOpponent'] for mode,r in reports.items()},
-                                      'steps':progress['steps']}),flush=True)
+                        h2h_summary=None
+                        if pool is not None and pool.anchor is not None:
+                            anchor_name,anchor_model=pool.anchor
+                            h2h_det=evaluate_head_to_head(
+                                evaluation_env,encoder,model,cfg,encoder,anchor_model,cfg,
+                                games_per_case=cfg['eval_games_per_case'],device=device,
+                                deterministic=True,opponent_label=f'anchor:{anchor_name}',
+                            )
+                            atomic_json(output/'evaluations'/f"{progress['steps']:09d}-vs-anchor.json",h2h_det)
+                            h2h_summary=h2h_det['summary']
+                    eval_log={'evaluation':{mode:r['byOpponent'] for mode,r in reports.items()},
+                              'steps':progress['steps']}
+                    if h2h_summary is not None:
+                        eval_log['vsAnchorDeterministic']=h2h_summary
+                    print(json.dumps(eval_log,ensure_ascii=False,allow_nan=False),flush=True)
     except KeyboardInterrupt:
         print(json.dumps({'stopped':True,'lastCheckpoint':str(output/'latest.pt') if (output/'latest.pt').exists() else None,
                           'note':'Incomplete rollout discarded; resume from the last completed update'}),flush=True)

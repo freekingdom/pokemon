@@ -11,7 +11,7 @@ import {numericChoiceValue} from './ai-policy.mjs';
 import {AIModelError,failureDiagnostics} from './ai-errors.mjs';
 
 const repoRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-export const DEFAULT_PPO_CHECKPOINT=path.resolve(repoRoot,'../pokemon-training/stage1-v5-bc-to-ppo-a3/latest.pt');
+export const DEFAULT_PPO_CHECKPOINT=path.resolve(repoRoot,'models/ppo-stage1-best.pt');
 export const DEFAULT_PPO_PYTHON=path.resolve(repoRoot,'.runtime/ppo-venv/bin/python');
 
 export const PPO_DECK_IDS=['preset-festival','preset-gholdengo'];

@@ -77,7 +77,9 @@ test('fallback engine plays full turns without calling Qwen or PPO and logs rule
  const r=rooms.get(seat.code);
  await humanReady(rooms,r);
  rooms.action(r,0,{type:'end'},r.revision);
- await until(()=>!r.busy&&r.game.s.current===0&&r.game.p(1).turns>=1);
+ await until(()=>r.game.s.phase==='finished'||r.pending?.spec.owner===0||(!r.busy&&r.game.s.current===0&&r.game.p(1).turns>=1));
+ if(r.pending?.spec.owner===0){const wire=r.pending.wire;rooms.answer(r,0,wire.id,fallbackAnswer(r.game,0,wire));}
+ await until(()=>r.game.s.phase==='finished'||(!r.busy&&r.game.s.current===0&&r.game.p(1).turns>=1));
  assert.equal(qwenCalls,0);
  assert.equal(ppoCalls,0);
  assert.ok(r.game.s.logs.some(l=>l.text.includes('[AI决策·规则策略]')));

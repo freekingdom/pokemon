@@ -10,8 +10,9 @@ from .pokemon_env import PokemonEnv
 from .rl.encoding import Encoder
 from .rl.network import PolicyNetwork,choose_device
 from .rl.config import load_config,validate_config
-from .rl.checkpoint import load_checkpoint
+from .rl.checkpoint import atomic_json,load_checkpoint
 from .rl.evaluation import evaluate_modes
+from .rl.self_play import evaluate_head_to_head
 from .rl.session import PolicySession
 from .rl.retreat_ablation import RetreatAblationSession
 from .rl.root_resources import ARMS, RootResourceEncoder, RootResourceSession
@@ -36,6 +37,10 @@ def main(argv=None):
                         help='measure retreat cancellations with the original or merged zero-cost target menu')
     parser.add_argument('--root-resource-ablation',choices=ARMS,
                         help='use the matching root resource ablation checkpoint layout')
+    parser.add_argument('--opponent-checkpoint',type=Path,
+                        help='evaluate head-to-head against another frozen PPO checkpoint instead of random/fallback')
+    parser.add_argument('--opponent-deterministic',action='store_true',
+                        help='force deterministic argmax for --opponent-checkpoint even in sampled mode')
     args=parser.parse_args(argv)
     if not 1<=args.games_per_case<=10000 or not 0<=args.seed<2**31:
         parser.error('invalid games-per-case or seed')
@@ -91,8 +96,40 @@ def main(argv=None):
     with make_env(max_steps=cfg['max_steps'],max_turns=cfg['max_turns']) as env:
         if arm and env.catalog().get('rootResourceFingerprint')!=encoder.metadata['rootResourceFingerprint']:
             raise ValueError('Root resource projection changed before evaluation')
-        reports=evaluate_modes(env,encoder,model,cfg,args.games_per_case,output=args.output,trace_path=trace_path,
-                               seed=args.seed,device=device,modes=modes,metadata=metadata,session_factory=session_factory)
+        if args.opponent_checkpoint:
+            opp_encoder=RootResourceEncoder(catalog,arm) if arm else Encoder(catalog)
+            opp_loaded=load_checkpoint(args.opponent_checkpoint,opp_encoder,evaluation_only=True)
+            opp_cfg=opp_loaded['config']
+            validate_config(opp_cfg)
+            if opp_loaded['formatVersion'] in (3,4):
+                opp_encoder=Encoder(opp_encoder.catalog,legacy=True)
+            opp_model=PolicyNetwork(opp_encoder,opp_cfg['hidden'],opp_cfg['embedding']).to(device)
+            opp_model.load_state_dict(opp_loaded['model'],strict=True)
+            opp_label=f'{args.opponent_checkpoint.parent.name}/{args.opponent_checkpoint.name}'
+            out_paths={mode:(None if not args.output else args.output if len(modes)==1 else args.output.with_name(args.output.stem+'-'+mode+args.output.suffix)) for mode in modes}
+            if any(p is not None and p.exists() for p in out_paths.values()):
+                raise ValueError('Evaluation output already exists')
+            reports={}
+            for mode in modes:
+                det=mode=='deterministic'
+                report=evaluate_head_to_head(
+                    env,encoder,model,cfg,opp_encoder,opp_model,opp_cfg,
+                    games_per_case=args.games_per_case,seed=args.seed,device=device,
+                    deterministic=det,
+                    opponent_deterministic=True if args.opponent_deterministic else det,
+                    opponent_label=opp_label,
+                    session_factory=session_factory,
+                    opponent_session_factory=PolicySession,
+                )
+                report.update(metadata)
+                report['selectionMode']=mode
+                report['opponentCheckpointSteps']=opp_loaded['progress']['steps']
+                if out_paths[mode] is not None:
+                    atomic_json(out_paths[mode],report)
+                reports[mode]=report
+        else:
+            reports=evaluate_modes(env,encoder,model,cfg,args.games_per_case,output=args.output,trace_path=trace_path,
+                                   seed=args.seed,device=device,modes=modes,metadata=metadata,session_factory=session_factory)
     for report in reports.values():
         print(json.dumps({k:v for k,v in report.items() if k!='episodes'},ensure_ascii=False,allow_nan=False))
     return 0

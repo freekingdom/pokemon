@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 from .encoding import DECK_IDS
 from .ppo import CANCEL_CREDIT_MODES
+from .self_play import parse_opponent_mix
 
 DEFAULT_CONFIG=Path(__file__).resolve().parents[1]/'configs'/'stage1.json'
 
@@ -48,3 +49,16 @@ def validate_config(c):
         raise ValueError('loop_penalty exceeds its episode cap')
     if type(c.get('loop_failure_return')) not in (int,float) or not -1<=c['loop_failure_return']<0:
         raise ValueError('loop_failure_return must be in [-1,0)')
+    if 'opponent_mix' in c and c['opponent_mix'] is not None:
+        parse_opponent_mix(c['opponent_mix'])
+    if 'self_play_pool_size' in c:
+        if type(c['self_play_pool_size']) is not int or not 1<=c['self_play_pool_size']<=64:
+            raise ValueError('self_play_pool_size must be an integer in [1, 64]')
+    if 'self_play_snapshot_every' in c:
+        if type(c['self_play_snapshot_every']) is not int or not 1<=c['self_play_snapshot_every']<=1000:
+            raise ValueError('self_play_snapshot_every must be an integer in [1, 1000]')
+    if 'self_play_latest_prob' in c:
+        if type(c['self_play_latest_prob']) not in (int,float) or not 0<=c['self_play_latest_prob']<=1:
+            raise ValueError('self_play_latest_prob must be in [0, 1]')
+    if 'self_play_deterministic' in c and type(c['self_play_deterministic']) is not bool:
+        raise ValueError('self_play_deterministic must be a boolean')
