@@ -104,3 +104,5 @@ Python 还提供 `reset/observe/batch_step/catalog/truncate`，按上述同一�
 其他语言可直接启动 `node tools/training-env.mjs`，通过 stdin/stdout 每行一条 JSON 通信。不要用带启动横幅的 `npm run` 输出作为 RPC流。命令为 `configure`、`catalog`、`reset`、`observe`、`step`、`truncate`、`batch_reset`、`batch_step`、`baseline`、`final_view`、`close`、`shutdown`；请求带 `requestId`，响应回传同一编号以及 `result` 或 `error.message`。配置参数用 `options`，单环境选择用 `envId/selection`，向量选择用 `commands`，`truncate` 只接受诊断原因 `reason: 'policy_loop'`。stdin关闭时自动释放所有环境。
 
 `catalog.rulesFingerprint` 标记当前引擎、卡牌、训练协议和基线规则版本。每个观察的 `fieldFacts` 提供公开场上的实际HP、撤退费用、能量池及招式费用缺口，不包含战术评分。`baseline(kind, env_id)` 只根据该环境当前玩家的同一遮蔽观察返回可提交选择；`kind` 为 `random` 或 `fallback`，同局同方保持独立、可复现的随机流，重开后重置。`final_view(seat, env_id)` 仅在真实终局或截断后提供指定玩家自己的视角，供零和奖励归属和截断价值估计使用，不能在实时对局窥看另一方手牌。`info.engineActionId` 关联一个引擎动作及其效果选择，用于在截断回滚时排除整个未完成动作的训练子步骤。
+
+v5 将按数量弃能的结果放在 `decision.choice.resource.plans`，按手牌净变化计算的预览放在 `resource.attackByDelta`。数量选择由 Python 策略适配器在本地完成，Node 仍接收原始合法卡牌 ID 集合。完成攻击的 `info.lastActionResult.attack` 记录直接扣血和击倒。后续选择可能仍携带上一次结果，统计时按 `lastActionResult.id` 去重。详见 [PPO 行为指标](PPO_STAGE1.md#训练时查看行为)。

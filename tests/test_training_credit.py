@@ -10,8 +10,11 @@ from training.rl.choices import ChoiceController
 from training.rl.encoding import Encoder,OPERATIONS,TYPES
 from training.rl.facts import mode_id,projection_vector,profile_vector
 from training.rl.network import PolicyNetwork,collate
-from training.rl.ppo import Transition,finish_trajectory
-from training.rl.checkpoint import load_checkpoint
+from training.rl.ppo import PPO,Transition,finish_trajectory,scale_advantages,transaction_batches
+from training.rl.config import load_config
+from training.rl.checkpoint import (
+    load_checkpoint, _legacy_metadata, _HISTORICAL_V5_CODES, _with_layout,
+)
 from training.pokemon_env import PokemonEnv
 
 
@@ -24,7 +27,61 @@ class CreditTests(unittest.TestCase):
               Transition(None,0,0,.7,'play',outcome='cancelled')]
         finish_trajectory(rows,0,bootstrap=.3,gamma=1,lam=.95)
         self.assertAlmostEqual(rows[0].advantage,0)
-        self.assertAlmostEqual(rows[1].advantage,-.4)
+        self.assertAlmostEqual(rows[1].advantage,0)
+        self.assertAlmostEqual(rows[1].returns,.3)
+
+    def test_root_and_resource_share_signal_even_with_opposite_value_errors(self):
+        rows=[Transition(None,0,0,v,'play',outcome='completed') for v in (.2,.9,-.6)]
+        finish_trajectory(rows,0,bootstrap=.5)
+        for r in rows:
+            self.assertAlmostEqual(r.advantage,.3)
+            self.assertAlmostEqual(r.returns,.5)
+            self.assertIs(r.credit_group,rows[0].credit_group)
+
+    def test_cancel_has_only_local_actor_cost_but_critic_and_previous_action_see_future(self):
+        for outcome in (1,-1):
+            rows=[Transition(None,0,0,.2,'before',outcome='completed'),
+                  Transition(None,0,0,.7,'x',outcome='cancelled'),
+                  Transition(None,0,0,-.7,'x',outcome='cancelled',reward=-.02),
+                  Transition(None,0,0,.3,'after',outcome='completed')]
+            finish_trajectory(rows,outcome,lam=1.)
+            for r in rows[1:3]:
+                self.assertAlmostEqual(r.advantage,-.02)
+                self.assertAlmostEqual(r.returns,outcome-.02)
+            self.assertAlmostEqual(rows[0].returns,outcome-.02)
+            self.assertAlmostEqual(rows[-1].returns,outcome)
+            finish_trajectory(rows,outcome,lam=0.)
+            self.assertAlmostEqual(rows[0].returns,.3-.02)
+            rows[2].reward=0.
+            finish_trajectory(rows,outcome)
+            self.assertEqual([r.advantage for r in rows[1:3]],[0.,0.])
+
+    def test_sign_and_episode_boundaries_survive_batching(self):
+        scaled=scale_advantages(torch.tensor([-1.,-.02,0.,.2]))
+        self.assertLess(scaled[1],0)
+        self.assertEqual(scaled[2],0)
+        self.assertGreater(scaled[3],0)
+        groups=[finish_trajectory([Transition(None,0,0,0,'1:1') for _ in range(n)],1) for n in (1,2,9)]
+        self.assertEqual(len({g[0].credit_group for g in groups}),3)
+        batches=list(transaction_batches(groups,3))
+        self.assertIn([2],batches)
+        self.assertEqual(sorted(i for b in batches for i in b),[0,1,2])
+
+    def test_ppo_clips_joint_path_once_even_when_it_exceeds_minibatch_size(self):
+        # All inputs and log ratios are synthetic. Three individual 1.1 ratios
+        # would evade clipping, but their product exceeds the 1.2 path limit.
+        cfg=dict(load_config(),epochs=1,minibatch_size=2,target_kl=1.,entropy_coef=0.,value_coef=0.)
+        enc=Encoder(catalog());p=packet();sample=enc.encode(p,ChoiceController(p))
+        model=PolicyNetwork(enc,32,8)
+        with torch.no_grad():
+            dist,_=model(collate([sample]))
+            old=float(dist.logits[0,0])-np.log(1.1)
+        rows=finish_trajectory([Transition(sample,0,old,0.,'a') for _ in range(3)],1)
+        metrics=PPO(model,cfg).update(rows)
+        self.assertEqual(metrics['transactions'],1)
+        self.assertEqual(metrics['minibatches'],1)
+        self.assertAlmostEqual(metrics['policy_loss'],-1.2,places=5)
+        self.assertAlmostEqual(metrics['approx_kl'],1.1**3-1-3*np.log(1.1),places=5)
 
     def test_more_resource_choices_do_not_dilute_a_completed_actions_credit(self):
         for choices in (1,2,8,30):
@@ -52,6 +109,99 @@ class CreditTests(unittest.TestCase):
         finish_trajectory(rows,-1,gamma=1,lam=.95)
         self.assertTrue(all(abs(r.returns+1.02)<1e-6 for r in rows))
 
+    def test_a3_cancel_only_preserves_transaction_group_and_equal_loss_weights(self):
+        rows=[Transition(None,0,0,.2,'before',outcome='completed',token_kind='action'),
+              Transition(None,0,0,.4,'evo',outcome='cancelled',token_kind='action'),
+              Transition(None,0,0,.5,'evo',outcome='cancelled',token_kind='option'),
+              Transition(None,0,0,.3,'evo',outcome='cancelled',reward=-.02,token_kind='cancel'),
+              Transition(None,0,0,.1,'after',outcome='completed',token_kind='action')]
+        finish_trajectory(rows,1.0,lam=1.0,cancel_credit='cancel_only')
+        self.assertAlmostEqual(rows[1].advantage,0.0)
+        self.assertAlmostEqual(rows[2].advantage,0.0)
+        self.assertAlmostEqual(rows[3].advantage,-.02)
+        self.assertIs(rows[1].credit_group,rows[2].credit_group)
+        self.assertIs(rows[2].credit_group,rows[3].credit_group)
+        self.assertFalse(rows[1].actor_active)
+        self.assertFalse(rows[2].actor_active)
+        self.assertTrue(rows[3].actor_active)
+        for r in rows[1:4]:
+            self.assertAlmostEqual(r.returns,0.98)
+        self.assertAlmostEqual(rows[0].returns,0.98)
+        self.assertAlmostEqual(rows[4].returns,1.0)
+
+        # Identical transaction weights (policy_loss, value_loss, entropy,
+        # advantage RMS scaling) between joint and cancel_only at ratio=1.
+        cfg=dict(load_config(),epochs=1,minibatch_size=16,target_kl=1.,entropy_coef=.01,value_coef=.5)
+        enc=Encoder(catalog());p=packet();sample=enc.encode(p,ChoiceController(p))
+        torch.manual_seed(7);m_joint=PolicyNetwork(enc,32,8)
+        torch.manual_seed(7);m_a3=PolicyNetwork(enc,32,8)
+        with torch.no_grad():
+            dist,val=m_joint(collate([sample]))
+            lp=float(dist.log_prob(torch.tensor([0]))[0]);v=float(val[0])
+        def make_rows(mode):
+            return finish_trajectory([
+                Transition(sample,0,lp,v,'tx1',outcome='cancelled',token_kind='action'),
+                Transition(sample,0,lp,v,'tx1',outcome='cancelled',reward=-.02,token_kind='cancel'),
+                Transition(sample,0,lp,v,'tx2',outcome='completed',token_kind='action'),
+            ],1.0,cancel_credit=mode)
+        torch.manual_seed(11);met_joint=PPO(m_joint,cfg).update(make_rows('joint'))
+        torch.manual_seed(11);met_a3=PPO(m_a3,cfg).update(make_rows('cancel_only'))
+        for key in ('transactions','cancelledTransactions','policy_loss','value_loss','entropy'):
+            self.assertAlmostEqual(met_joint[key],met_a3[key],places=6)
+
+    def test_kl_diagnostics_separate_prefix_cancel_and_completed_and_ignore_prefix_drift(self):
+        cfg=dict(load_config(),epochs=1,minibatch_size=8,target_kl=0.01,entropy_coef=0.,value_coef=0.)
+        enc=Encoder(catalog());p=packet();sample=enc.encode(p,ChoiceController(p))
+        model=PolicyNetwork(enc,32,8)
+        with torch.no_grad():
+            dist,_=model(collate([sample]))
+            exact_lp=float(dist.log_prob(torch.tensor([0]))[0])
+            drifted_lp=exact_lp-1.0
+
+        # 1) Drift ONLY on the zero-advantage cancel prefix must NOT trigger
+        # false early stop, while still being reported in cancelPrefixKl.
+        prefix_drift_rows=finish_trajectory([
+            Transition(sample,0,drifted_lp,0.,'tx1',outcome='cancelled',token_kind='action'),
+            Transition(sample,0,exact_lp,0.,'tx1',outcome='cancelled',reward=-.02,token_kind='cancel'),
+            Transition(sample,0,exact_lp,0.,'tx2',outcome='completed',token_kind='action'),
+        ],1.0,cancel_credit='cancel_only')
+        ppo_ok=PPO(copy.deepcopy(model),cfg)
+        m_ok=ppo_ok.update(prefix_drift_rows)
+        self.assertTrue(all(np.isfinite(v) for v in m_ok.values()))
+        self.assertEqual(m_ok['kl_early_stopped'],0)
+        self.assertEqual(m_ok['minibatches'],1)
+        self.assertEqual(m_ok['transactions'],2)
+        self.assertEqual(m_ok['cancelledTransactions'],1)
+        self.assertGreater(m_ok['kl_cancel_prefix'],0.5)
+        self.assertAlmostEqual(m_ok['kl_cancel_step'],0.0,places=5)
+        self.assertAlmostEqual(m_ok['kl_completed'],0.0,places=5)
+        self.assertGreater(ppo_ok.last_kl_diagnostics['cancelPrefixKl'],0.5)
+
+        # 2) Drift on the active cancel step triggers early stop cleanly with
+        # separated completed/cancelStep/cancelPrefix KL diagnostics.
+        cancel_drift_rows=finish_trajectory([
+            Transition(sample,0,exact_lp,0.,'tx1',outcome='cancelled',token_kind='action'),
+            Transition(sample,0,drifted_lp,0.,'tx1',outcome='cancelled',reward=-.02,token_kind='cancel'),
+            Transition(sample,0,exact_lp,0.,'tx2',outcome='completed',token_kind='action'),
+        ],1.0,cancel_credit='cancel_only')
+        ppo_stop=PPO(copy.deepcopy(model),cfg)
+        m_stop=ppo_stop.update(cancel_drift_rows)
+        self.assertTrue(all(np.isfinite(v) for v in m_stop.values()))
+        self.assertEqual(m_stop['kl_early_stopped'],1)
+        self.assertEqual(m_stop['minibatches'],0)
+        self.assertGreater(m_stop['kl_trigger'],cfg['target_kl']*1.5)
+        diag=ppo_stop.last_kl_diagnostics
+        self.assertTrue(diag['earlyStopped'])
+        self.assertEqual(diag['stopEpoch'],1)
+        self.assertEqual(diag['stopMinibatch'],1)
+        self.assertAlmostEqual(diag['triggerCompletedKl'],0.0,places=5)
+        self.assertAlmostEqual(diag['triggerCancelPrefixKl'],0.0,places=5)
+        self.assertGreater(diag['triggerCancelStepKl'],0.5)
+        self.assertEqual(diag['triggerMaxPathLength'],2)
+        self.assertEqual(diag['triggerMaxPathActiveSteps'],1)
+        self.assertEqual(diag['triggerMaxPathOutcome'],'cancelled')
+        self.assertEqual(diag['triggerMaxPathToken'],'cancel')
+
 
 class InformationTests(unittest.TestCase):
     def test_old_checkpoint_is_refused_without_overwriting_or_silently_reinitializing_it(self):
@@ -60,9 +210,34 @@ class InformationTests(unittest.TestCase):
             path=Path(directory)/'old.pt'
             torch.save({'formatVersion':2,'encoder':enc.metadata},path)
             before=path.read_bytes()
-            with self.assertRaisesRegex(ValueError,'schema v3'):
+            with self.assertRaisesRegex(ValueError,'schema v5'):
                 load_checkpoint(path,enc)
             self.assertEqual(path.read_bytes(),before)
+
+    def test_known_v3_metadata_only_allows_read_only_evaluation(self):
+        enc=Encoder(catalog())
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'old.pt'
+            torch.save({'formatVersion':3,'encoder':_legacy_metadata(enc,3)},path)
+            self.assertEqual(load_checkpoint(path,enc,evaluation_only=True)['formatVersion'],3)
+            with self.assertRaises(ValueError):
+                load_checkpoint(path,enc)
+            with self.assertRaises(ValueError):
+                load_checkpoint(path,Encoder(dict(catalog(),rulesFingerprint='other')),evaluation_only=True)
+            with self.assertRaises(ValueError):
+                load_checkpoint(path,enc,restore_rng=True,evaluation_only=True)
+
+    def test_historical_v5_metadata_only_allows_read_only_evaluation(self):
+        enc=Encoder(catalog())
+        historical=_with_layout(dict(enc.metadata,encoderCode=_HISTORICAL_V5_CODES[0]))
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'v5.pt'
+            torch.save({'formatVersion':5,'encoder':historical},path)
+            self.assertEqual(load_checkpoint(path,enc,evaluation_only=True)['formatVersion'],5)
+            with self.assertRaises(ValueError):
+                load_checkpoint(path,enc)
+            with self.assertRaises(ValueError):
+                load_checkpoint(path,Encoder(dict(catalog(),rulesFingerprint='other')),evaluation_only=True)
 
     def choice(self):
         p=packet()

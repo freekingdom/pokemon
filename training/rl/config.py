@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 from .encoding import DECK_IDS
+from .ppo import CANCEL_CREDIT_MODES
 
 DEFAULT_CONFIG=Path(__file__).resolve().parents[1]/'configs'/'stage1.json'
 
@@ -30,6 +31,14 @@ def validate_config(c):
             raise ValueError(f'Invalid {key}')
     if c.get('device') not in ('cpu','mps','auto'):
         raise ValueError('Invalid device')
+    for key in ('allow_concede','merge_zero_cost_retreat','eval_trace'):
+        if key in c and type(c[key]) is not bool:
+            raise ValueError(f'{key} must be a boolean')
+    if 'checkpoint_every' in c:
+        if type(c['checkpoint_every']) is not int or not 1<=c['checkpoint_every']<=10000:
+            raise ValueError('checkpoint_every must be an integer in [1, 10000]')
+    if 'cancel_credit_mode' in c and c['cancel_credit_mode'] not in CANCEL_CREDIT_MODES:
+        raise ValueError(f'cancel_credit_mode must be one of {CANCEL_CREDIT_MODES}')
     if c['loop_stop_after']<=c['loop_review_after']:
         raise ValueError('loop_stop_after must exceed loop_review_after')
     for key in ('loop_penalty','loop_penalty_cap'):

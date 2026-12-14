@@ -1,22 +1,35 @@
 """Explicit stage-one entry point. Nothing is trained at import or with --check."""
 import argparse
 from datetime import datetime,timezone
+from functools import partial
 import json
 from pathlib import Path
 import platform
 import time
 import uuid
 import torch
-from .pokemon_env import PokemonEnv
+from .pokemon_env import ParallelPokemonEnv,PokemonEnv
 from .rl.encoding import Encoder
 from .rl.choices import ChoiceController
 from .rl.network import PolicyNetwork,choose_device
-from .rl.ppo import PPO
+from .rl.ppo import CANCEL_CREDIT_MODES,PPO
 from .rl.rollout import Collector,lineup
 from .rl.config import load_config,validate_config
 from .rl.checkpoint import atomic_json,save_checkpoint,load_checkpoint
-from .rl.evaluation import evaluate
-from .rl.traces import TraceWriter
+from .rl.evaluation import evaluate_modes
+from .rl.behavior import summarize_behavior
+from .rl.retreat_ablation import summarize_retreats
+from .rl.root_resources import (
+    ARMS, RootResourceCollector, RootResourceEncoder, RootResourceSession, summarize_root_resources,
+)
+from .rl.session import PolicySession
+
+
+def check_worker(env, encoder):
+    catalog=env.catalog()
+    for key in ('rulesFingerprint','rootResourceFingerprint'):
+        if catalog.get(key)!=encoder.catalog.get(key):
+            raise ValueError('Rules or root resource projection changed; use a consistent checkout')
 
 
 def main(argv=None):
@@ -26,16 +39,33 @@ def main(argv=None):
     mode.add_argument('--train',action='store_true',help='explicitly start rollout collection and PPO updates')
     parser.add_argument('--config',type=Path)
     parser.add_argument('--resume',type=Path)
+    parser.add_argument('--init-weights',type=Path,
+                        help='initialize model weights from a compatible checkpoint (e.g. BC) into a new PPO run')
     parser.add_argument('--output',type=Path,help='new run directory; default is ../pokemon-training/<unique run>')
     parser.add_argument('--total-steps',type=int,help='total settled learner decisions, including resumed progress')
     parser.add_argument('--device',choices=['cpu','mps','auto'])
+    parser.add_argument('--root-resource-ablation',choices=ARMS,
+                        help='same-width control or root resource features for a separate run')
+    parser.add_argument('--cancel-credit',choices=CANCEL_CREDIT_MODES,
+                        help='override cancel_credit_mode (joint or cancel_only) for a new run')
     args=parser.parse_args(argv)
-    if args.resume and args.config:
+    if args.resume and args.init_weights:
+        parser.error('cannot combine --resume with --init-weights')
+    if args.resume and (args.config or args.cancel_credit):
         parser.error('resume uses its saved configuration; only total-steps/device may be overridden')
     cfg=load_config(args.config)
-    with PokemonEnv(size=1 if args.check else cfg['envs'],max_steps=cfg['max_steps'],max_turns=cfg['max_turns']) as env:
-        encoder=Encoder(env.catalog())
+    if args.cancel_credit:
+        cfg['cancel_credit_mode']=args.cancel_credit
+    arm=args.root_resource_ablation
+    make_env=partial(PokemonEnv,root_resources=bool(arm))
+    make_train_env=lambda size,**kw: (ParallelPokemonEnv if size>1 else PokemonEnv)(size=size,root_resources=bool(arm),**kw)
+    with make_env(size=1,max_steps=cfg['max_steps'],max_turns=cfg['max_turns']) as env:
+        catalog=env.catalog()
+        encoder=RootResourceEncoder(catalog,arm) if arm else Encoder(catalog)
         loaded=load_checkpoint(args.resume,encoder) if args.resume else None
+        init_loaded=load_checkpoint(args.init_weights,encoder,evaluation_only=True) if args.init_weights else None
+        if init_loaded and init_loaded.get('formatVersion')!=5:
+            raise ValueError('init-weights requires a current formatVersion 5 checkpoint')
         if loaded:
             cfg=dict(loaded['config'])
         if args.total_steps is not None:
@@ -49,12 +79,14 @@ def main(argv=None):
         model=PolicyNetwork(encoder,cfg['hidden'],cfg['embedding']).to(device)
         if loaded:
             model.load_state_dict(loaded['model'],strict=True)
+        elif init_loaded:
+            model.load_state_dict(init_loaded['model'],strict=True)
         if args.check:
             shapes=[]
             for index in range(8):
                 spec=lineup(index,cfg['seed'])
                 p=env.reset(seed=spec['seed'],decks=spec['decks'],first=spec['first'])
-                encoded=encoder.encode(p,ChoiceController(p))
+                encoded=encoder.encode(p,ChoiceController(p,allow_concede=cfg.get('allow_concede',True)))
                 model.act([encoded],device,deterministic=True)
                 shapes.append(len(encoded.mask))
             print(json.dumps({'mode':'check_only','optimizerCreated':False,'trainingStarted':False,
@@ -62,7 +94,12 @@ def main(argv=None):
                               'mpsAvailable':torch.backends.mps.is_available(),'device':device,
                               'parameters':sum(p.numel() for p in model.parameters()),'initialCandidateCounts':shapes,
                               'cardVocabulary':len(encoder.keys),'rulesFingerprint':encoder.metadata['rulesFingerprint'],
-                              'layoutFingerprint':encoder.metadata['layoutFingerprint'],'checkpointValidated':bool(loaded)},ensure_ascii=False))
+                              'layoutFingerprint':encoder.metadata['layoutFingerprint'],'checkpointValidated':bool(loaded or init_loaded),
+                              'initWeightsValidated':bool(init_loaded),
+                              'allowConcede':cfg.get('allow_concede',True),
+                              'mergeZeroCostRetreat':cfg.get('merge_zero_cost_retreat',False),
+                              'cancelCreditMode':cfg.get('cancel_credit_mode','joint'),
+                              'rootResourceArm':arm},ensure_ascii=False))
             return 0
     # Re-open after resume validation so saved env count/limits are respected.
     if args.output:
@@ -85,7 +122,9 @@ def main(argv=None):
         if previous.get('encoder')!=encoder.metadata or previous.get('runId')!=progress.get('runId'):
             raise ValueError('Output directory belongs to another training run or rules/encoder version')
     atomic_json(manifest,{'config':cfg,'encoder':encoder.metadata,'networkParameters':sum(p.numel() for p in model.parameters()),
-                          'runId':progress.get('runId'),'reward':'game terminal +1/-1; repeated no-progress feedback and explicit policy-loop failure; no tactical bonuses','device':device})
+                          'runId':progress.get('runId'),
+                          'initWeights':str(args.init_weights.expanduser().resolve()) if args.init_weights else None,
+                          'reward':'game terminal +1/-1; repeated no-progress feedback and explicit policy-loop failure; no tactical bonuses','device':device})
     optimizer=PPO(model,cfg,device)
     if loaded:
         optimizer.optimizer.load_state_dict(loaded['optimizer'])
@@ -93,21 +132,28 @@ def main(argv=None):
     print(json.dumps({'mode':'training','output':str(output),'device':device,'startingProgress':progress}),flush=True)
     start=time.monotonic()
     try:
-        with PokemonEnv(size=cfg['envs'],max_steps=cfg['max_steps'],max_turns=cfg['max_turns']) as env:
-            if env.catalog()['rulesFingerprint']!=encoder.catalog['rulesFingerprint']:
-                raise ValueError('Rules changed before rollout; use a consistent checkout')
-            collector=Collector(env,encoder,model,cfg,device,progress['nextEpisode'])
+        with make_train_env(size=cfg['envs'],max_steps=cfg['max_steps'],max_turns=cfg['max_turns']) as env:
+            check_worker(env,encoder)
+            collector_class=RootResourceCollector if arm else Collector
+            collector=collector_class(env,encoder,model,cfg,device,progress['nextEpisode'])
+            checkpoint_every=cfg.get('checkpoint_every',1)
+            eval_trace=cfg.get('eval_trace',True)
             while progress['steps']<cfg['total_steps']:
                 records,episodes=collector.collect(min(cfg['rollout_steps'],cfg['total_steps']-progress['steps']))
                 metrics=optimizer.update(records)
                 progress.update(steps=progress['steps']+len(records),updates=progress['updates']+1,
                                 episodes=progress['episodes']+len(episodes),nextEpisode=collector.episode_index)
-                metrics.update(progress=progress.copy(),elapsedSeconds=time.monotonic()-start,
+                metrics.update(behavior=summarize_behavior(episodes),retreat=summarize_retreats(episodes),
+                               klDiagnostics=optimizer.last_kl_diagnostics,
+                               progress=progress.copy(),elapsedSeconds=time.monotonic()-start,
                                rolloutEpisodes=len(episodes),rolloutTruncated=sum(e['truncated'] for e in episodes),
                                rolloutPolicyLoops=sum(e['reason']=='policy_loop' for e in episodes),
                                loopPenalty=sum(e['appliedLoopPenalty'] for e in episodes))
-                checkpoint=output/'checkpoints'/f"{progress['steps']:09d}.pt"
-                save_checkpoint(checkpoint,model,optimizer.optimizer,encoder,cfg,progress)
+                if arm:
+                    metrics['rootResources']=summarize_root_resources(episodes)
+                if progress['updates']%checkpoint_every==0 or progress['steps']>=cfg['total_steps']:
+                    checkpoint=output/'checkpoints'/f"{progress['steps']:09d}.pt"
+                    save_checkpoint(checkpoint,model,optimizer.optimizer,encoder,cfg,progress)
                 save_checkpoint(output/'latest.pt',model,optimizer.optimizer,encoder,cfg,progress)
                 for filename,rows in [('metrics.jsonl',[metrics]),('episodes.jsonl',episodes)]:
                     with (output/filename).open('a',encoding='utf8') as stream:
@@ -115,15 +161,17 @@ def main(argv=None):
                             stream.write(json.dumps(row,ensure_ascii=False,allow_nan=False)+'\n')
                 print(json.dumps(metrics,ensure_ascii=False,allow_nan=False),flush=True)
                 if cfg['eval_every'] and progress['updates']%cfg['eval_every']==0:
-                    with PokemonEnv(max_steps=cfg['max_steps'],max_turns=cfg['max_turns']) as evaluation_env:
-                        if evaluation_env.catalog()['rulesFingerprint']!=encoder.catalog['rulesFingerprint']:
-                            raise ValueError('Rules changed while training; stop and use a consistent checkout')
-                        trace_path=output/'evaluations'/f"{progress['steps']:09d}.trace.jsonl"
-                        with TraceWriter(trace_path) as trace:
-                            report=evaluate(evaluation_env,encoder,model,cfg,cfg['eval_games_per_case'],device=device,trace_sink=trace)
-                        report['traceFile']=trace_path.name
-                    atomic_json(output/'evaluations'/f"{progress['steps']:09d}.json",report)
-                    print(json.dumps({'evaluation':report['byOpponent'],'steps':progress['steps']}),flush=True)
+                    with make_env(max_steps=cfg['max_steps'],max_turns=cfg['max_turns']) as evaluation_env:
+                        check_worker(evaluation_env,encoder)
+                        base=output/'evaluations'/f"{progress['steps']:09d}"
+                        reports=evaluate_modes(evaluation_env,encoder,model,cfg,cfg['eval_games_per_case'],
+                                               device=device,output=base.with_suffix('.json'),
+                                               trace_path=base.with_suffix('.trace.jsonl') if eval_trace else None,
+                                               metadata={'checkpointSteps':progress['steps'],'policy':'checkpoint',
+                                                         'rootResourceArm':arm},
+                                               session_factory=RootResourceSession if arm else PolicySession)
+                    print(json.dumps({'evaluation':{mode:r['byOpponent'] for mode,r in reports.items()},
+                                      'steps':progress['steps']}),flush=True)
     except KeyboardInterrupt:
         print(json.dumps({'stopped':True,'lastCheckpoint':str(output/'latest.pt') if (output/'latest.pt').exists() else None,
                           'note':'Incomplete rollout discarded; resume from the last completed update'}),flush=True)

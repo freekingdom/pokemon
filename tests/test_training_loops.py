@@ -16,7 +16,7 @@ from training.rl.session import PolicySession
 from training.rl.network import PolicyNetwork,collate
 from training.rl.ppo import finish_trajectory,Transition
 from training.rl.rollout import Collector
-from training.rl.evaluation import evaluate
+from training.rl.evaluation import evaluate,evaluate_modes
 from training.rl.traces import TraceWriter
 
 
@@ -84,7 +84,7 @@ class BackPolicy(CancelPolicy):
 class HistoryTests(unittest.TestCase):
     def test_first_cancel_is_free_repetition_is_visible_and_menu_is_not_pruned(self):
         env=CancelEnv();p=env.reset();enc=Encoder(catalog());session=PolicySession(enc,load_config())
-        original_mask=ChoiceController(p).menu()[1]
+        original_mask=ChoiceController(p,allow_concede=session.allow_concede).menu()[1]
         encoded,f=session.prepare(p)
         self.assertEqual(f['repeatCount'],1)
         self.assertEqual(session.prepare(p)[1]['repeatCount'],1)  # reads cannot inflate visits
@@ -99,10 +99,27 @@ class HistoryTests(unittest.TestCase):
         self.assertGreater(encoded.candidates[0,enc.action_stats_offset+1],0)  # cancellation count
         self.assertTrue(any(e['status']=='cancelled' for e in session.history.events))
         p,_=session.step(p,0,{},.2,env);session.prepare(p)
-        p,_=session.step(p,cancel,{},.2,env)
+        p,trace=session.step(p,cancel,{},.2,env)
+        self.assertEqual(trace['cancelStreak'],2)
+        self.assertAlmostEqual(trace['cancelPenalty'],-.02)
         _,f=session.prepare(p)
-        self.assertEqual(f['repeatCount'],3);self.assertLess(f['penalty'],0)
+        self.assertEqual(f['repeatCount'],3);self.assertEqual(f['penalty'],0)
+        self.assertAlmostEqual(f['penaltyTotal'],-.02)
+        self.assertAlmostEqual(session.prepare(p)[1]['penaltyTotal'],-.02)
         self.assertEqual(session.controller.menu()[1],original_mask)
+
+    def test_cost_follows_repeated_origin_and_resets_after_visible_progress(self):
+        env=CancelEnv();p=env.reset();session=PolicySession(Encoder(catalog()),load_config())
+        for i,cost in enumerate((0.,-.02,-.04,0.)):
+            if i==3:
+                p['observation']['state']['players'][0]['active']['damage']=10
+            session.prepare(p)
+            p,_=session.step(p,0,{},.2,env)
+            session.prepare(p)
+            cancel=next(i for i,t in enumerate(session.controller.menu()[0]) if t.kind=='cancel')
+            p,trace=session.step(p,cancel,{},.2,env)
+            self.assertAlmostEqual(trace['cancelPenalty'],cost)
+        self.assertEqual(session.summary()['repeatCancellations'],2)
 
     def test_semantic_repetition_ignores_hidden_cards_ids_order_names_logs_and_stale_context(self):
         a=packet();b=copy.deepcopy(a)
@@ -162,17 +179,60 @@ class HistoryTests(unittest.TestCase):
 
 class FeedbackTests(unittest.TestCase):
     def test_cancel_loop_is_bounded_and_has_learning_failure_but_no_fake_game_winner(self):
-        cfg=load_config();cfg.update(envs=1,gamma=1.,gae_lambda=1.)
-        rows,episodes=Collector(CancelEnv(),Encoder(catalog()),CancelPolicy(),cfg).collect(1)
-        e=episodes[0]
-        self.assertEqual(e['reason'],'policy_loop');self.assertTrue(e['truncated']);self.assertFalse(e['terminated'])
-        self.assertIsNone(e['winner']);self.assertEqual(e['reward'],0)
-        self.assertEqual(e['terminalLearningReward'],-1);self.assertEqual(e['bootstrapValue'],0)
-        self.assertLessEqual(e['policySteps'],cfg['loop_stop_after']*2)
-        self.assertLess(e['appliedLoopPenalty'],0)
-        self.assertGreaterEqual(e['appliedLoopPenalty'],-cfg['loop_penalty_cap'])
-        self.assertTrue(all(r.outcome=='cancelled' for r in rows))
-        self.assertAlmostEqual(rows[0].returns,-1+e['appliedLoopPenalty'])
+        for mode in ('joint','cancel_only'):
+            with self.subTest(cancel_credit_mode=mode):
+                cfg=load_config();cfg.update(envs=1,gamma=1.,gae_lambda=1.,cancel_credit_mode=mode)
+                rows,episodes=Collector(CancelEnv(),Encoder(catalog()),CancelPolicy(),cfg).collect(1)
+                e=episodes[0]
+                self.assertEqual(e['reason'],'policy_loop');self.assertTrue(e['truncated']);self.assertFalse(e['terminated'])
+                self.assertIsNone(e['winner']);self.assertEqual(e['reward'],0)
+                self.assertEqual(e['terminalLearningReward'],-1);self.assertEqual(e['bootstrapValue'],0)
+                self.assertLessEqual(e['policySteps'],cfg['loop_stop_after']*2)
+                self.assertLess(e['appliedLoopPenalty'],0)
+                self.assertGreaterEqual(e['appliedLoopPenalty'],-cfg['loop_penalty_cap'])
+                self.assertTrue(all(r.outcome=='cancelled' for r in rows))
+                self.assertAlmostEqual(rows[0].returns,-1+e['appliedLoopPenalty'])
+                self.assertAlmostEqual(e['appliedLoopPenalty'],e['loopPenalty'])
+                self.assertEqual(rows[0].advantage,0.)
+                self.assertEqual(rows[1].advantage,0.)
+                self.assertAlmostEqual(rows[3].advantage,-.02)
+                self.assertLessEqual(rows[-1].advantage,-1.)
+                if mode=='joint':
+                    self.assertAlmostEqual(rows[2].advantage,-.02)
+                    self.assertEqual(rows[-2].advantage,rows[-1].advantage)
+                    self.assertTrue(rows[2].actor_active and rows[-2].actor_active)
+                else:
+                    self.assertEqual(rows[2].advantage,0.)
+                    self.assertEqual(rows[-2].advantage,0.)
+                    self.assertFalse(rows[2].actor_active)
+                    self.assertTrue(rows[3].actor_active)
+                    self.assertFalse(rows[-2].actor_active)
+                    self.assertTrue(rows[-1].actor_active)
+                    self.assertIs(rows[2].credit_group,rows[3].credit_group)
+                    self.assertIs(rows[-2].credit_group,rows[-1].credit_group)
+
+    def test_cancel_cost_at_external_limit_is_not_lost_or_bootstrapped_into_actor(self):
+        class LimitedEnv(CancelEnv):
+            def step(self,selection,**kwargs):
+                p=super().step(selection,**kwargs)
+                if self.index==4:
+                    p.update(decision=None,truncated=True,terminated=False,rewards=[0,0])
+                    p['info'].update(reason='max_steps',winner=None)
+                return p
+
+        class LimitedPolicy(CancelPolicy):
+            def values(self,*args):
+                return [.7]
+
+        for mode,expected in (('joint',[0.,0.,-.02,-.02]),('cancel_only',[0.,0.,0.,-.02])):
+            with self.subTest(cancel_credit_mode=mode):
+                cfg=dict(load_config(),envs=1,cancel_credit_mode=mode)
+                rows,episodes=Collector(LimitedEnv(),Encoder(catalog()),LimitedPolicy(),cfg).collect(1)
+                self.assertEqual(len(rows),4)
+                self.assertAlmostEqual(episodes[0]['appliedLoopPenalty'],-.02)
+                self.assertEqual(episodes[0]['repeatCancellations'],1)
+                self.assertEqual([r.advantage for r in rows],expected)
+                self.assertAlmostEqual(rows[-1].returns,.68)
 
     def test_back_loop_retains_culprit_steps_as_failure_instead_of_dropping_its_feedback(self):
         cfg=load_config();cfg.update(envs=1,gamma=1.,gae_lambda=1.)
@@ -244,6 +304,32 @@ class TraceTests(unittest.TestCase):
             self.assertEqual(json.loads(path.read_text())['event'],'policy_step')
             with self.assertRaises(FileExistsError):
                 TraceWriter(path)
+
+    def test_paired_modes_match_seeds_and_do_not_overwrite_either_trace(self):
+        cfg=load_config()
+        with tempfile.TemporaryDirectory() as directory,PokemonEnv(max_steps=8,max_turns=3) as env:
+            enc=Encoder(env.catalog());model=PolicyNetwork(enc,32,8)
+            state=torch.get_rng_state().clone()
+            output=Path(directory)/'eval.json';trace=Path(directory)/'eval.trace.jsonl'
+            reports=evaluate_modes(env,enc,model,cfg,1,output=output,trace_path=trace)
+            self.assertEqual(set(reports),{'sampled','deterministic'})
+            self.assertEqual([r['seed'] for r in reports['sampled']['episodes']],
+                             [r['seed'] for r in reports['deterministic']['episodes']])
+            torch.testing.assert_close(torch.get_rng_state(),state)
+            self.assertTrue(model.training)
+            for mode,report in reports.items():
+                self.assertEqual(report['deterministic'],mode=='deterministic')
+                self.assertEqual(report['summary']['games'],16)
+                self.assertTrue((Path(directory)/report['traceFile']).is_file())
+                self.assertTrue((Path(directory)/f'eval-{mode}.json').is_file())
+            with self.assertRaises(ValueError):
+                evaluate_modes(env,enc,model,cfg,1,output=Path(directory)/'new.json',trace_path=trace)
+            self.assertFalse((Path(directory)/'new-sampled.json').exists())
+            no_trace=evaluate_modes(env,enc,model,cfg,1,output=Path(directory)/'quiet.json',trace_path=None)
+            for mode,report in no_trace.items():
+                self.assertFalse(report['traceRecorded'])
+                self.assertIsNone(report['traceFile'])
+                self.assertTrue((Path(directory)/f'quiet-{mode}.json').is_file())
 
     def test_real_evaluation_has_step_probabilities_results_and_unchanged_weights(self):
         events=[];cfg=load_config()

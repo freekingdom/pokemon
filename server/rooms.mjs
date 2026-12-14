@@ -26,7 +26,7 @@ export class Rooms{
   for(const [code,r] of this.rooms)if(Date.now()-r.touched>24*60*60*1000&&!r.busy&&(r.phase==='cancelled'||r.game?.s.phase==='finished'))this.rooms.delete(code);
   check([...this.rooms.values()].filter(r=>r.phase!=='cancelled'&&r.game?.s.phase!=='finished').length<100&&this.usedCodes.size<900000,'当前未结束的房间过多，请先结束对战或取消不用的房间。');
   let code;do{code=String(randomInt(100000,1000000));}while(this.usedCodes.has(code));this.usedCodes.add(code);
-  const room={code,players:[player,null],tokens:[secret(),null],decks:[null,null],phase:'lobby',coin:null,game:null,busy:false,pending:null,revision:0,setupRevisions:[0,0],listeners:new Set(),errors:[null,null],touched:Date.now()};
+  const room={code,players:[player,null],tokens:[secret(),null],decks:[null,null],phase:'lobby',coin:null,game:null,busy:false,pending:null,revision:0,setupRevisions:[0,0],listeners:new Set(),errors:[null,null],touched:Date.now(),actionSeq:0,activeAction:null,lastActionResult:null};
   this.memberships.set(player,{code,seat:0});
   this.rooms.set(code,room);return {code,token:room.tokens[0],seat:0};
  }
@@ -83,24 +83,26 @@ export class Rooms{
   else{check(Array.isArray(answer)&&answer.length>=p.spec.min&&answer.length<=p.spec.max&&new Set(answer).size===answer.length&&answer.every(x=>p.ids.includes(x)),'选择数量或目标不符合规则。');value=answer.map(x=>p.spec.options[p.ids.indexOf(x)].id);if(p.spec.energyCost!==undefined)check(energyPaymentValid(p.spec.options,value,p.spec.energyCost),'请选择足够支付撤退费用的能量，不要多弃能量。');}
   r.journal?.answer(value,source);r.pending=null;this.bump(r);p.resolve(value);
  }
- action(r,seat,action,revision,source='human'){
+ action(r,seat,action,revision,source='human',actionId=null){
   check(r.game&&r.phase==='battle','对局尚未开始或房间已取消。');check(revision===(r.game.s.phase==='setup'?r.setupRevisions[seat]:r.revision),'牌桌已更新，请按最新状态重新操作。');check(!r.busy,'请先完成当前效果的结算。');
   check(action&&['play','ready','setupReturn','end','retreat','stadium','ability','attack','concede'].includes(action.type),'无效操作。');
+  const txId=typeof actionId==='string'&&actionId?actionId:`${r.code}:tx:${++r.actionSeq}`;
+  const finishResult=(status,type)=>({id:txId,seat,status,type,...(status==='completed'&&type==='attack'?{attack:{hpLoss:0,knockOuts:0,activeKO:false}}:{})});
   // Conceding is always attributed to the authenticated seat, even out of turn.
-  if(action.type==='concede'){check(r.game.s.phase!=='finished','对局已经结束。');r.journal?.begin(seat,{type:'concede'},source);r.game.finish(1-seat,`${r.game.p(seat).name}认输`);this.recordResult(r,seat);this.release(r);this.bump(r);return;}
+  if(action.type==='concede'){check(r.game.s.phase!=='finished','对局已经结束。');r.journal?.begin(seat,{type:'concede'},source);r.game.finish(1-seat,`${r.game.p(seat).name}认输`);r.lastActionResult=finishResult('completed','concede');this.recordResult(r,seat);this.release(r);this.bump(r);return;}
   // Accept an explicit allow-list of command fields. Client state, owner and RNG are ignored.
   const a=Object.fromEntries(['type','id','index','energyIds','copyIndex','nightId'].filter(k=>Object.hasOwn(action,k)).map(k=>[k,action[k]]));
   if(r.game.s.phase==='setup'){
    r.game.checkSetup(a,seat);
-   if(a.type!=='ready'||!r.game.s.setupDone[1-seat]){r.journal?.begin(seat,a,source);r.game.setupAction(a,seat);r.setupRevisions[seat]++;r.errors[seat]=null;this.recordResult(r,seat);this.bump(r);return;}
+   if(a.type!=='ready'||!r.game.s.setupDone[1-seat]){r.journal?.begin(seat,a,source);r.game.setupAction(a,seat);r.setupRevisions[seat]++;r.errors[seat]=null;r.lastActionResult=finishResult('completed',a.type);this.recordResult(r,seat);this.bump(r);return;}
    r.game.s.current=seat;
   }else check(r.game.s.current===seat,'只能在自己的操作阶段出牌。');
-  r.game.check(a);r.journal?.begin(seat,a,source);if(r.game.s.phase==='setup')r.setupRevisions[seat]++;r.errors=[null,null];r.busy=true;let outcome='completed',message='';
+  r.game.check(a);r.journal?.begin(seat,a,source);if(r.game.s.phase==='setup')r.setupRevisions[seat]++;r.errors=[null,null];r.busy=true;r.activeAction={id:txId,seat,type:a.type};let outcome='completed',message='';
   r.task=r.game.act(a,spec=>this.choose(r,spec)).catch(e=>{
    outcome=e instanceof ActionCancelled?'cancelled':'failed';message=e instanceof RuleError?e.message:'结算异常';
    if(r.phase!=='cancelled')r.errors[seat]={id:secret(),message:e instanceof RuleError?e.message:'结算未完成，已恢复操作前的牌桌。',...(e instanceof ActionCancelled?{cancelled:true}:{})};
    if(!(e instanceof RuleError||e instanceof ActionCancelled))console.error('Room action failed:',e);
-  }).finally(()=>{if(r.phase!=='cancelled')this.recordResult(r,seat,outcome,message);r.pending=null;r.busy=false;if(r.game.s.phase==='finished')this.release(r);this.bump(r);});
+  }).finally(()=>{if(r.phase!=='cancelled'){r.lastActionResult=finishResult(outcome,a.type);this.recordResult(r,seat,outcome,message);}else r.lastActionResult=finishResult('interrupted',a.type);r.activeAction=null;r.pending=null;r.busy=false;if(r.game.s.phase==='finished')this.release(r);this.bump(r);});
   this.bump(r);
  }
 }

@@ -49,22 +49,45 @@ class Token:
 
 
 class ChoiceController:
-    def __init__(self, packet):
+    def __init__(self, packet, *, plan_resources=True, allow_concede=True):
         self.packet = packet
         self.selected = []
+        self.allow_concede = bool(allow_concede)
         if packet['decision'] is None:
             raise ValueError('Episode has ended')
+
+        choice=packet['decision'].get('choice',{})
+        resource=choice.get('resource',{})
+        self.plans=resource.get('plans') if plan_resources and resource.get('kind')=='damage' else None
+        self.amount=None
+        if self.plans is not None:
+            n=len(choice['options'])
+            if (choice['min']!=0 or choice['max']!=n or 'energyCost' in choice or
+                    [p['count'] for p in self.plans]!=list(range(n+1))):
+                raise ValueError('Damage plans do not match the legal resource set')
 
     def menu(self):
         d = self.packet['decision']
         if d['kind'] == 'action':
-            return [Token('action', i) for i in range(len(d['candidates']))], [True] * len(d['candidates'])
+            candidates = d['candidates']
+            tokens = [Token('action', i) for i in range(len(candidates))]
+            mask = [True] * len(candidates)
+            if not self.allow_concede:
+                non_concede = [c['action']['type'] != 'concede' for c in candidates]
+                if any(non_concede):
+                    mask = non_concede
+            return tokens, mask
         choice = d['choice']
-        tokens = [Token('option', i) for i in range(len(choice['options']))]
-        mask = [i not in self.selected and can_complete(choice, self.selected + [i])
-                for i in range(len(choice['options']))]
-        tokens.append(Token('finish'))
-        mask.append(valid_subset(choice, self.selected))
+        if self.plans is not None and self.amount is None:
+            tokens=[Token('amount',p['count']) for p in self.plans]
+            mask=[True]*len(tokens)
+        else:
+            tokens = [Token('option', i) for i in range(len(choice['options']))]
+            mask = [i not in self.selected and can_complete(choice, self.selected + [i])
+                    for i in range(len(choice['options']))]
+            if self.amount is None:
+                tokens.append(Token('finish'))
+                mask.append(valid_subset(choice, self.selected))
         for operation in ('cancel', 'back'):
             if operation in d['allowedOperations']:
                 tokens.append(Token(operation))
@@ -83,11 +106,18 @@ class ChoiceController:
             return {'decisionId': d['id'], 'actionId': d['candidates'][token.index]['id']}
         if token.kind in ('cancel', 'back'):
             return {'decisionId': d['id'], 'operation': token.kind, 'ids': []}
+        if token.kind == 'amount':
+            self.amount=token.index
+            # Exactly one subset for zero or all. Otherwise the policy must
+            # still decide which physical resources (including types) to spend.
+            if 0<self.amount<len(d['choice']['options']):
+                return None
+            self.selected=list(range(self.amount))
         if token.kind == 'option':
             self.selected.append(token.index)
             # Reaching max leaves no further subset-size decision. This commits
             # only the exact resources chosen by the policy, without picking more.
-            if len(self.selected) < d['choice']['max']:
+            if len(self.selected) < (self.amount if self.amount is not None else d['choice']['max']):
                 return None
         if not valid_subset(d['choice'], self.selected):
             raise ValueError('Attempted to submit an invalid subset')

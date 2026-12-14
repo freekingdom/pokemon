@@ -17,3 +17,13 @@
 
 .battle-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.battle-header .header-actions{flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:480px){.battle-header .header-actions{justify-content:flex-end;gap:6px}.battle-actions{gap:6px}.battle-actions .small{font-size:12px;padding:7px 8px}}
+
+.ai-engine-picker{margin:24px 0 0}.ai-engine-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:12px}
+.ai-engine-option{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:18px 20px;border:1px solid #3c585d;border-radius:16px;background:#162731;color:#eff5f4;text-align:left;cursor:pointer;transition:border-color .15s,background .15s}
+.ai-engine-option:hover{border-color:#689892;background:#1a303c;transform:none}
+.ai-engine-option.active{border-color:var(--mint);background:linear-gradient(125deg,#1d3d42,#162a34);box-shadow:0 8px 26px #0003}
+.ai-engine-option strong{font-size:17px;color:#fff}.ai-engine-option.active strong{color:var(--mint)}
+.ai-engine-tag{font-size:12px;padding:2px 8px;border-radius:999px;background:#a8ecc618;color:var(--mint);border:1px solid #a8ecc638}
+.ai-engine-option small{font-size:13px;line-height:1.55;color:var(--muted)}
+.ai-deck-limit-note{margin:-10px 0 18px;padding:12px 16px;border:1px solid #a8ecc640;border-radius:12px;background:#a8ecc60d;color:#cfeae0;font-size:14px;line-height:1.6}
+@media(max-width:780px){.ai-engine-grid{grid-template-columns:1fr}}

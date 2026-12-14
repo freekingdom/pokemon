@@ -1,4 +1,5 @@
 """Versioned, atomic checkpoints outside application data and the code tree."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -25,7 +26,7 @@ def atomic_json(path,data):
 def save_checkpoint(path,model,optimizer,encoder,config,progress):
     path=Path(path)
     path.parent.mkdir(parents=True,exist_ok=True)
-    state={'formatVersion':3,'encoder':encoder.metadata,'config':config,'progress':progress,
+    state={'formatVersion':5,'encoder':encoder.metadata,'config':config,'progress':progress,
            'model':model.state_dict(),'optimizer':optimizer.state_dict(), 'torch_rng':torch.get_rng_state()}
     fd,name=tempfile.mkstemp(prefix='.'+path.name,dir=path.parent)
     os.close(fd)
@@ -37,10 +38,95 @@ def save_checkpoint(path,model,optimizer,encoder,config,progress):
             os.unlink(name)
 
 
-def load_checkpoint(path,encoder,model=None,optimizer=None,restore_rng=False):
+# Only the previous two known layouts can be evaluated. Their full rule
+# fingerprint includes the old adapters, so verify unchanged engine sources
+# separately and rebuild the expected metadata from today's vocabulary.
+_LEGACY_CORE='6e7d0a1ef4365850bcf4115234b87a8fa427547c6c03ad75b57d34b180d92ed5'
+_LEGACY_RULES='a461fbf70d6437e5930987c560f6296000e626426d1d2d952d9cd1edea474da8'
+_LEGACY_CODES={3:'92ab9bd45a0eab29f3b11808e1698150d6112149b0ca2e8d270362be0fc4729f',
+               4:'b66d86f2d4880b77c52379f744320b4d2d35b983b8317712c32cb680e2eeb9b8'}
+
+# Verified read-only evaluation compatibility for previous v5 / root-resource
+# checkpoints whose feature layout and rules are identical to today's encoder.
+# Old configs omit allow_concede and merge_zero_cost_retreat, so PolicySession
+# evaluates them with their original behavior. Resuming training still requires
+# an exact match with the current encoder metadata.
+_HISTORICAL_V5_CODES = (
+    'bb72c5f4453273d15e3fad569c2cedfa543a69a186f239c2b9a6d1266ce33f96',
+    'cd8baf8c4c0c13ef37c2d256657ee604101b963515c6ab7249fde98624f6a888',
+)
+_HISTORICAL_ROOT_RESOURCE_CODES = (
+    'a3222dc10c40a00dc2fdcfc758d3ca5e9247c1e4261dedbbb94f89e209bb75d3',
+)
+
+# The special-Energy fix changes the JS projection fingerprint. The already
+# trained control used zero for every new column. Match all other metadata
+# exactly and permit only this known transition, only for frozen evaluation.
+_ZERO_CONTROL_PROJECTIONS = {
+    '09dfc1d658a0f38789d4c5e7515542eef11d9c120cd142b9f2b2e8ebf2fc67df':
+        '6d13ec9b438fdb833f45c51ddbd78d8fa4675e9da3841e31bd1ee8f93ed3daee',
+}
+
+
+def _with_layout(metadata):
+    expected = dict(metadata)
+    expected.pop('layoutFingerprint', None)
+    expected['layoutFingerprint'] = hashlib.sha256(
+        json.dumps(expected, sort_keys=True).encode()
+    ).hexdigest()
+    return expected
+
+
+def _historical_v5_metadata(encoder):
+    metadata = encoder.metadata
+    encoder_codes = [metadata['encoderCode'], *_HISTORICAL_V5_CODES]
+    if not metadata.get('rootResourceArm'):
+        return [_with_layout(dict(metadata, encoderCode=code)) for code in _HISTORICAL_V5_CODES]
+    rr_codes = [metadata['rootResourceCode'], *_HISTORICAL_ROOT_RESOURCE_CODES]
+    rr_fps = [metadata['rootResourceFingerprint']]
+    if metadata.get('rootResourceArm') == 'control':
+        previous = _ZERO_CONTROL_PROJECTIONS.get(metadata.get('rootResourceFingerprint'))
+        if previous is not None:
+            rr_fps.append(previous)
+    candidates = []
+    for enc_code in encoder_codes:
+        for rr_code in rr_codes:
+            for rr_fp in rr_fps:
+                if (enc_code == metadata['encoderCode']
+                        and rr_code == metadata['rootResourceCode']
+                        and rr_fp == metadata['rootResourceFingerprint']):
+                    continue
+                candidates.append(_with_layout(dict(
+                    metadata,
+                    encoderCode=enc_code,
+                    rootResourceCode=rr_code,
+                    rootResourceFingerprint=rr_fp,
+                )))
+    return candidates
+
+
+def _legacy_metadata(encoder,version):
+    from .encoding import Encoder
+    metadata=dict(Encoder(encoder.catalog,legacy=True).metadata,encoderCode=_LEGACY_CODES[version])
+    if encoder.catalog.get('coreFingerprint')==_LEGACY_CORE:
+        metadata['rulesFingerprint']=_LEGACY_RULES
+    if version==3:
+        metadata['creditAssignment']='resolved_engine_actions_v1'
+    return _with_layout(metadata)
+
+
+def load_checkpoint(path,encoder,model=None,optimizer=None,restore_rng=False,*,evaluation_only=False):
     data=torch.load(path,map_location='cpu',weights_only=True)
-    if data.get('formatVersion')!=3 or data.get('encoder')!=encoder.metadata:
-        raise ValueError('Checkpoint incompatible with rule-facts/credit schema v3. Keep old runs unchanged; use matching old code or start a new run directory.')
+    if evaluation_only and (optimizer is not None or restore_rng):
+        raise ValueError('Evaluation cannot restore optimizer or RNG')
+    version=data.get('formatVersion')
+    legacy=(evaluation_only and not encoder.metadata.get('rootResourceArm')
+            and version in _LEGACY_CODES and data.get('encoder')==_legacy_metadata(encoder,version))
+    compatible_v5=(evaluation_only and version==5
+                   and any(data.get('encoder')==expected for expected in _historical_v5_metadata(encoder)))
+    if not legacy and not compatible_v5 and (version!=5 or data.get('encoder')!=encoder.metadata):
+        raise ValueError(f'Checkpoint incompatible with encoder schema v{encoder.metadata["encoderVersion"]}. '
+                         'Use matching code and ablation arm, or start a separate run.')
     if model is not None:
         model.load_state_dict(data['model'],strict=True)
     if optimizer is not None:

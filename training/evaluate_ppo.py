@@ -4,14 +4,17 @@ import json
 from pathlib import Path
 import torch
 from datetime import datetime,timezone
+from functools import partial
 import uuid
 from .pokemon_env import PokemonEnv
 from .rl.encoding import Encoder
 from .rl.network import PolicyNetwork,choose_device
 from .rl.config import load_config,validate_config
-from .rl.checkpoint import load_checkpoint,atomic_json
-from .rl.evaluation import evaluate
-from .rl.traces import TraceWriter
+from .rl.checkpoint import load_checkpoint
+from .rl.evaluation import evaluate_modes
+from .rl.session import PolicySession
+from .rl.retreat_ablation import RetreatAblationSession
+from .rl.root_resources import ARMS, RootResourceEncoder, RootResourceSession
 
 
 def main(argv=None):
@@ -22,31 +25,39 @@ def main(argv=None):
     parser.add_argument('--games-per-case',type=int,default=10,help='16 cases: 2 decks x 2 seats x 2 initiative x 2 opponents')
     parser.add_argument('--seed',type=int,default=2026)
     parser.add_argument('--device',choices=['cpu','mps','auto'],default='cpu')
-    parser.add_argument('--deterministic',action='store_true',help='use argmax instead of sampling; report this protocol')
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument('--both-modes',action='store_true',help='paired sampled and deterministic evaluations with separate file suffixes')
+    mode.add_argument('--deterministic',action='store_true',help='use argmax instead of sampling; report this protocol')
     parser.add_argument('--output',type=Path)
     parser.add_argument('--trace-output',type=Path,help='JSONL trajectory; default is next to output or a new external evaluation directory')
+    parser.add_argument('--no-trace',action='store_true',help='skip writing per-step trace JSONL files to save disk and time')
     parser.add_argument('--trace-top-k',type=int,help='candidate probabilities per step; 0 records all legal candidates')
+    parser.add_argument('--retreat-ablation',choices=['control','merge-zero-cost'],
+                        help='measure retreat cancellations with the original or merged zero-cost target menu')
+    parser.add_argument('--root-resource-ablation',choices=ARMS,
+                        help='use the matching root resource ablation checkpoint layout')
     args=parser.parse_args(argv)
     if not 1<=args.games_per_case<=10000 or not 0<=args.seed<2**31:
         parser.error('invalid games-per-case or seed')
-    if args.output and args.output.exists():
-        raise ValueError('Evaluation output already exists')
-    trace_path=args.trace_output
-    if trace_path is None:
+    if args.no_trace and args.trace_output:
+        parser.error('cannot combine --no-trace with --trace-output')
+    trace_path=None if args.no_trace else args.trace_output
+    if not args.no_trace and trace_path is None:
         if args.output:
             trace_path=args.output.with_suffix('.trace.jsonl')
         else:
             name=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')+'-'+uuid.uuid4().hex[:8]
             trace_path=Path(__file__).resolve().parents[2]/'pokemon-training'/'evaluations'/(name+'.trace.jsonl')
-    if trace_path.exists() or (args.output and trace_path.resolve()==args.output.resolve()):
-        raise ValueError('Trace output already exists or conflicts with report path')
     cfg=load_config()
     device=choose_device(args.device)
     torch.set_num_threads(cfg['threads'])
     torch.manual_seed(args.seed)
-    with PokemonEnv() as metadata_env:
-        encoder=Encoder(metadata_env.catalog())
-    loaded=load_checkpoint(args.checkpoint,encoder) if args.checkpoint else None
+    arm=args.root_resource_ablation
+    make_env=partial(PokemonEnv,root_resources=bool(arm))
+    with make_env() as metadata_env:
+        catalog=metadata_env.catalog()
+        encoder=RootResourceEncoder(catalog,arm) if arm else Encoder(catalog)
+    loaded=load_checkpoint(args.checkpoint,encoder,evaluation_only=True) if args.checkpoint else None
     if loaded:
         cfg=loaded['config']
         validate_config(cfg)
@@ -54,17 +65,36 @@ def main(argv=None):
         if not 0<=args.trace_top_k<=256:
             parser.error('trace-top-k must be 0..256')
         cfg=dict(cfg,trace_top_k=args.trace_top_k)
+    if loaded and loaded['formatVersion'] in (3,4):
+        encoder=Encoder(encoder.catalog,legacy=True)
     model=PolicyNetwork(encoder,cfg['hidden'],cfg['embedding']).to(device)
     if loaded:
         model.load_state_dict(loaded['model'],strict=True)
-    with PokemonEnv(max_steps=cfg['max_steps'],max_turns=cfg['max_turns']) as env,TraceWriter(trace_path) as trace:
-        report=evaluate(env,encoder,model,cfg,args.games_per_case,args.seed,device,args.deterministic,trace_sink=trace)
-    report['traceFile']=str(trace_path)
-    report['policy']='checkpoint' if loaded else 'untrained'
-    report['checkpointSteps']=loaded['progress']['steps'] if loaded else 0
-    if args.output:
-        atomic_json(args.output,report)
-    print(json.dumps({k:v for k,v in report.items() if k!='episodes'},ensure_ascii=False,allow_nan=False))
+    modes=('sampled','deterministic') if args.both_modes else ('deterministic' if args.deterministic else 'sampled',)
+    metadata={'policy':'checkpoint' if loaded else 'untrained','checkpointSteps':loaded['progress']['steps'] if loaded else 0,
+              'checkpointFormat':loaded['formatVersion'] if loaded else None,
+              'allowConcede':cfg.get('allow_concede',True),
+              'mergeZeroCostRetreat':cfg.get('merge_zero_cost_retreat',False)}
+    session_factory=PolicySession
+    if arm:
+        metadata['rootResourceArm']=arm
+        metadata['rootResourceFingerprint']=encoder.metadata['rootResourceFingerprint']
+        metadata['retreatAblation']=args.retreat_ablation or ('merge-zero-cost' if cfg.get('merge_zero_cost_retreat',False) else 'control')
+        session_factory=RootResourceSession
+    if args.retreat_ablation:
+        if encoder.legacy:
+            parser.error('--retreat-ablation requires the current v5 encoder')
+        metadata['retreatAblation']=args.retreat_ablation
+        metadata['mergeZeroCostRetreat']=args.retreat_ablation=='merge-zero-cost'
+        session_factory=partial(RootResourceSession if arm else RetreatAblationSession,
+                                merge_zero_cost=args.retreat_ablation=='merge-zero-cost')
+    with make_env(max_steps=cfg['max_steps'],max_turns=cfg['max_turns']) as env:
+        if arm and env.catalog().get('rootResourceFingerprint')!=encoder.metadata['rootResourceFingerprint']:
+            raise ValueError('Root resource projection changed before evaluation')
+        reports=evaluate_modes(env,encoder,model,cfg,args.games_per_case,output=args.output,trace_path=trace_path,
+                               seed=args.seed,device=device,modes=modes,metadata=metadata,session_factory=session_factory)
+    for report in reports.values():
+        print(json.dumps({k:v for k,v in report.items() if k!='episodes'},ensure_ascii=False,allow_nan=False))
     return 0
 
 

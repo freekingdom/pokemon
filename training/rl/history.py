@@ -119,6 +119,8 @@ def position_identity(packet,controller=None):
                              'view':[card_key(c) for c in ch.get('view') or []],
                              'selected':sorted((options[i] for i in controller.selected),key=digest) if controller else [],
                              'source':packet.get('info',{}).get('actionContext',{}).get('cardKey')}
+            if controller and controller.amount is not None:
+                value['choice']['amount']=controller.amount
     return value
 
 
@@ -134,9 +136,16 @@ class PolicyHistory:
         self.scope=None;self.serial=0;self.cached=None;self.facts={};self.last_new=0
         self.total_penalty=0.;self.cancellations=0;self.backs=0;self.max_repeat=0
         self.last_cancel=None;self.last_action=None;self.last_eligible=False
+        self.cancel_origin=None;self.cancel_streak=0;self.repeat_cancellations=0
+        self.cancel_feedback={}
+
+    def _charge(self,multiplier=1):
+        amount=min(self.penalty*multiplier,max(0.,self.penalty_cap+self.total_penalty))
+        self.total_penalty-=amount
+        return -amount
 
     def begin(self,packet,controller):
-        tag=(packet['decision']['id'],tuple(controller.selected),self.serial)
+        tag=(packet['decision']['id'],tuple(controller.selected),controller.amount,self.serial)
         if tag==self.cached:
             return self.facts
         self.result(packet)
@@ -152,11 +161,10 @@ class PolicyHistory:
         self.max_repeat=max(self.max_repeat,count)
         penalty=0.
         if count>=self.review and self.last_eligible:
-            penalty=-min(self.penalty,max(0.,self.penalty_cap+self.total_penalty))
-            self.total_penalty+=penalty
+            penalty=self._charge()
         self.facts={'fingerprint':key,'repeatCount':count,'distance':distance,'uniquePositions':len(self.visits),
                     'stepsSinceNewPosition':self.serial-self.last_new,'review':count>=self.review,
-                    'stop':count>=self.stop,'penalty':penalty,'penaltyTotal':self.total_penalty}
+                    'stop':count>=self.stop,'cancelStreak':self.cancel_streak,'penalty':penalty,'penaltyTotal':self.total_penalty}
         self.cached=tag
         return self.facts
 
@@ -165,6 +173,7 @@ class PolicyHistory:
         s=packet['observation']['state'];scope=(s['phase'],s['turn'],s['current'])
         if scope!=self.scope:
             self.scope=scope;self.visits.clear();self.actions.clear();self.last_cancel=None;self.last_action=None;self.last_eligible=False
+            self.cancel_origin=None;self.cancel_streak=0
             self.last_new=self.serial;self.facts={};self.cached=None
 
     def stats(self,packet,candidate):
@@ -181,7 +190,7 @@ class PolicyHistory:
             identity=action_identity(packet,d['candidates'][token.index]);key=digest(identity)
             action_type=identity['type'];source=identity['cardKey'] or (identity['field'] or {}).get('cardKey')
             stats=self.actions.setdefault(key,[0,0,0]);stats[0]+=1
-            self.transactions[tx]=key;self.last_action=key
+            self.transactions[tx]=(key,self.facts['fingerprint']);self.last_action=key
         elif token.kind=='option':
             target=option_identity(packet,d['choice']['options'][token.index])
         status='internal' if selection is None else 'pending' if token.kind=='action' else 'submitted'
@@ -189,7 +198,7 @@ class PolicyHistory:
             status='back';self.backs+=1
         event={'kind':action_type,'sourceCardKey':source,'target':target,'transaction':tx,
                'status':status,'turn':s['turn'],'phase':s['phase'],'step':self.serial,
-               'selectedCount':len(controller.selected)}
+               'selectedCount':token.index if token.kind=='amount' else len(controller.selected)}
         self.events.append(event);self.serial+=1;self.cached=None
         self.last_eligible=status=='back'
         if after is not None:
@@ -207,15 +216,26 @@ class PolicyHistory:
         for e in related:
             if e['status'] not in ('back','internal'):
                 e['status']=result['status']
-        key=self.transactions.pop(result['id'],None)
-        if key:
+        root=self.transactions.pop(result['id'],None)
+        if root:
+            key,origin=root
             stats=self.actions.setdefault(key,[0,0,0])
             if result['status']=='cancelled':
                 stats[1]+=1;self.cancellations+=1;self.last_cancel=key
-            if result['status']=='completed':
+                # Count consecutive rollbacks from the same visible root, even
+                # when the learner alternates cards. Charge on settlement so a
+                # time limit immediately after cancel cannot lose the cost.
+                self.cancel_streak=self.cancel_streak+1 if origin==self.cancel_origin else 1
+                self.cancel_origin=origin
+                if self.cancel_streak>1:
+                    self.repeat_cancellations+=1
+                    self.cancel_feedback[result['id']]=self._charge(min(4,self.cancel_streak-1))
+            elif result['status']=='completed':
                 stats[2]+=1
+                self.cancel_origin=None;self.cancel_streak=0
         if related and related[-1] is self.events[-1]:
-            self.last_eligible=result['status'] in ('cancelled','completed')
+            # Cancels already have transaction-specific feedback.
+            self.last_eligible=result['status']=='completed'
 
     def vector(self):
         f=self.facts

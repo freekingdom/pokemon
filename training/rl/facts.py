@@ -57,3 +57,43 @@ def projection_vector(facts,max_attacks,types):
     # hand-written value function. The next decision still chooses the target.
     return np.concatenate([np.asarray([float(facts['kind']==k) for k in FACT_KINDS]+[len(options)/60],np.float32),
                            pairs.mean(0),pairs.min(0),pairs.max(0)])
+
+# Added after the v3 projection so previous widths remain available for
+# read-only evaluation. No recommendations, bonuses or candidate ranking.
+EFFECT_DIM=33
+
+
+def effect_vector(facts,choice,controller,token,catalog):
+    facts=facts or {}
+    resource=choice.get('resource') or facts.get('resource') or {}
+    result=np.zeros(EFFECT_DIM,np.float32)
+    if resource.get('kind')=='damage' and token.kind not in ('cancel','back'):
+        count=token.index if token.kind=='amount' else controller.amount
+        plans=resource['plans']
+        # The root sees the range and KO threshold. At a quantity or card
+        # decision use only the exact consequence of that proposed quantity.
+        plan=plans[-1] if count is None else plans[count]
+        threshold=next((p['count'] for p in plans if p['knockOut']),None)
+        result[:12]=[1,resource['zone']=='hand',token.kind=='amount',count is not None,
+                     plan['count']/10,plan['remaining']/10,plan['damage']/600,plan['hpLoss']/600,
+                     plan['hpAfter']/600,plan['knockOut'],threshold is not None,(threshold or 0)/10]
+    if resource.get('kind')=='hand' and token.kind in ('option','finish'):
+        indices=controller.selected+([token.index] if token.kind=='option' and token.index not in controller.selected else [])
+        cards=[catalog['cards'].get((choice['options'][i].get('card') or {}).get('key'),{}) for i in indices]
+        delta=resource['direction']*sum(bool(c.get('basic')) for c in cards if c.get('kind')=='energy')
+        result[12:15]=[resource['direction'],delta/10,(resource['basicInHand']+delta)/10]
+        if resource.get('attackByDelta'):
+            hit=resource['attackByDelta'][abs(delta)]
+            result[22:26]=[1,hit['damage']/600,hit['hpLoss']/600,hit['knockOut']]
+    rows=facts.get('options',[])
+    if rows and facts['kind']=='switch':
+        result[15:19]=[sum(o['opponent'] for o in rows)/len(rows),
+                       sum(o['mode']=='damage' for o in rows)/len(rows),
+                       min(o['targetHP'] for o in rows)/600,sum(o['targetEx'] for o in rows)/len(rows)]
+    if rows and facts['kind']=='recovery':
+        result[19:22]=[sum(o['energy'] for o in rows)/len(rows),any(o['canEvolve'] for o in rows),rows[0]['toHand']]
+    if rows and facts['kind']=='return':
+        result[26:]=[1,sum(o['active'] for o in rows)/len(rows),max(o['returnedCards'] for o in rows)/3,
+                     max(o['discardedEnergy'] for o in rows)/10,any(o['discardedTool'] for o in rows),
+                     max(o['removedDamage'] for o in rows)/600,any(o['lastPokemon'] for o in rows)]
+    return result

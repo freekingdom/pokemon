@@ -54,7 +54,8 @@ function roomBanner(){
  const v=roomView,s=game.s,paused=online.mode==='ai'&&v?.ai?.state==='paused'&&v.ai.reason==='setup_loop';
  if(paused)bar.className+=' ai-paused';
  const status=v?.busy?`等待${v.waitingFor===online.seat?'你':'对方'}完成选择`:s?.phase==='finished'?'本局已结束':s?.phase==='setup'?(s.setupDone[online.seat]?'你已准备完成，等待对方':'双方可同时摆放起手宝可梦'):s?(s.current===online.seat?'轮到你操作':'等待对方操作'):v?.phase==='initiative'?(v.coin===online.seat?'请你选择先后攻':'等待对方选择先后攻'):'等待双方选卡组';
- bar.innerHTML=`<span>${online.mode==='ai'?'人机对战':'房间'} <b>${esc(online.code)}</b> · 我是 ${online.seat?'B':'A'} 方 <small data-connection>${roomClient.connected?'已连接 · 服务端同步中':'连接中断 · 正在重连'}</small></span><span>${esc(status)}${online.mode==='ai'&&!paused?`<small class="ai-progress" role="status">${esc(v?.ai?.message||'AI 正在准备对局')}</small>`:''}</span>${online.seat===0&&s&&s.phase!=='finished'?`<button class="quiet small danger" data-cmd="cancelRoom">${online.mode==='ai'?'结束人机对战':'取消房间'}</button>`:''}${paused?`<section class="ai-loop-notice" role="alert"><div><strong>AI 已暂停思考</strong><p>${esc(v.ai.message)}</p></div>${online.seat===0&&v.ai.canResume?`<button class="primary small" data-cmd="resumeAI" ${roomClient.connected?'':'disabled'}>让 AI 重新思考</button>`:''}</section>`:''}`;
+ const aiTag=online.mode==='ai'&&v?.ai?.engineLabel?` · ${v.ai.engineLabel}`:'';
+ bar.innerHTML=`<span>${online.mode==='ai'?'人机对战':'房间'} <b>${esc(online.code)}</b>${esc(aiTag)} · 我是 ${online.seat?'B':'A'} 方 <small data-connection>${roomClient.connected?'已连接 · 服务端同步中':'连接中断 · 正在重连'}</small></span><span>${esc(status)}${online.mode==='ai'&&!paused?`<small class="ai-progress" role="status">${esc(v?.ai?.message||'AI 正在准备对局')}</small>`:''}</span>${online.seat===0&&s&&s.phase!=='finished'?`<button class="quiet small danger" data-cmd="cancelRoom">${online.mode==='ai'?'结束人机对战':'取消房间'}</button>`:''}${paused?`<section class="ai-loop-notice" role="alert"><div><strong>AI 已暂停思考</strong><p>${esc(v.ai.message)}</p></div>${online.seat===0&&v.ai.canResume?`<button class="primary small" data-cmd="resumeAI" ${roomClient.connected?'':'disabled'}>让 AI 重新思考</button>`:''}</section>`:''}`;
  app.querySelector('header')?.after(bar);
 }
 
@@ -104,22 +105,57 @@ function multiplayerLanding(){
  app.innerHTML=header()+`<main class="landing multiplayer-page"><section class="intro"><div><div class="eyebrow">MULTIPLAYER · PRIVATE HANDS</div><h1>双人对战</h1><p>两位训练家，各自在自己的浏览器操作。<br>通过房间号相遇，分别选择卡组，开始对战。</p></div><span class="mode-label">双人对战 · 独立手牌</span></section>${roomEntry()}<p class="room-hint">双方打开同一个服务地址，一方创建房间，另一方输入房间号加入。每位训练家只能查看自己的手牌，所有出牌按规则检查。</p></main>`;
 }
 
+const AI_ENGINE_KEY='pokemon-duel-ai-engine';
+const PPO_DECK_IDS=['preset-festival','preset-gholdengo'];
+const deckSignature=list=>list&&typeof list==='object'?Object.entries(list).filter(([,n])=>Number.isInteger(n)&&n>0).sort(([a],[b])=>a.localeCompare(b)).map(([k,n])=>`${k}:${n}`).join('|'):'';
+const PPO_SIGNATURES=new Set(PPO_DECK_IDS.map(id=>DECKS.find(d=>d.id===id)).filter(Boolean).map(d=>deckSignature(d.list)));
+const isPpoDeck=deck=>Boolean(deck&&PPO_SIGNATURES.has(deckSignature(deck.list)));
+const AI_ENGINE_OPTIONS=[
+ {id:'ppo',label:'PPO 模型',tag:'限定祭典乐舞／赛富豪',desc:'使用本地训练的强化学习模型与分步选择策略。'},
+ {id:'qwen',label:'千问模型',tag:'支持全部卡组',desc:'连接本地千问大模型，支持所有标准个人卡组。'},
+ {id:'fallback',label:'规则策略',tag:'内置即时规则',desc:'不依赖外部模型，使用内置战术规则即时应战。'},
+];
+let aiEngine='ppo';
+try{const savedEngine=sessionStorage.getItem(AI_ENGINE_KEY);if(['ppo','qwen','fallback'].includes(savedEngine))aiEngine=savedEngine;}catch{}
+function setAIEngine(engine){if(!['ppo','qwen','fallback'].includes(engine))return;aiEngine=engine;try{sessionStorage.setItem(AI_ENGINE_KEY,engine);}catch{}}
 let aiHealth=null,aiHealthPending=false;
-async function checkAIStatus(){
+function aiEngineStatus(engine=aiEngine){
+ const fallbackInfo={available:true,label:'规则策略',message:'内置规则策略随时可用，无需加载外部模型。'};
+ if(engine==='fallback')return aiHealth?.engines?.fallback||fallbackInfo;
+ const info=aiHealth?.engines?.[engine]||(engine==='qwen'?aiHealth:null);
+ if(info)return info;
+ return {available:false,label:engine==='ppo'?'PPO 模型':'千问模型',message:engine==='ppo'?'正在检测本地 PPO 模型…':'正在检测本地千问模型…'};
+}
+function syncAIStatusUI(){
+ const info=aiEngineStatus(aiEngine);
+ const title=$('#ai-model-title'),status=$('#ai-model-status');
+ if(title)title.textContent=aiEngine==='ppo'?'PPO 强化学习陪练':aiEngine==='fallback'?'内置规则陪练':'千问陪练';
+ if(status){status.textContent=info.message||'';status.classList.toggle('connected',Boolean(info.available));}
+}
+async function checkAIStatus(refresh=false){
  if(aiHealthPending)return;aiHealthPending=true;const owner=currentUser?.id;
- try{const data=await accountRequest('ai/status');if(currentUser?.id!==owner)return;aiHealth=data;const status=$('#ai-model-status');if(status){status.textContent=data.message;status.classList.toggle('connected',data.available);}}
+ try{const data=await accountRequest(refresh?'ai/status?refresh=1':'ai/status');if(currentUser?.id!==owner)return;aiHealth=data;syncAIStatusUI();}
  catch(e){if(e.status===401)await authUI.signedOut(e.message);else{const status=$('#ai-model-status');if(status)status.textContent='模型状态暂时无法读取；仍可使用规则策略开始对战。';}}
  finally{aiHealthPending=false;}
 }
 function aiLanding(){
  screen='ai';const valid=collection.decks.filter(d=>validateDeck(d).valid),active=roomClient.occupied?roomClient.saved():null;
- const picker=(id,selected)=>`<select id="${id}">${valid.map(d=>`<option value="${esc(d.id)}" ${d.id===selected?'selected':''}>${esc(d.name)}</option>`).join('')}</select>`;
- app.innerHTML=header()+`<main class="landing ai-page"><section class="intro"><div><div class="eyebrow">AI BATTLE · YOUR NEXT CHALLENGE</div><h1>与 AI 来一场对战</h1><p>选好双方卡组，按照自己的节奏练习。<br>AI 会独立完成出牌、检索和目标选择。</p></div><span class="mode-label">人机对战 · 独立手牌</span></section><section class="ai-model-card"><div class="ai-emblem" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">${navIcons.ai}</svg></div><div><h2>千问陪练</h2><p id="ai-model-status" role="status" class="${aiHealth?.available?'connected':''}">${esc(aiHealth?.message||'正在检测本地模型…')}</p></div><button class="quiet small" data-cmd="aiStatus">重新检测</button></section><div class="room-seats ai-deck-seats"><section class="room-seat mine"><div class="eyebrow">YOU · 你的一方</div><h2>我的卡组</h2><p>亲自操作自己的手牌与场面。</p><label for="ai-human-deck">选择使用的卡组</label>${picker('ai-human-deck',collection.selected[0])}</section><section class="room-seat"><div class="eyebrow">AI · 你的对手</div><h2>给 AI 选择卡组</h2><p>尝试不同对手，也可以用同一副卡组切磋。</p><label for="ai-bot-deck">选择 AI 使用的卡组</label>${picker('ai-bot-deck',collection.selected[1])}</section></div>${valid.length?'':'<p class="deck-home-error">暂无可对战的个人卡组。请先到「我的卡组」补齐60张，或从预组卡添加。</p>'}<section class="start-box"><div><h3>${active?'你还有一局未结束的对战':'准备好，就开始吧'}</h3><p>${active?'请先返回原对局，结束或取消后再开始。':'双方卡组均来自你的「我的卡组」。模型暂不可用时，AI 会使用规则策略继续。'}</p></div><div>${active?'<button class="primary" data-cmd="restoreRoom">返回原对局</button>':`<button class="primary" data-cmd="startAI" ${valid.length?'':'disabled'}>开始人机对战</button>`}</div></section><p class="room-hint">AI 只能看到规则允许的信息。对局中可以刷新页面恢复；重启项目服务会结束当前对局。</p></main>`;
+ const ppoOnly=aiEngine==='ppo',eligible=ppoOnly?valid.filter(isPpoDeck):valid;
+ const pickDefault=(preferred,otherIndex)=>{
+  if(eligible.some(d=>d.id===preferred))return preferred;
+  return eligible[otherIndex]?.id||eligible[0]?.id||'';
+ };
+ const humanSelected=pickDefault(collection.selected[0],0);
+ const botSelected=pickDefault(collection.selected[1],eligible.length>1?1:0);
+ const picker=(id,selected)=>`<select id="${id}">${valid.map(d=>{const ok=!ppoOnly||isPpoDeck(d);return `<option value="${esc(d.id)}" ${d.id===selected?'selected':''} ${ok?'':'disabled'}>${esc(d.name)}${ok?'':'（PPO 暂不支持）'}</option>`;}).join('')}</select>`;
+ const info=aiEngineStatus(aiEngine),canStart=eligible.length>0&&(!ppoOnly||Boolean(humanSelected&&botSelected));
+ const engineCardTitle=aiEngine==='ppo'?'PPO 强化学习陪练':aiEngine==='fallback'?'内置规则陪练':'千问陪练';
+ app.innerHTML=header()+`<main class="landing ai-page"><section class="intro"><div><div class="eyebrow">AI BATTLE · YOUR NEXT CHALLENGE</div><h1>与 AI 来一场对战</h1><p>选好策略引擎与双方卡组，按照自己的节奏练习。<br>AI 会独立完成出牌、检索和分步目标选择。</p></div><span class="mode-label">人机对战 · 独立手牌</span></section><section class="ai-engine-picker" aria-label="AI 策略选择"><div class="eyebrow">AI ENGINE · 策略选择</div><div class="ai-engine-grid">${AI_ENGINE_OPTIONS.map(opt=>`<button type="button" class="ai-engine-option ${aiEngine===opt.id?'active':''}" data-cmd="selectAIEngine" data-engine="${opt.id}" aria-pressed="${aiEngine===opt.id}"><strong>${esc(opt.label)}</strong><span class="ai-engine-tag">${esc(opt.tag)}</span><small>${esc(opt.desc)}</small></button>`).join('')}</div></section><section class="ai-model-card"><div class="ai-emblem" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">${navIcons.ai}</svg></div><div><h2 id="ai-model-title">${esc(engineCardTitle)}</h2><p id="ai-model-status" role="status" class="${info.available?'connected':''}">${esc(info.message||'')}</p></div><button class="quiet small" data-cmd="aiStatus">重新检测</button></section>${ppoOnly?'<p class="ai-deck-limit-note">当前 PPO 模型仅支持「祭典乐舞」与「赛富豪」两套标准卡组（卡表须与预设一致）；如需其他卡组，请切换到「千问模型」或「规则策略」。</p>':''}<div class="room-seats ai-deck-seats"><section class="room-seat mine"><div class="eyebrow">YOU · 你的一方</div><h2>我的卡组</h2><p>亲自操作自己的手牌与场面。</p><label for="ai-human-deck">选择使用的卡组</label>${picker('ai-human-deck',humanSelected)}</section><section class="room-seat"><div class="eyebrow">AI · 你的对手</div><h2>给 AI 选择卡组</h2><p>尝试不同对手，也可以用同一副卡组切磋。</p><label for="ai-bot-deck">选择 AI 使用的卡组</label>${picker('ai-bot-deck',botSelected)}</section></div>${valid.length?(ppoOnly&&!eligible.length?'<p class="deck-home-error">你的「我的卡组」中还没有标准卡表的「祭典乐舞」或「赛富豪」。请先从「卡牌商场 → 预组卡」添加，或切换到千问／规则策略。</p>':''):'<p class="deck-home-error">暂无可对战的个人卡组。请先到「我的卡组」补齐60张，或从预组卡添加。</p>'}<section class="start-box"><div><h3>${active?'你还有一局未结束的对战':'准备好，就开始吧'}</h3><p>${active?'请先返回原对局，结束或取消后再开始。':ppoOnly?'双方均使用「祭典乐舞」或「赛富豪」卡组。若模型异常或超时，会自动回退至规则策略并记录原因。':aiEngine==='fallback'?'双方卡组均来自你的「我的卡组」，由内置规则策略直接应战。':'双方卡组均来自你的「我的卡组」。模型暂不可用时，AI 会使用规则策略继续。'}</p></div><div>${active?'<button class="primary" data-cmd="restoreRoom">返回原对局</button>':`<button class="primary" data-cmd="startAI" ${canStart?'':'disabled'}>开始人机对战</button>`}</div></section><p class="room-hint">AI 只能看到规则允许的信息。对局中可以刷新页面恢复；重启项目服务会结束当前对局。</p></main>`;
  checkAIStatus();
 }
 function aiLobby(){
  setMode('ai');const v=roomView;
- app.innerHTML=header()+`<main class="room-lobby ai-page"><div class="eyebrow">AI BATTLE · 人机对战</div><h1>对手已就位</h1><p class="room-hint">${esc(v?.players[0]?.name||'你的卡组')} 对战 ${esc(v?.players[1]?.name||'AI')}。投币后决定先后攻，随后双方同时摆放起手宝可梦。</p><section class="rooms-entry"><h2>${v?.phase==='initiative'?`投币结果：${v.coin?'AI':'你'}获得先后攻选择权`:'正在准备对局…'}</h2>${v?.phase==='initiative'&&v.coin===online.seat?'<div class="room-actions"><button class="primary" data-cmd="roomFirst" data-first="self">选择先攻</button><button data-cmd="roomFirst" data-first="opponent">选择后攻</button></div>':'<p>AI 正在准备，请稍候。</p>'}</section><div class="room-actions"><button class="quiet" data-cmd="roomHome">回到人机对战</button><button class="danger" data-cmd="cancelRoom">取消对局</button></div></main>`;
+ app.innerHTML=header()+`<main class="room-lobby ai-page"><div class="eyebrow">AI BATTLE · 人机对战${v?.ai?.engineLabel?' · '+esc(v.ai.engineLabel):''}</div><h1>对手已就位</h1><p class="room-hint">${esc(v?.players[0]?.name||'你的卡组')} 对战 ${esc(v?.players[1]?.name||'AI')}。投币后决定先后攻，随后双方同时摆放起手宝可梦。</p><section class="rooms-entry"><h2>${v?.phase==='initiative'?`投币结果：${v.coin?'AI':'你'}获得先后攻选择权`:'正在准备对局…'}</h2>${v?.phase==='initiative'&&v.coin===online.seat?'<div class="room-actions"><button class="primary" data-cmd="roomFirst" data-first="self">选择先攻</button><button data-cmd="roomFirst" data-first="opponent">选择后攻</button></div>':'<p>AI 正在准备，请稍候。</p>'}</section><div class="room-actions"><button class="quiet" data-cmd="roomHome">回到人机对战</button><button class="danger" data-cmd="cancelRoom">取消对局</button></div></main>`;
  roomBanner();
 }
 function landing(){
@@ -258,14 +294,15 @@ function showLogs(){dialog('对战记录',`<div class="log-list">${game.s.logs.m
 function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function showWinner(){const s=game.s;dialog('对局结束',`<div class="winner">${s.winner==='tie'?'需要加赛':esc(game.p(s.winner).name)+' 获胜'}</div><p class="effect-text" style="text-align:center">${esc(s.reason)}</p>`,'<button class="quiet" data-winner-home>回到首页</button> <button data-review>查看记录</button> <button class="primary" data-new>再来一局</button>');root.querySelector('.dialog-footer').classList.add('result-footer');root.querySelector('[data-winner-home]').onclick=battleHome;root.querySelector('[data-review]').onclick=showLogs;root.querySelector('[data-new]').onclick=()=>{root.innerHTML='';if(online){roomHome();return;}start();};}
 async function handle(el){if(!currentUser)return;const cmd=el.dataset.cmd;
- if(cmd==='aiStatus'){await checkAIStatus();return;}
+ if(cmd==='aiStatus'){await checkAIStatus(true);return;}
+ if(cmd==='selectAIEngine'){setAIEngine(el.dataset.engine);aiLanding();return;}
  if(cmd==='resumeAI'){
   if(roomSending||online?.mode!=='ai'||online.seat!==0)return;roomSending=true;el.disabled=true;
   try{await roomClient.send('ai-resume',{});}catch(e){toast(e.message);}finally{roomSending=false;el.disabled=false;}return;
  }
  if(cmd==='startAI'){
   if(roomSending)return;const deckId=$('#ai-human-deck')?.value,aiDeckId=$('#ai-bot-deck')?.value;roomSending=true;el.disabled=true;
-  try{await refreshCollection();await roomClient.createAI(deckId,aiDeckId);online={...roomClient.credentials};roomView=null;game=new Game();roomLobby();}catch(e){if(e.status===401)await authUI.signedOut(e.message);else toast(e.message);}finally{roomSending=false;el.disabled=false;}return;
+  try{await refreshCollection();await roomClient.createAI(deckId,aiDeckId,aiEngine);online={...roomClient.credentials};roomView=null;game=new Game();roomLobby();}catch(e){if(e.status===401)await authUI.signedOut(e.message);else toast(e.message);}finally{roomSending=false;el.disabled=false;}return;
  }
  if(cmd==='createRoom'||cmd==='joinRoom'||cmd==='restoreRoom'){
   if(roomSending)return;roomSending=true;try{await refreshCollection();if(cmd==='createRoom')await roomClient.create();else if(cmd==='joinRoom')await roomClient.join($('#join-room-code').value.trim());else{const seat=roomClient.saved();if(!seat)return toast('没有可恢复的房间。');roomClient.connect(seat);}online={...roomClient.credentials};roomView=null;game=new Game();roomLobby();}catch(e){toast(e.message);}finally{roomSending=false;}return;

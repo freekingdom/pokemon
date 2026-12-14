@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 import numpy as np
 import torch
-from training.pokemon_env import PokemonEnv
+from training.pokemon_env import ParallelPokemonEnv,PokemonEnv
 from training.rl.choices import ChoiceController,valid_subset,can_complete
 from training.rl.encoding import Encoder,DECK_IDS
 from training.rl.network import PolicyNetwork,collate
@@ -88,6 +88,16 @@ class ChoiceTests(unittest.TestCase):
         c=ChoiceController(p)
         self.assertTrue(all(c.menu()[1]))
         self.assertEqual(c.advance(2)['actionId'],'a2')  # surrender remains a model choice
+
+    def test_disable_concede_masks_only_surrender_unless_sole_candidate(self):
+        p=packet()
+        c=ChoiceController(p,allow_concede=False)
+        self.assertEqual(c.menu()[1],[True,True,False])
+        with self.assertRaises(ValueError):
+            c.advance(2)
+        solo=copy.deepcopy(p)
+        solo['decision']['candidates']=[solo['decision']['candidates'][2]]
+        self.assertEqual(ChoiceController(solo,allow_concede=False).menu()[1],[True])
 
 
 class EncodingTests(unittest.TestCase):
@@ -270,7 +280,8 @@ class RolloutTests(unittest.TestCase):
         cfg.update(envs=1,gamma=1.,gae_lambda=1.)
         env=ScriptedEnv()
         rows,episodes=Collector(env,Encoder(catalog()),FakeModel(),cfg).collect(1)
-        self.assertEqual(len(rows),3)
+        self.assertEqual(len(rows),2)
+        self.assertEqual(episodes[0]['behavior']['automaticChoices'],1)
         self.assertEqual(env.baseline_calls,1)
         self.assertEqual(episodes[0]['reward'],1)
         self.assertTrue(all(abs(r.returns-1)<1e-6 for r in rows))
@@ -279,7 +290,7 @@ class RolloutTests(unittest.TestCase):
         cfg=load_config()
         cfg.update(envs=1,gamma=1.,gae_lambda=1.)
         rows,episodes=Collector(ScriptedEnv(True),Encoder(catalog()),FakeModel(),cfg).collect(1)
-        self.assertEqual(len(rows),2)
+        self.assertEqual(len(rows),1)
         self.assertEqual(episodes[0]['discardedInterruptedSteps'],1)
         self.assertTrue(all(abs(r.returns-.25)<1e-6 for r in rows))
 
@@ -301,7 +312,9 @@ class IntegrationTests(unittest.TestCase):
                         selection=controller.advance(index)
                     else:
                         selection=None
-                        for option_id in expected['ids']:
+                        if controller.plans:
+                            selection=controller.advance(len(expected['ids']))
+                        for option_id in (expected['ids'] if selection is None else []):
                             index=next(i for i,o in enumerate(p['decision']['choice']['options']) if o['id']==option_id)
                             selection=controller.advance(index)
                             if selection is None:
@@ -358,6 +371,23 @@ class IntegrationTests(unittest.TestCase):
             self.assertEqual(set(report['byOpponent']),{'random','fallback'})
             for k,v in model.state_dict().items():
                 torch.testing.assert_close(v,before[k])
+
+    def test_parallel_env_matches_single_process_rollout_and_masks_concede(self):
+        cfg=load_config()
+        cfg.update(envs=2,max_steps=60,max_turns=10,allow_concede=False,merge_zero_cost_retreat=True)
+        with PokemonEnv(size=2,max_steps=60,max_turns=10) as serial, ParallelPokemonEnv(size=2,max_steps=60,max_turns=10) as parallel:
+            enc=Encoder(serial.catalog())
+            torch.manual_seed(77)
+            model=PolicyNetwork(enc,32,8)
+            torch.manual_seed(99)
+            r_serial,e_serial=Collector(serial,enc,model,cfg).collect(12)
+            torch.manual_seed(99)
+            r_parallel,e_parallel=Collector(parallel,enc,model,cfg).collect(12)
+            self.assertEqual(len(r_serial),len(r_parallel))
+            self.assertEqual([r.action for r in r_serial],[r.action for r in r_parallel])
+            self.assertEqual([r.transaction_id for r in r_serial],[r.transaction_id for r in r_parallel])
+            self.assertEqual(e_serial,e_parallel)
+            self.assertTrue(all(not ep['learnerConceded'] for ep in e_parallel))
 
     def test_evaluation_summary_separates_truncations(self):
         rows=[{'terminated':True,'winner':0,'learnerSeat':0,'engineSteps':3,'learnerConceded':False},

@@ -21,3 +21,8 @@ pokemon-data/
 *.db-wal
 *.db-shm
 *.db.initialized
+
+# Local model weights and temporary training archives are not source code.
+*.pt
+*.pth
+/training.zip

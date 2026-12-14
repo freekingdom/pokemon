@@ -1,0 +1,397 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {existsSync,readFileSync} from 'node:fs';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {Game,def,RuleError} from '../dist/engine.js';
+import {DECKS} from '../dist/data.js';
+import {Rooms} from '../server/rooms.mjs';
+import {AIPlayers} from '../server/ai.mjs';
+import {PPOClient,DEFAULT_PPO_CHECKPOINT,DEFAULT_PPO_PYTHON,isPpoSupportedDeck,matchPpoDeckId} from '../server/ai-ppo.mjs';
+import {fallbackAnswer} from '../server/ai-policy.mjs';
+import {createGameServer} from '../server.mjs';
+
+const festival=DECKS.find(d=>d.id==='preset-festival');
+const gholdengo=DECKS.find(d=>d.id==='preset-gholdengo');
+const charizard=DECKS.find(d=>d.id==='preset-fire');
+
+async function until(fn,ms=8000){
+ const deadline=Date.now()+ms;
+ while(!fn()){
+  if(Date.now()>deadline)throw Error('Condition timed out');
+  await new Promise(r=>setTimeout(r,5));
+ }
+}
+
+async function humanReady(rooms,r){
+ if(r.phase==='initiative')rooms.initiative(r,r.coin,0);
+ await until(()=>r.game);
+ const basic=r.game.p(0).hand.find(c=>def(c).kind==='pokemon'&&def(c).stage===0);
+ rooms.action(r,0,{type:'play',id:basic.id},r.setupRevisions[0]);
+ rooms.action(r,0,{type:'ready'},r.setupRevisions[0]);
+ await until(()=>r.game.s.phase==='play'||r.pending?.spec.owner===0);
+ for(let i=0;r.pending?.spec.owner===0&&i<50;i++){
+  const wire=r.pending.wire;
+  rooms.answer(r,0,wire.id,fallbackAnswer(r.game,0,wire));
+  await new Promise(r=>setImmediate(r));
+ }
+ await until(()=>!r.busy&&r.game.s.phase==='play');
+}
+
+const dummyQwen={model:'qwen-mock',status:async()=>({available:true,model:'qwen-mock',message:'qwen ready'}),decide:async()=>{throw Error('qwen should not be called');}};
+
+test('PPO deck filter accepts exact Festival and Gholdengo lists (including personal copies) and rejects others',()=>{
+ assert.equal(matchPpoDeckId(festival),'preset-festival');
+ assert.equal(matchPpoDeckId(gholdengo),'preset-gholdengo');
+ assert.equal(isPpoSupportedDeck({...festival,id:'my-custom-copy',name:'我的祭典复制'}),true);
+ assert.equal(isPpoSupportedDeck(charizard),false);
+ const edited={...festival,list:{...festival.list,grass:festival.list.grass-1,fire:1}};
+ assert.equal(isPpoSupportedDeck(edited),false);
+});
+
+test('AIPlayers enforces engine validation and PPO deck restriction',t=>{
+ const rooms=new Rooms(),ai=new AIPlayers(rooms,{client:dummyQwen,ppoClient:{model:'ppo:mock',close(){}}});
+ t.after(()=>ai.close());
+ assert.throws(()=>ai.create('u1',festival,gholdengo,{engine:'unknown'}),RuleError);
+ assert.throws(()=>ai.create('u1',charizard,gholdengo,{engine:'ppo'}),RuleError);
+ assert.throws(()=>ai.create('u1',festival,charizard,{engine:'ppo'}),RuleError);
+ const modified={...gholdengo,list:{...gholdengo.list,metal:gholdengo.list.metal-1,water:gholdengo.list.water+1}};
+ assert.throws(()=>ai.create('u1',festival,modified,{engine:'ppo'}),RuleError);
+ const seat=ai.create('u1',festival,gholdengo,{engine:'ppo'});
+ assert.equal(seat.aiEngine,'ppo');
+ assert.equal(rooms.get(seat.code).aiStatus.engine,'ppo');
+});
+
+test('fallback engine plays full turns without calling Qwen or PPO and logs rule strategy',async t=>{
+ let qwenCalls=0,ppoCalls=0;
+ const rooms=new Rooms();
+ const ai=new AIPlayers(rooms,{
+  client:{model:'qwen-mock',decide:async()=>{qwenCalls++;throw Error('should not call qwen');}},
+  ppoClient:{model:'ppo:mock',decide:async()=>{ppoCalls++;throw Error('should not call ppo');},close(){}},
+  report:()=>{},
+ });
+ t.after(()=>ai.close());
+ const seat=ai.create('u-rule',charizard,gholdengo,{engine:'fallback'});
+ const r=rooms.get(seat.code);
+ await humanReady(rooms,r);
+ rooms.action(r,0,{type:'end'},r.revision);
+ await until(()=>!r.busy&&r.game.s.current===0&&r.game.p(1).turns>=1);
+ assert.equal(qwenCalls,0);
+ assert.equal(ppoCalls,0);
+ assert.ok(r.game.s.logs.some(l=>l.text.includes('[AI决策·规则策略]')));
+});
+
+test('PPO engine uses training packets, records model decisions, and safely falls back on errors and loop stops',async t=>{
+ const reported=[],packets=[];
+ let mode='normal';
+ const mockPpo={
+  model:'ppo:mock-stage1',
+  status:async()=>({available:true,model:'ppo:mock-stage1',message:'ready'}),
+  closeRoom(){},
+  close(){},
+  async decide(roomId,packet,signal,{onMetrics}={}){
+   packets.push(packet);
+   const d=packet.decision;
+   if(mode==='error'){
+    const m={callId:'ppo-err',engine:'ppo',model:'ppo:mock-stage1',decisionKind:d.kind,decisionId:d.id,status:'error',errorCode:'ppo_worker_exited',errorStage:'inference',errorMessage:'PPO 推理进程已退出',elapsedMs:3};
+    onMetrics?.(m);
+    throw Error('worker crashed');
+   }
+   if(mode==='loop'){
+    const m={callId:'ppo-loop',engine:'ppo',model:'ppo:mock-stage1',decisionKind:d.kind,decisionId:d.id,status:'loop_stop',loopStop:true,repeatCount:8,elapsedMs:2};
+    onMetrics?.(m);
+    return {selection:null,automatic:false,loopStop:true,repeatCount:8,modelSteps:0,elapsedMs:2};
+   }
+   if(mode==='invalid'){
+    const m={callId:'ppo-bad',engine:'ppo',model:'ppo:mock-stage1',decisionKind:d.kind,decisionId:d.id,status:'ok',modelSteps:1,chosenProbability:0.5,value:0.1,elapsedMs:2};
+    onMetrics?.(m);
+    return {selection:{decisionId:d.id,actionId:'a9999'},automatic:false,loopStop:false,modelSteps:1,chosenProbability:0.5,value:0.1,elapsedMs:2};
+   }
+   const m={callId:`ppo-${packets.length}`,engine:'ppo',model:'ppo:mock-stage1',decisionKind:d.kind,decisionId:d.id,status:'ok',modelSteps:1,chosenProbability:0.875,entropy:0.2,value:0.42,elapsedMs:4};
+   onMetrics?.(m);
+   if(d.kind==='action'){
+    const prefer=d.candidates.find(c=>c.action.type==='play')||d.candidates.find(c=>c.action.type==='ready')||d.candidates.find(c=>c.action.type==='end')||d.candidates[0];
+    return {selection:{decisionId:d.id,actionId:prefer.id},automatic:false,loopStop:false,modelSteps:1,chosenProbability:0.875,entropy:0.2,value:0.42,elapsedMs:4};
+   }
+   const ids=d.choice.options.slice(0,d.choice.min).map(o=>o.id);
+   return {selection:{decisionId:d.id,operation:'select',ids},automatic:false,loopStop:false,modelSteps:1,chosenProbability:0.9,entropy:0.1,value:0.4,elapsedMs:3};
+  },
+ };
+ const rooms=new Rooms();
+ const ai=new AIPlayers(rooms,{client:dummyQwen,ppoClient:mockPpo,report:m=>reported.push(m)});
+ t.after(()=>ai.close());
+ const seat=ai.create('u-ppo',festival,gholdengo,{engine:'ppo'});
+ const r=rooms.get(seat.code);
+ await humanReady(rooms,r);
+
+ // Verify training packet structure & zero hidden setup name leaks in public logs.
+ assert.ok(packets.length>=1);
+ assert.ok(packets[0].observation.fieldFacts);
+ assert.ok(packets[0].observation.knownDeckTop);
+ const setupLogs=r.game.s.logs.filter(l=>l.turn===0&&l.text.includes('[AI决策·PPO模型]'));
+ assert.ok(setupLogs.length>=1);
+ assert.ok(setupLogs.every(l=>!l.text.includes('索财灵')&&!l.text.includes('赛富豪')&&l.text.includes('概率87.5%')));
+
+ // Trigger loop_stop fallback on next turn, then invalid selection, then normal again.
+ mode='loop';
+ rooms.action(r,0,{type:'end'},r.revision);
+ await until(()=>reported.some(m=>m.status==='loop_fallback'));
+ mode='invalid';
+ await until(()=>reported.some(m=>m.status==='invalid'&&m.fallback===true)||r.game.s.current===0);
+ mode='normal';
+ await until(()=>!r.busy&&r.game.s.current===0&&r.game.p(1).turns>=1);
+ assert.ok(r.game.s.logs.some(l=>l.text.includes('[AI决策·规则回退]')&&l.text.includes('ppo_loop_stop')));
+ assert.ok(reported.some(m=>m.engine==='ppo'&&m.status==='ok'&&m.chosenProbability===0.875));
+});
+
+test('HTTP API exposes multi-engine status and enforces PPO deck rules while keeping Qwen defaults',async()=>{
+ const dir=await mkdtemp(path.join(tmpdir(),'pokemon-ppo-http-'));
+ const mockPpo={
+  model:'ppo:http-test',
+  status:async()=>({available:true,model:'ppo:http-test',label:'PPO 模型',steps:300000,supportedDecks:['preset-festival','preset-gholdengo'],message:'PPO mock ready'}),
+  decide:async(roomId,packet,{onMetrics}={})=>{
+   const d=packet.decision;
+   const sel=d.kind==='action'?{decisionId:d.id,actionId:(d.candidates.find(c=>c.action.type==='ready'||c.action.type==='end'||c.action.type==='play')||d.candidates[0]).id}:{decisionId:d.id,operation:'select',ids:d.choice.options.slice(0,d.choice.min).map(o=>o.id)};
+   onMetrics?.({callId:'ppo-http-1',engine:'ppo',model:'ppo:http-test',status:'ok',elapsedMs:1});
+   return {selection:sel,automatic:false,loopStop:false,modelSteps:1,chosenProbability:0.9,value:0.1,elapsedMs:1};
+  },
+  closeRoom(){},
+  close(){},
+ };
+ const server=createGameServer(undefined,{
+  publicOrigin:'',
+  usersFile:path.join(dir,'users.json'),
+  aiClient:{model:'qwen-http-test',status:async()=>({available:false,model:'qwen-http-test',message:'qwen offline'}),decide:async()=>{throw Error('offline');}},
+  ppoClient:mockPpo,
+ });
+ await server.authReady;
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const base=`http://127.0.0.1:${server.address().port}`;
+ try{
+  const loginRes=await fetch(base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'admin',password:'123456'})});
+  assert.equal(loginRes.status,200);
+  const cookie=loginRes.headers.get('set-cookie').split(';')[0];
+  const req=async(route,body,token)=>{
+   const res=await fetch(base+route,{method:body===undefined?'GET':'POST',headers:{...(body===undefined?{}:{'Content-Type':'application/json'}),...(token?{Authorization:'Bearer '+token}:{}),Cookie:cookie},...(body===undefined?{}:{body:JSON.stringify(body)})});
+   return {status:res.status,data:await res.json()};
+  };
+  const status=await req('/api/ai/status');
+  assert.equal(status.status,200);
+  assert.equal(status.data.model,'qwen-http-test');
+  assert.equal(status.data.engines.ppo.available,true);
+  assert.equal(status.data.engines.fallback.available,true);
+
+  const own=(await req('/api/collection')).data.collection;
+  const fest=own.decks.find(d=>d.id==='preset-festival');
+  const ghold=own.decks.find(d=>d.id==='preset-gholdengo');
+  const fire=own.decks.find(d=>d.id==='preset-fire');
+  assert.ok(fest&&ghold&&fire);
+
+  // Reject unsupported deck for PPO
+  const bad=await req('/api/ai/rooms',{deckId:fire.id,aiDeckId:ghold.id,aiEngine:'ppo'});
+  assert.equal(bad.status,400);
+  assert.match(bad.data.error,/祭典乐舞.*赛富豪/);
+
+  // Accept Festival vs Gholdengo for PPO
+  const ok=await req('/api/ai/rooms',{deckId:fest.id,aiDeckId:ghold.id,aiEngine:'ppo'});
+  assert.equal(ok.status,201);
+  assert.equal(ok.data.aiEngine,'ppo');
+  const view=await req(`/api/rooms/${ok.data.code}/state`,undefined,ok.data.token);
+  assert.equal(view.data.ai.engine,'ppo');
+  assert.equal(view.data.ai.engineLabel,'PPO 模型');
+  assert.equal((await req(`/api/rooms/${ok.data.code}/cancel`,{},ok.data.token)).status,200);
+
+  // Allow non-Stage-1 deck for fallback engine
+  const fb=await req('/api/ai/rooms',{deckId:fire.id,aiDeckId:ghold.id,aiEngine:'fallback'});
+  assert.equal(fb.status,201);
+  assert.equal(fb.data.aiEngine,'fallback');
+  assert.equal((await req(`/api/rooms/${fb.data.code}/cancel`,{},fb.data.token)).status,200);
+ }finally{
+  server.closeAllConnections();
+  await new Promise(resolve=>server.close(resolve));
+  await rm(dir,{recursive:true,force:true});
+ }
+});
+
+test('human KO triggering AI bench promotion sends opponent engineActionId without opponent actionContext and settles to completed',async t=>{
+ const receivedPackets=[],commits=[],notifies=[];
+ const mockPpo={
+  model:'ppo:sync-mock',
+  closeRoom(){},
+  close(){},
+  commit(roomId,proposalId){commits.push({roomId,proposalId});},
+  rollback(){},
+  notify(roomId,pkt){notifies.push({roomId,result:pkt.info?.lastActionResult});},
+  async decide(roomId,packet,{onMetrics}={}){
+   receivedPackets.push(structuredClone(packet));
+   const d=packet.decision;
+   const sel=d.kind==='choice'?{decisionId:d.id,operation:'select',ids:['o0']}:{decisionId:d.id,actionId:d.candidates[0].id};
+   onMetrics?.({callId:'ppo-sync',engine:'ppo',model:'ppo:sync-mock',status:'ok',elapsedMs:1});
+   return {proposalId:`p-${receivedPackets.length}`,selection:sel,automatic:false,loopStop:false,modelSteps:1,chosenProbability:0.9,value:0.2,elapsedMs:1};
+  },
+ };
+ const rooms=new Rooms();
+ const ai=new AIPlayers(rooms,{client:dummyQwen,ppoClient:mockPpo,report:()=>{}});
+ t.after(()=>ai.close());
+ const seat=ai.create('u-ko',festival,gholdengo,{engine:'ppo'});
+ const r=rooms.get(seat.code);
+ // Build a deterministic play board where human active (Dipplin with Grass energy) KOs AI active (10 HP left) while both players have 6 prizes and AI has 2 bench mons.
+ r.coin=0;r.phase='battle';
+ const g=new Game(null,()=>0.25);
+ g.newGame(0,[festival,gholdengo]);
+ Object.assign(g.s,{phase:'play',turn:4,current:0,logs:[]});
+ const mk=(key,id)=>({key,id});
+ const dipplin=g.makeMon(mk('dipplin','h-act'));dipplin.energies=[mk('grass','h-e1')];
+ const gimmighoul=g.makeMon(mk('gimmighoul','a-act'));gimmighoul.damage=60; // 70 HP - 60 = 10 HP left
+ g.p(0).active=dipplin;g.p(0).bench=[g.makeMon(mk('grookey','h-b1'))];g.p(0).turns=2;g.p(0).prizes=Array.from({length:6},(_,i)=>mk('grass',`hp-${i}`));
+ g.p(1).active=gimmighoul;g.p(1).bench=[g.makeMon(mk('gimmighoul','a-b1')),g.makeMon(mk('togepi','a-b2'))];g.p(1).turns=2;g.p(1).prizes=Array.from({length:6},(_,i)=>mk('metal',`ap-${i}`));
+ r.game=g;
+ rooms.bump(r);
+
+ // Human attacks to KO AI active, forcing AI to promote from bench.
+ rooms.action(r,0,{type:'attack',index:0,id:dipplin.id},r.revision);
+ // Answer human prize selection when prompted.
+ await until(()=>r.pending?.spec.owner===0||!r.busy);
+ while(r.pending?.spec.owner===0){
+  const wire=r.pending.wire;
+  rooms.answer(r,0,wire.id,fallbackAnswer(r.game,0,wire));
+  await new Promise(resolve=>setTimeout(resolve,5));
+ }
+ await until(()=>!r.busy&&notifies.some(n=>n.result?.seat===0&&n.result?.type==='attack'&&n.result?.status==='completed'));
+
+ const promoPacket=receivedPackets.find(p=>p.decision?.kind==='choice');
+ assert.ok(promoPacket,'expected AI promotion choice packet');
+ assert.ok(promoPacket.info.engineActionId,'human-triggered choice must include engineActionId');
+ assert.equal(promoPacket.info.actionContext,undefined,'must never leak opponent actionContext');
+ assert.ok(commits.length>=1,'promotion choice proposal must be committed');
+ const settled=notifies.find(n=>n.result?.id===promoPacket.info.engineActionId);
+ assert.ok(settled,'must notify Python when opponent action settles');
+ assert.equal(settled.result.status,'completed');
+});
+
+test('stale PPO proposals roll back and fallback replacements sync the actually executed action',async t=>{
+ let resolvePending;
+ const rollbacks=[],commits=[],externals=[],notifies=[];
+ let callNum=0;
+ const mockPpo={
+  model:'ppo:sync-mock2',
+  closeRoom(){},
+  close(){},
+  commit(roomId,proposalId){commits.push(proposalId);},
+  rollback(roomId,proposalId){rollbacks.push(proposalId);},
+  recordExternal(roomId,packet,selection,proposalId){externals.push({decisionId:packet.decision?.id,selection,proposalId});},
+  notify(roomId,pkt){notifies.push(pkt.info?.lastActionResult);},
+  async decide(roomId,packet,{onMetrics}={}){
+   callNum++;
+   onMetrics?.({callId:`ppo-r-${callNum}`,engine:'ppo',model:'ppo:sync-mock2',status:'ok',elapsedMs:1});
+   if(callNum===1){
+    // Pause first decision so we can bump setup revision and force stale discard.
+    return new Promise(resolve=>{
+     resolvePending=()=>resolve({proposalId:'p-stale',selection:{decisionId:packet.decision.id,actionId:packet.decision.candidates[0].id},automatic:false,loopStop:false,modelSteps:1,chosenProbability:0.8,value:0.1,elapsedMs:1});
+    });
+   }
+   // Second decision returns an invalid actionId so AI falls back to rule strategy and syncs actual action.
+   return {proposalId:'p-invalid',selection:{decisionId:packet.decision.id,actionId:'a999'},automatic:false,loopStop:false,modelSteps:1,chosenProbability:0.5,value:0.1,elapsedMs:1};
+  },
+ };
+ const rooms=new Rooms();
+ const ai=new AIPlayers(rooms,{client:dummyQwen,ppoClient:mockPpo,report:()=>{}});
+ t.after(()=>ai.close());
+ const seat=ai.create('u-rb',festival,gholdengo,{engine:'ppo'});
+ const r=rooms.get(seat.code);
+ if(r.phase==='initiative')rooms.initiative(r,r.coin,0);
+ await until(()=>resolvePending);
+ // Mutate AI setup revision while proposal p-stale is in flight -> triggers stale discard & rollback.
+ r.setupRevisions[1]++;
+ resolvePending();
+ await until(()=>rollbacks.includes('p-stale'));
+ assert.equal(commits.includes('p-stale'),false);
+ // Next decision gets invalid actionId -> triggers fallback + recordExternal with p-invalid and actual executed actionId.
+ await until(()=>externals.some(x=>x.proposalId==='p-invalid'));
+ const ext=externals.find(x=>x.proposalId==='p-invalid');
+ assert.ok(/^a\d+$/.test(ext.selection.actionId));
+ assert.equal(commits.includes('p-invalid'),false);
+ assert.ok(notifies.some(n=>n?.id===ext.decisionId&&n?.status==='completed'));
+});
+
+test('real Stage-1 PPO checkpoint plays live web room turns read-only without modifying checkpoint',async t=>{
+ if(!existsSync(DEFAULT_PPO_PYTHON)||!existsSync(DEFAULT_PPO_CHECKPOINT)){
+  t.skip('Local PPO runtime or trained Stage-1 checkpoint not available');
+  return;
+ }
+ const hashOf=p=>createHash('sha256').update(readFileSync(p)).digest('hex');
+ const beforeHash=hashOf(DEFAULT_PPO_CHECKPOINT);
+ const ppoClient=new PPOClient();
+ const metrics=[];
+ const rooms=new Rooms();
+ const ai=new AIPlayers(rooms,{client:dummyQwen,ppoClient,report:m=>metrics.push(m)});
+ t.after(()=>ai.close());
+
+ const st=await ai.health();
+ assert.equal(st.engines.ppo.available,true,st.engines.ppo.message);
+ assert.ok(st.engines.ppo.steps>0);
+
+ for(const [humanDeck,botDeck] of [[festival,gholdengo],[gholdengo,festival]]){
+  const seat=ai.create('u-live',humanDeck,botDeck,{engine:'ppo'});
+  const r=rooms.get(seat.code);
+  await humanReady(rooms,r);
+  for(let turn=0;turn<5;turn++){
+   if(r.game.s.phase==='finished')break;
+   if(!r.busy&&r.game.s.current===0)rooms.action(r,0,{type:'end'},r.revision);
+   await until(()=>r.game.s.phase==='finished'||r.pending?.spec.owner===0||(!r.busy&&r.game.s.current===0&&r.game.p(1).turns>turn),15000);
+   while(r.pending?.spec.owner===0){
+    const wire=r.pending.wire;
+    rooms.answer(r,0,wire.id,fallbackAnswer(r.game,0,wire));
+    await new Promise(resolve=>setTimeout(resolve,5));
+   }
+   await until(()=>r.game.s.phase==='finished'||(!r.busy&&r.game.s.current===0),15000);
+  }
+  assert.ok(r.game.s.logs.some(l=>l.text.includes('[AI决策·PPO模型]')));
+  assert.equal(r.errors[1],null);
+  const inspected=await ppoClient.inspectRoom(r.code);
+  if(r.game.s.phase!=='finished'){
+   assert.equal(inspected.exists,true);
+   assert.equal(inspected.hasPendingProposal,false,'all executed decisions must be committed');
+   assert.ok(inspected.events.some(ev=>ev.status==='completed'),'settled decisions must transition to completed in Python history');
+   rooms.cancel(r,0);
+  }
+ }
+
+ // Also verify real Python worker settles opponent-triggered KO promotion choice from submitted -> completed.
+ {
+  const seat=ai.create('u-live-ko',festival,gholdengo,{engine:'ppo'});
+  const r=rooms.get(seat.code);
+  r.coin=0;r.phase='battle';
+  const g=new Game(null,()=>0.25);
+  g.newGame(0,[festival,gholdengo]);
+  Object.assign(g.s,{phase:'play',turn:4,current:0,logs:[]});
+  const mk=(key,id)=>({key,id});
+  const dipplin=g.makeMon(mk('dipplin','lh-act'));dipplin.energies=[mk('grass','lh-e1')];
+  const gimmighoul=g.makeMon(mk('gimmighoul','la-act'));gimmighoul.damage=60;
+  g.p(0).active=dipplin;g.p(0).bench=[g.makeMon(mk('grookey','lh-b1'))];g.p(0).turns=2;g.p(0).prizes=Array.from({length:6},(_,i)=>mk('grass',`lhp-${i}`));
+  g.p(1).active=gimmighoul;g.p(1).bench=[g.makeMon(mk('gimmighoul','la-b1')),g.makeMon(mk('togepi','la-b2'))];g.p(1).turns=2;g.p(1).prizes=Array.from({length:6},(_,i)=>mk('metal',`lap-${i}`));
+  r.game=g;
+  rooms.bump(r);
+
+  rooms.action(r,0,{type:'attack',index:0,id:dipplin.id},r.revision);
+  await until(()=>r.pending?.spec.owner===0||!r.busy,15000);
+  while(r.pending?.spec.owner===0){
+   const wire=r.pending.wire;
+   rooms.answer(r,0,wire.id,fallbackAnswer(r.game,0,wire));
+   await new Promise(resolve=>setTimeout(resolve,5));
+  }
+  await until(()=>!r.busy,15000);
+  const inspected=await ppoClient.inspectRoom(r.code);
+  const promoEvents=inspected.events.filter(ev=>ev.kind==='option');
+  assert.ok(promoEvents.length>=1,'expected promotion choice in Python history');
+  assert.equal(promoEvents[0].status,'completed','opponent-triggered promotion choice must settle to completed');
+  if(r.phase!=='cancelled'&&r.game.s.phase!=='finished')rooms.cancel(r,0);
+ }
+
+ assert.ok(metrics.length>=6,`expected >=6 PPO decisions, got ${metrics.length}`);
+ assert.ok(metrics.some(m=>m.engine==='ppo'&&m.status==='ok'&&typeof m.chosenProbability==='number'&&typeof m.value==='number'));
+ assert.equal(metrics.some(m=>m.status==='error'||m.status==='invalid'),false,`unexpected PPO error: ${JSON.stringify(metrics)}`);
+ assert.equal(hashOf(DEFAULT_PPO_CHECKPOINT),beforeHash,'checkpoint file must remain completely untouched');
+});

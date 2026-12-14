@@ -41,25 +41,47 @@ class Collector:
         self.model.eval()
         while slots:
             learner_rows=[]
+            baseline_requests=[]
+            step_requests=[]
             for env_id,slot in list(slots.items()):
                 p=slot['packet'];session=slot['session']
                 if p['player']!=slot['spec']['learner']:
-                    selection=self.env.baseline(slot['spec']['opponent'],env_id=env_id)
-                    slot['packet']=self.env.step(selection,env_id=env_id)
-                    session.history.result(slot['packet'])
-                    engine_steps+=1
+                    baseline_requests.append((env_id,slot['spec']['opponent']))
                 else:
+                    forced=session.forced_request(p)
+                    if forced is not None:
+                        step_requests.append((env_id,forced))
+                        continue
                     encoded,feedback=session.prepare(p)
                     if feedback['penalty'] and slot['records']:
                         slot['records'][-1].reward+=feedback['penalty']
                     if feedback['stop']:
                         slot['packet']=self.env.truncate('policy_loop',env_id=env_id)
-                        session.history.result(slot['packet'])
+                        session.result(slot['packet'])
                     else:
                         learner_rows.append((env_id,encoded))
+            if baseline_requests:
+                if hasattr(self.env,'baseline_many') and len(baseline_requests)>1:
+                    selections=self.env.baseline_many(baseline_requests)
+                else:
+                    selections={env_id:self.env.baseline(kind,env_id=env_id) for env_id,kind in baseline_requests}
+                for env_id,_ in baseline_requests:
+                    step_requests.append((env_id,selections[env_id]))
+            if step_requests:
+                if hasattr(self.env,'step_many') and len(step_requests)>1:
+                    packets=self.env.step_many(step_requests)
+                else:
+                    packets={env_id:self.env.step(sel,env_id=env_id) for env_id,sel in step_requests}
+                for env_id,_ in step_requests:
+                    slot=slots[env_id]
+                    slot['packet']=packets[env_id]
+                    slot['session'].result(slot['packet'])
+                    engine_steps+=1
             if learner_rows:
                 actions,logps,values,diagnostics=policy_decisions(self.model,[row[1] for row in learner_rows],self.device,
                                                                 top_k=-1)
+                staged=[]
+                learner_steps=[]
                 for (env_id,encoded),action,logp,value,detail in zip(learner_rows,actions,logps,values,diagnostics):
                     slot=slots[env_id];p=slot['packet'];d=p['decision']
                     transaction=d['id'] if d['kind']=='action' else p['info'].get('engineActionId',d['id'])
@@ -67,16 +89,34 @@ class Collector:
                     slot['records'].append(row);slot['policy_steps']+=1;attempted+=1
                     if d['kind']=='action' and d['candidates'][action]['action']['type']=='concede':
                         slot['conceded']=True
-                    slot['packet'],trace=slot['session'].step(p,action,detail,value,self.env,env_id,capture_trace=False)
+                    controller,token,selection,trace=slot['session'].begin_step(p,action,detail,value,capture_trace=False)
+                    row.token_kind=token.kind
+                    staged.append((env_id,slot,p,row,controller,token,selection,trace))
+                    if selection is not None:
+                        learner_steps.append((env_id,selection))
+                if learner_steps:
+                    if hasattr(self.env,'step_many') and len(learner_steps)>1:
+                        packets=self.env.step_many(learner_steps)
+                    else:
+                        packets={env_id:self.env.step(sel,env_id=env_id) for env_id,sel in learner_steps}
+                else:
+                    packets={}
+                for env_id,slot,p,row,controller,token,selection,trace in staged:
+                    after=packets[env_id] if selection is not None else p
+                    slot['packet'],trace=slot['session'].finish_step(p,controller,token,selection,after,trace)
                     row.outcome=trace['outcome']
                     engine_steps+=int(trace['request'] is not None)
             for env_id,slot in list(slots.items()):
                 p=slot['packet'];records=slot['records'];session=slot['session']
                 result=p['info'].get('lastActionResult')
                 if result:
-                    for row in records:
-                        if row.transaction_id==result['id']:
-                            row.outcome=result['status']
+                    # Only the newest path can have just settled. A pending
+                    # decision may still carry the preceding result packet.
+                    for row in reversed(records):
+                        if row.transaction_id!=result['id']:
+                            break
+                        row.outcome=result['status']
+                        row.reward+=session.history.cancel_feedback.pop(result['id'],0.)
                 if p['decision'] is not None:
                     continue
                 learner=slot['spec']['learner'];loop=p['info']['reason']=='policy_loop'
@@ -98,7 +138,9 @@ class Collector:
                     final=self.env.final_view(learner,env_id=env_id)
                     encoded=session.external_bootstrap(final,transaction if p['info'].get('interruptedAction') else None)
                     bootstrap=self.model.values([encoded],self.device)[0]
-                settled.extend(finish_trajectory(records,terminal_reward,bootstrap,self.config['gamma'],self.config['gae_lambda']))
+                settled.extend(finish_trajectory(records,terminal_reward,bootstrap,self.config['gamma'],
+                                                 self.config['gae_lambda'],policy_loop=loop,
+                                                 cancel_credit=self.config.get('cancel_credit_mode','joint')))
                 episodes.append({'learnerDeck':slot['spec']['decks'][learner],'learnerSeat':learner,'first':slot['spec']['first'],
                                  'seed':slot['spec']['seed'],'opponent':slot['spec']['opponent'],
                                  'winner':p['info']['winner'],'terminated':p['terminated'],'truncated':p['truncated'],

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Game} from '../dist/engine.js';
 import {CARDS} from '../dist/data.js';
-import {trainingActionFacts,trainingChoiceFacts,trainingMonProfile} from '../training/decision-facts.mjs';
+import {MeasuredGame} from '../training/env.mjs';
+import {trainingResourceFacts,trainingActionFacts,trainingChoiceFacts,trainingMonProfile} from '../training/decision-facts.mjs';
 
 function fixture(){
  const g=new Game(null,()=>.25),deck={name:'facts',list:{charmander:4,fire:56}};g.newGame(0,[deck,deck]);
@@ -54,4 +55,73 @@ test('rare-candy facts follow the selected evolution card across resource/target
  const spec={title:'神奇糖果：选择对应的基础宝可梦',options:[{id:p.active.id,mon:p.active}]};
  assert.deepEqual(trainingChoiceFacts(g,0,spec,context),root);
  assert.equal(trainingChoiceFacts(g,1,spec,context),null);
+});
+
+function rainFixture(){
+ const {g,card}=fixture(),p=g.p(),o=g.opp();
+ p.active=g.makeMon(card('gholdengo'));p.active.energies=[card('metal')];
+ p.hand=['metal','grass','fire','water'].map(card);
+ o.active=g.makeMon(card('genesect'));o.active.damage=100;
+ o.bench=[g.makeMon(card('gimmighoul'))];
+ for(const player of g.s.players)player.prizes=Array.from({length:6},()=>card('grass'));
+ return {g:new MeasuredGame(g.s,()=>.25),card};
+}
+
+test('all five Make It Rain quantities match the actual engine including overkill and zero',async()=>{
+ for(let n=0;n<=4;n++){
+  const {g}=rainFixture(),action={type:'attack',index:0},snapshot=structuredClone(g.s);
+  const root=trainingActionFacts(g,0,action);
+  assert.deepEqual(root.resource.plans.map(p=>[p.count,p.remaining,p.damage,p.hpLoss,p.hpAfter,p.knockOut]),[
+   [0,4,0,0,120,false],[1,3,50,50,70,false],[2,2,100,100,20,false],[3,1,150,120,0,true],[4,0,200,120,0,true]]);
+  assert.deepEqual(g.s,snapshot);
+  g.attackResult={hpLoss:0,knockOuts:0,activeKO:false};
+  let tested=false;
+  await g.act(action,async spec=>{
+   if(!tested){
+    const context={action,seat:0,selections:[]};
+    assert.deepEqual(trainingResourceFacts(g,0,spec,context),root.resource);
+    assert.equal(trainingResourceFacts(g,1,spec,context),null);
+    assert.equal(trainingResourceFacts(g,0,{...spec,hidden:true},context),null);
+    tested=true;
+    return spec.options.slice(0,n).map(o=>o.id);
+   }
+   return spec.options.slice(0,spec.min).map(o=>o.id);
+  });
+  assert.equal(tested,true);
+  const plan=root.resource.plans[n];
+  assert.deepEqual(g.attackResult,{hpLoss:plan.hpLoss,knockOuts:Number(plan.knockOut),activeKO:plan.knockOut});
+  assert.equal(g.p(0).discard.length,n);
+ }
+});
+
+test('paying and recovering basic Energy changes the visible damage bound in opposite directions',()=>{
+ const {g,card}=rainFixture(),context={action:{type:'play'},seat:0,cardKey:'superretrieval',selections:[]};
+ const spec={min:2,max:2,options:g.p().hand.map(card=>({card}))};
+ const costs=trainingResourceFacts(g,0,spec,context);
+ assert.deepEqual(costs.attackByDelta.map(h=>h.damage),[200,150,100]);
+ context.selections.push({cards:['metal','grass']});g.p().hand.splice(0,2);
+ const gain=trainingResourceFacts(g,0,{min:0,max:2,options:[{card:card('water')},{card:card('metal')}]},context);
+ assert.equal(gain.basicInHand,2);assert.deepEqual(gain.attackByDelta.map(h=>h.knockOut),[false,true,true]);
+});
+
+test('switch, public recovery and return targets are projected without accessing hidden zones',()=>{
+ const {g,card}=rainFixture(),p=g.p(),o=g.opp();
+ p.bench=[g.makeMon(card('gimmighoul'))];p.bench[0].born=1;
+ p.discard=['water','gholdengo','boss'].map(card);
+ const boss=card('boss'),stretcher=card('stretcher'),turo=card('turo');
+ p.hand.push(boss,stretcher,turo);
+ const original=o.active;
+ for(const zone of ['hand','deck','prizes']){
+  const length=o[zone].length;o[zone]=new Proxy([],{get(a,k){if(k==='length')return length;throw Error('hidden identity');}});
+ }
+ const play=c=>trainingActionFacts(g,0,{type:'play',id:c.id});
+ const pulled=play(boss).options[0];
+ assert.equal(pulled.targetId,o.bench[0].id);assert.equal(pulled.targetHP,CARDS.gimmighoul.hp);
+ assert.equal(pulled.after.attacks[0].hpLossUpperBound,pulled.targetHP);
+ assert.equal(o.active,original);
+ assert.equal(trainingActionFacts(g,0,{type:'retreat'}).options[0].after.cardKey,'gimmighoul');
+ assert.deepEqual(play(stretcher).options.map(x=>[x.energy,x.canEvolve]),[[true,false],[false,true]]);
+ assert.equal(play(turo).options[0].discardedEnergy,1);
+ assert.equal(play(turo).options[0].lastPokemon,false);
+ p.bench=[];assert.equal(play(turo).options[0].lastPokemon,true);
 });
