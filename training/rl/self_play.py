@@ -21,7 +21,7 @@ from .rollout import episode_seed, lineup
 from .session import PolicySession, policy_decisions
 from .traces import public_snapshot
 
-OPPONENT_KINDS = ('self_play', 'fallback', 'random')
+OPPONENT_KINDS = ('self_play', 'teacher', 'fallback', 'random')
 DEFAULT_SELF_PLAY_MIX = {'self_play': 0.5, 'fallback': 0.4, 'random': 0.1}
 
 
@@ -320,7 +320,7 @@ class OpponentPool:
 
 
 class SelfPlayCollector:
-    """Mixed-opponent collector supporting Self-Play pool + Fallback + Random."""
+    """Mixed-opponent collector supporting Self-Play pool + Universal Teacher + Fallback + Random."""
 
     def __init__(
         self,
@@ -333,6 +333,7 @@ class SelfPlayCollector:
         episode_index=0,
         *,
         session_factory=PolicySession,
+        teacher=None,
     ):
         self.env = env
         self.encoder = encoder
@@ -342,7 +343,10 @@ class SelfPlayCollector:
         self.device = device
         self.episode_index = episode_index
         self.session_factory = session_factory
+        self.teacher = teacher
         self.mix = parse_opponent_mix(config.get('opponent_mix') or DEFAULT_SELF_PLAY_MIX)
+        if self.mix.get('teacher', 0.0) > 0 and self.teacher is None:
+            raise ValueError('teacher client is required when opponent_mix includes teacher')
         self.rng = random.Random(int(config['seed']) ^ 0x5F3759DF ^ int(episode_index))
 
     def new_slot(self, env_id):
@@ -378,13 +382,16 @@ class SelfPlayCollector:
             learner_rows = []
             opponent_groups = {}  # id(model) -> (model, [(env_id, encoded)])
             baseline_requests = []
+            teacher_requests = []
             step_requests = []
 
             for env_id, slot in list(slots.items()):
                 p = slot['packet']
                 session = slot['session']
                 if p['player'] != slot['spec']['learner']:
-                    if slot['spec']['opponent'] != 'self_play':
+                    if slot['spec']['opponent'] == 'teacher':
+                        teacher_requests.append((env_id, p))
+                    elif slot['spec']['opponent'] != 'self_play':
                         baseline_requests.append((env_id, slot['spec']['opponent']))
                     else:
                         opp_session = slot['opponent_session']
@@ -425,6 +432,14 @@ class SelfPlayCollector:
                 else:
                     selections = {env_id: self.env.baseline(kind, env_id=env_id) for env_id, kind in baseline_requests}
                 for env_id, _ in baseline_requests:
+                    step_requests.append((env_id, selections[env_id], None, None))
+
+            if teacher_requests:
+                if hasattr(self.teacher, 'decide_many') and len(teacher_requests) > 1:
+                    selections = self.teacher.decide_many(teacher_requests)
+                else:
+                    selections = {env_id: self.teacher.decide(pkt) for env_id, pkt in teacher_requests}
+                for env_id, _ in teacher_requests:
                     step_requests.append((env_id, selections[env_id], None, None))
 
             if opponent_groups:

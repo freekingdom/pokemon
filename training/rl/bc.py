@@ -58,10 +58,14 @@ def _finish_seat_samples(records, reward, gamma=1.0, *, terminated=True):
     return records
 
 
-def collect_fallback_demos(env, encoder, config, games, *, seed=10042, num_envs=1):
-    """Collect exact fallback demonstrations mapped through PolicySession/ChoiceController."""
+def collect_demos(env, encoder, config, games, *, seed=10042, num_envs=1, source='fallback', teacher=None):
+    """Collect exact rule-teacher or fallback demonstrations mapped through PolicySession/ChoiceController."""
     if games < 1:
         raise ValueError('games must be at least 1')
+    if source not in ('fallback', 'teacher'):
+        raise ValueError(f'Unknown BC source policy: {source}')
+    if source == 'teacher' and teacher is None:
+        raise ValueError('teacher client is required when source="teacher"')
     num_slots = max(1, min(num_envs, games))
     next_index = 0
 
@@ -85,7 +89,7 @@ def collect_fallback_demos(env, encoder, config, games, *, seed=10042, num_envs=
     while slots:
         # 1) Dispatch forced requests (unique mandatory choices & merged zero-cost retreats)
         forced_steps = []
-        baseline_reqs = []
+        policy_reqs = []
         for env_id, slot in list(slots.items()):
             p = slot['packet']
             seat = p['player']
@@ -94,7 +98,7 @@ def collect_fallback_demos(env, encoder, config, games, *, seed=10042, num_envs=
             if forced is not None:
                 forced_steps.append((env_id, forced))
             else:
-                baseline_reqs.append((env_id, 'fallback'))
+                policy_reqs.append((env_id, p))
 
         if forced_steps:
             if hasattr(env, 'step_many') and len(forced_steps) > 1:
@@ -107,16 +111,23 @@ def collect_fallback_demos(env, encoder, config, games, *, seed=10042, num_envs=
                 for obs in slot['sessions']:
                     obs.result(slot['packet'])
 
-        # 2) Query fallback decisions in parallel for all non-forced slots
-        if baseline_reqs:
-            if hasattr(env, 'baseline_many') and len(baseline_reqs) > 1:
-                expected_map = env.baseline_many(baseline_reqs)
+        # 2) Query demonstration policy decisions in parallel for all non-forced slots
+        if policy_reqs:
+            if source == 'teacher':
+                if hasattr(teacher, 'decide_many') and len(policy_reqs) > 1:
+                    expected_map = teacher.decide_many(policy_reqs)
+                else:
+                    expected_map = {eid: teacher.decide(pkt) for eid, pkt in policy_reqs}
             else:
-                expected_map = {eid: env.baseline(kind, env_id=eid) for eid, kind in baseline_reqs}
+                baseline_reqs = [(eid, 'fallback') for eid, _ in policy_reqs]
+                if hasattr(env, 'baseline_many') and len(baseline_reqs) > 1:
+                    expected_map = env.baseline_many(baseline_reqs)
+                else:
+                    expected_map = {eid: env.baseline(kind, env_id=eid) for eid, kind in baseline_reqs}
 
             staged = []
             step_reqs = []
-            for eid, _ in baseline_reqs:
+            for eid, _ in policy_reqs:
                 slot = slots[eid]
                 p = slot['packet']
                 seat = p['player']
@@ -219,6 +230,11 @@ def collect_fallback_demos(env, encoder, config, games, *, seed=10042, num_envs=
 
     episodes.sort(key=lambda e: e['index'])
     return episodes
+
+
+def collect_fallback_demos(env, encoder, config, games, *, seed=10042, num_envs=1):
+    """Backward-compatible wrapper collecting demonstrations from the built-in fallback baseline."""
+    return collect_demos(env, encoder, config, games, seed=seed, num_envs=num_envs, source='fallback')
 
 
 def split_episodes(episodes, val_fraction=0.1):

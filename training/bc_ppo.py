@@ -8,12 +8,13 @@ import time
 import uuid
 import torch
 from .pokemon_env import ParallelPokemonEnv, PokemonEnv
-from .rl.bc import bc_lineup, collect_fallback_demos, split_episodes, train_bc
+from .rl.bc import bc_lineup, collect_demos, split_episodes, train_bc
 from .rl.checkpoint import atomic_json, save_checkpoint
 from .rl.choices import ChoiceController
 from .rl.config import load_config, validate_config
 from .rl.encoding import Encoder
 from .rl.network import PolicyNetwork, choose_device
+from .rl.teacher import TeacherClient
 
 
 def main(argv=None):
@@ -25,7 +26,8 @@ def main(argv=None):
     mode.add_argument('--train', action='store_true', help='collect fallback demonstrations and train BC weights')
     parser.add_argument('--config', type=Path)
     parser.add_argument('--output', type=Path, help='new run directory; default is ../pokemon-training/bc-<unique>')
-    parser.add_argument('--games', type=int, default=300, help='fallback-vs-fallback demonstration games to collect')
+    parser.add_argument('--games', type=int, default=300, help='demonstration games to collect')
+    parser.add_argument('--source', choices=['fallback', 'teacher'], default='fallback', help='demonstration teacher policy')
     parser.add_argument('--epochs', type=int, default=12, help='supervised training epochs')
     parser.add_argument('--batch-size', type=int, default=128)
     parser.add_argument('--lr', type=float, default=1e-3)
@@ -73,7 +75,7 @@ def main(argv=None):
                 'layoutFingerprint': encoder.metadata['layoutFingerprint'],
                 'allowConcede': cfg.get('allow_concede', True),
                 'mergeZeroCostRetreat': cfg.get('merge_zero_cost_retreat', False),
-                'plannedGames': args.games, 'plannedEpochs': args.epochs,
+                'plannedGames': args.games, 'plannedEpochs': args.epochs, 'sourcePolicy': args.source,
             }, ensure_ascii=False))
             return 0
 
@@ -90,13 +92,25 @@ def main(argv=None):
     make_env = ParallelPokemonEnv if num_envs > 1 else PokemonEnv
     print(json.dumps({
         'mode': 'bc_collecting', 'output': str(output), 'device': device,
-        'games': args.games, 'envs': num_envs, 'seed': args.seed,
+        'games': args.games, 'envs': num_envs, 'seed': args.seed, 'source': args.source,
     }), flush=True)
     t0 = time.monotonic()
+    teacher_fp = None
     with make_env(size=num_envs, max_steps=cfg['max_steps'], max_turns=cfg['max_turns']) as env:
         if env.catalog().get('rulesFingerprint') != encoder.catalog.get('rulesFingerprint'):
             raise ValueError('Rules fingerprint changed; use a consistent checkout')
-        episodes = collect_fallback_demos(env, encoder, cfg, args.games, seed=args.seed, num_envs=num_envs)
+        if args.source == 'teacher':
+            with TeacherClient() as teacher:
+                teacher_fp = teacher.fingerprint
+                episodes = collect_demos(
+                    env, encoder, cfg, args.games,
+                    seed=args.seed, num_envs=num_envs, source='teacher', teacher=teacher,
+                )
+        else:
+            episodes = collect_demos(
+                env, encoder, cfg, args.games,
+                seed=args.seed, num_envs=num_envs, source='fallback',
+            )
     collect_seconds = time.monotonic() - t0
     train_samples, val_samples = split_episodes(episodes, val_fraction=args.val_fraction)
     if not train_samples:
@@ -125,7 +139,8 @@ def main(argv=None):
 
     output.mkdir(parents=True, exist_ok=True)
     atomic_json(output / 'manifest.json', {
-        'mode': 'behavior_cloning', 'sourcePolicy': 'fallback',
+        'mode': 'behavior_cloning', 'sourcePolicy': args.source,
+        **({'teacherFingerprint': teacher_fp} if teacher_fp is not None else {}),
         'config': cfg, 'bcConfig': bc_config, 'dataset': dataset_stats,
         'encoder': encoder.metadata,
         'networkParameters': sum(p.numel() for p in model.parameters()),

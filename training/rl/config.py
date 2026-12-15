@@ -27,6 +27,14 @@ def validate_config(c):
     for key in ('learning_rate','clip_ratio','max_grad_norm','target_kl'):
         if type(c.get(key)) not in (int,float) or not 0<c[key]<=1:
             raise ValueError(f'Invalid {key}')
+    if 'learning_rate_end' in c and c['learning_rate_end'] is not None:
+        lr_end=c['learning_rate_end']
+        if type(lr_end) not in (int,float) or not 0<lr_end<=c['learning_rate']:
+            raise ValueError('learning_rate_end must be in (0, learning_rate]')
+    if 'learning_rate_decay_steps' in c and c['learning_rate_decay_steps'] is not None:
+        decay_steps=c['learning_rate_decay_steps']
+        if type(decay_steps) is not int or not 1<=decay_steps<=100000000:
+            raise ValueError('learning_rate_decay_steps must be an integer in [1, 100000000]')
     for key in ('gamma','gae_lambda','entropy_coef','value_coef'):
         if type(c.get(key)) not in (int,float) or not 0<=c[key]<=1:
             raise ValueError(f'Invalid {key}')

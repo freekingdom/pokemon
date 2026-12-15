@@ -1,5 +1,6 @@
 """Read-only checkpoint evaluation. Never constructs an optimizer."""
 import argparse
+import contextlib
 import json
 from pathlib import Path
 import torch
@@ -11,11 +12,21 @@ from .rl.encoding import Encoder
 from .rl.network import PolicyNetwork,choose_device
 from .rl.config import load_config,validate_config
 from .rl.checkpoint import atomic_json,load_checkpoint
-from .rl.evaluation import evaluate_modes
+from .rl.evaluation import EVAL_OPPONENT_KINDS,evaluate_modes
 from .rl.self_play import evaluate_head_to_head
 from .rl.session import PolicySession
 from .rl.retreat_ablation import RetreatAblationSession
 from .rl.root_resources import ARMS, RootResourceEncoder, RootResourceSession
+from .rl.teacher import TeacherClient
+
+
+def parse_eval_opponents(value):
+    if value is None:
+        return ('random','fallback')
+    parts=[item.strip() for item in value.split(',') if item.strip()]
+    if not parts or len(set(parts))!=len(parts) or set(parts)-set(EVAL_OPPONENT_KINDS):
+        raise ValueError(f'Invalid --opponents {value!r}; expected comma-separated subset of {EVAL_OPPONENT_KINDS}')
+    return tuple(parts)
 
 
 def main(argv=None):
@@ -41,11 +52,19 @@ def main(argv=None):
                         help='evaluate head-to-head against another frozen PPO checkpoint instead of random/fallback')
     parser.add_argument('--opponent-deterministic',action='store_true',
                         help='force deterministic argmax for --opponent-checkpoint even in sampled mode')
+    parser.add_argument('--opponents',type=str,
+                        help='comma-separated baseline opponents to evaluate against: subset of random,fallback,teacher (default: random,fallback)')
     args=parser.parse_args(argv)
     if not 1<=args.games_per_case<=10000 or not 0<=args.seed<2**31:
         parser.error('invalid games-per-case or seed')
     if args.no_trace and args.trace_output:
         parser.error('cannot combine --no-trace with --trace-output')
+    if args.opponent_checkpoint and args.opponents:
+        parser.error('cannot combine --opponents with --opponent-checkpoint')
+    try:
+        eval_opponents=parse_eval_opponents(args.opponents)
+    except ValueError as error:
+        parser.error(str(error))
     trace_path=None if args.no_trace else args.trace_output
     if not args.no_trace and trace_path is None:
         if args.output:
@@ -128,8 +147,10 @@ def main(argv=None):
                     atomic_json(out_paths[mode],report)
                 reports[mode]=report
         else:
-            reports=evaluate_modes(env,encoder,model,cfg,args.games_per_case,output=args.output,trace_path=trace_path,
-                                   seed=args.seed,device=device,modes=modes,metadata=metadata,session_factory=session_factory)
+            with (TeacherClient() if 'teacher' in eval_opponents else contextlib.nullcontext(None)) as teacher:
+                reports=evaluate_modes(env,encoder,model,cfg,args.games_per_case,output=args.output,trace_path=trace_path,
+                                       seed=args.seed,device=device,modes=modes,metadata=metadata,session_factory=session_factory,
+                                       opponents=eval_opponents,teacher=teacher)
     for report in reports.values():
         print(json.dumps({k:v for k,v in report.items() if k!='episodes'},ensure_ascii=False,allow_nan=False))
     return 0

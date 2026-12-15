@@ -1,5 +1,6 @@
 """Explicit stage-one entry point. Nothing is trained at import or with --check."""
 import argparse
+import contextlib
 from datetime import datetime,timezone
 from functools import partial
 import json
@@ -26,6 +27,18 @@ from .rl.self_play import (
     OpponentPool, SelfPlayCollector, evaluate_head_to_head, parse_opponent_mix, summarize_by_opponent,
 )
 from .rl.session import PolicySession
+from .rl.teacher import TeacherClient, teacher_fingerprint
+
+
+def scheduled_learning_rate(cfg, steps):
+    lr_start = float(cfg['learning_rate'])
+    lr_end = cfg.get('learning_rate_end')
+    if lr_end is None:
+        return lr_start
+    decay_steps = cfg.get('learning_rate_decay_steps')
+    total = max(1, int(decay_steps if decay_steps is not None else cfg['total_steps']))
+    frac = min(1.0, max(0.0, float(steps) / float(total)))
+    return lr_start + (float(lr_end) - lr_start) * frac
 
 
 def check_worker(env, encoder):
@@ -52,8 +65,10 @@ def main(argv=None):
     parser.add_argument('--cancel-credit',choices=CANCEL_CREDIT_MODES,
                         help='override cancel_credit_mode (joint or cancel_only) for a new run')
     parser.add_argument('--lr',type=float,help='override learning_rate for a new run (e.g. 0.0001)')
+    parser.add_argument('--lr-end',type=float,help='optional final learning rate for linear decay over total_steps')
+    parser.add_argument('--gamma',type=float,help='override discount factor gamma in [0, 1] for a new run (e.g. 0.985)')
     parser.add_argument('--opponent-mix',type=str,
-                        help='comma-separated opponent weights for a new run, e.g. self_play=0.5,fallback=0.4,random=0.1')
+                        help='comma-separated opponent weights for a new run, e.g. self_play=0.45,teacher=0.25,fallback=0.2,random=0.1')
     parser.add_argument('--self-play-pool-size',type=int,help='max frozen snapshots in self-play pool (1..64)')
     parser.add_argument('--self-play-snapshot-every',type=int,help='updates between adding self-play snapshots')
     parser.add_argument('--self-play-latest-prob',type=float,help='probability of picking newest pool snapshot (0..1)')
@@ -61,7 +76,8 @@ def main(argv=None):
     args=parser.parse_args(argv)
     if args.resume and args.init_weights:
         parser.error('cannot combine --resume with --init-weights')
-    if args.resume and (args.config or args.cancel_credit or args.lr is not None or args.opponent_mix
+    if args.resume and (args.config or args.cancel_credit or args.lr is not None or args.lr_end is not None
+                        or args.gamma is not None or args.opponent_mix
                         or args.self_play_pool_size is not None or args.self_play_snapshot_every is not None
                         or args.self_play_latest_prob is not None or args.self_play_deterministic):
         parser.error('resume uses its saved configuration; only total-steps/device may be overridden')
@@ -70,6 +86,10 @@ def main(argv=None):
         cfg['cancel_credit_mode']=args.cancel_credit
     if args.lr is not None:
         cfg['learning_rate']=args.lr
+    if args.lr_end is not None:
+        cfg['learning_rate_end']=args.lr_end
+    if args.gamma is not None:
+        cfg['gamma']=args.gamma
     if args.opponent_mix:
         cfg['opponent_mix']=parse_opponent_mix(args.opponent_mix)
     if args.self_play_pool_size is not None:
@@ -92,11 +112,24 @@ def main(argv=None):
             raise ValueError('init-weights requires a current formatVersion 5 checkpoint')
         if loaded:
             cfg=dict(loaded['config'])
+            if cfg.get('learning_rate_end') is not None and cfg.get('learning_rate_decay_steps') is None:
+                cfg['learning_rate_decay_steps']=cfg['total_steps']
         if args.total_steps is not None:
             cfg['total_steps']=args.total_steps
+        if cfg.get('learning_rate_end') is not None and cfg.get('learning_rate_decay_steps') is None:
+            cfg['learning_rate_decay_steps']=cfg['total_steps']
         if args.device:
             cfg['device']=args.device
         validate_config(cfg)
+        use_self_play=bool(cfg.get('opponent_mix'))
+        needs_teacher=bool(use_self_play and parse_opponent_mix(cfg['opponent_mix']).get('teacher',0.0)>0)
+        current_teacher_fp=teacher_fingerprint() if needs_teacher else None
+        if loaded and needs_teacher:
+            saved_teacher_fp=loaded.get('progress',{}).get('teacherFingerprint')
+            if not saved_teacher_fp:
+                raise ValueError('Checkpoint is missing bound teacherFingerprint; cannot safely resume teacher opponent')
+            if saved_teacher_fp!=current_teacher_fp:
+                raise ValueError('Teacher fingerprint mismatch on resume; teacher code changed since checkpoint')
         device=choose_device(cfg['device'])
         torch.set_num_threads(cfg['threads'])
         torch.manual_seed(cfg['seed'])
@@ -124,7 +157,11 @@ def main(argv=None):
                               'mergeZeroCostRetreat':cfg.get('merge_zero_cost_retreat',False),
                               'cancelCreditMode':cfg.get('cancel_credit_mode','joint'),
                               'learningRate':cfg['learning_rate'],
+                              'learningRateEnd':cfg.get('learning_rate_end'),
+                              'learningRateDecaySteps':cfg.get('learning_rate_decay_steps'),
+                              'gamma':cfg['gamma'],
                               'opponentMix':cfg.get('opponent_mix'),
+                              'teacherFingerprint':current_teacher_fp,
                               'selfPlayEnabled':bool(cfg.get('opponent_mix')),
                               'rootResourceArm':arm},ensure_ascii=False))
             return 0
@@ -152,7 +189,12 @@ def main(argv=None):
     init_weights_value=(previous_manifest.get('initWeights') if previous_manifest is not None else None) if args.resume else (
         str(args.init_weights.expanduser().resolve()) if args.init_weights else None
     )
-    use_self_play=bool(cfg.get('opponent_mix'))
+    if needs_teacher:
+        if args.resume:
+            if previous_manifest and previous_manifest.get('teacherFingerprint') not in (None,current_teacher_fp):
+                raise ValueError('Manifest teacherFingerprint mismatch on resume')
+        else:
+            progress['teacherFingerprint']=current_teacher_fp
     pool=None
     pool_dir=output/'self_play_pool'
     saved_collector_rng=None
@@ -200,6 +242,9 @@ def main(argv=None):
                           'selfPlayAnchorSha256':pool.anchor_sha256 if pool is not None else (
                               previous_manifest.get('selfPlayAnchorSha256') if previous_manifest else None
                           ),
+                          'teacherFingerprint':current_teacher_fp if needs_teacher else (
+                              previous_manifest.get('teacherFingerprint') if previous_manifest else None
+                          ),
                           'reward':'game terminal +1/-1; repeated no-progress feedback and explicit policy-loop failure; no tactical bonuses','device':device})
     optimizer=PPO(model,cfg,device)
     if loaded:
@@ -208,10 +253,13 @@ def main(argv=None):
     print(json.dumps({'mode':'training','output':str(output),'device':device,'startingProgress':{k:v for k,v in progress.items() if k!='selfPlayPool'}}),flush=True)
     start=time.monotonic()
     try:
-        with make_train_env(size=cfg['envs'],max_steps=cfg['max_steps'],max_turns=cfg['max_turns']) as env:
+        with make_train_env(size=cfg['envs'],max_steps=cfg['max_steps'],max_turns=cfg['max_turns']) as env, \
+             (TeacherClient() if needs_teacher else contextlib.nullcontext(None)) as teacher:
             check_worker(env,encoder)
+            if teacher is not None and teacher.fingerprint!=current_teacher_fp:
+                raise ValueError('Teacher worker fingerprint mismatch; use a consistent checkout')
             if pool is not None:
-                collector=SelfPlayCollector(env,encoder,model,cfg,pool,device,progress['nextEpisode'])
+                collector=SelfPlayCollector(env,encoder,model,cfg,pool,device,progress['nextEpisode'],teacher=teacher)
                 if saved_collector_rng is not None:
                     collector.rng.setstate(saved_collector_rng)
                 else:
@@ -227,7 +275,11 @@ def main(argv=None):
             eval_trace=cfg.get('eval_trace',True)
             while progress['steps']<cfg['total_steps']:
                 records,episodes=collector.collect(min(cfg['rollout_steps'],cfg['total_steps']-progress['steps']))
+                current_lr=scheduled_learning_rate(cfg,progress['steps'])
+                for group in optimizer.optimizer.param_groups:
+                    group['lr']=current_lr
                 metrics=optimizer.update(records)
+                metrics['learningRate']=current_lr
                 progress.update(steps=progress['steps']+len(records),updates=progress['updates']+1,
                                 episodes=progress['episodes']+len(episodes),nextEpisode=collector.episode_index)
                 if pool is not None:

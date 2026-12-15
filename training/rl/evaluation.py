@@ -36,10 +36,18 @@ def summarize(rows):
             'repeatCancellations':sum(r.get('repeatCancellations',0) for r in rows)}
 
 
+EVAL_OPPONENT_KINDS=('random','fallback','teacher')
+
+
 def evaluate(env,encoder,model,config,games_per_case=10,seed=2026,device='cpu',deterministic=False,trace_sink=None,
-             *,session_factory=PolicySession):
+             *,session_factory=PolicySession,opponents=('random','fallback'),teacher=None):
     if games_per_case<1:
         raise ValueError('games_per_case must be positive')
+    opponents=tuple(opponents)
+    if not opponents or len(set(opponents))!=len(opponents) or set(opponents)-set(EVAL_OPPONENT_KINDS):
+        raise ValueError(f'Invalid evaluation opponents: {opponents}; expected non-empty unique subset of {EVAL_OPPONENT_KINDS}')
+    if 'teacher' in opponents and teacher is None:
+        raise ValueError('teacher client is required when evaluating against teacher')
     episodes=[];was_training=model.training
     def emit(event):
         if trace_sink is not None:
@@ -51,7 +59,7 @@ def evaluate(env,encoder,model,config,games_per_case=10,seed=2026,device='cpu',d
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(seed);model.eval()
         try:
-            for kind in ('random','fallback'):
+            for kind in opponents:
                 for case in range(8):
                     for repeat in range(games_per_case):
                         spec=lineup(case+repeat*8,seed,evaluation=True,opponent=kind)
@@ -95,10 +103,10 @@ def evaluate(env,encoder,model,config,games_per_case=10,seed=2026,device='cpu',d
                                 if trace_sink is not None:
                                     episode_event(trace);result_event(p)
                             else:
-                                # Baseline choices can inspect their own hand. Never
-                                # copy those cards, search aliases or prize selections
+                                # Baseline/teacher choices can inspect only their own masked view.
+                                # Never copy those cards, search aliases or prize selections
                                 # into learner traces or history features.
-                                selection=env.baseline(kind)
+                                selection=teacher.decide(p) if kind=='teacher' else env.baseline(kind)
                                 action_type='effect_choice'
                                 if trace_sink is not None and p['decision']['kind']=='action':
                                     action_type=next(c['action']['type'] for c in p['decision']['candidates'] if c['id']==selection['actionId'])
@@ -115,9 +123,9 @@ def evaluate(env,encoder,model,config,games_per_case=10,seed=2026,device='cpu',d
                         episodes.append(row);episode_event({'event':'episode_end',**row,'gameReward':p['rewards'][spec['learner']]})
         finally:
             model.train(was_training)
-    groups={kind:summarize([r for r in episodes if r['opponent']==kind]) for kind in ('random','fallback')}
+    groups={kind:summarize([r for r in episodes if r['opponent']==kind]) for kind in opponents}
     cases=[]
-    for kind in ('random','fallback'):
+    for kind in opponents:
         for case in range(8):
             spec=lineup(case,seed,evaluation=True,opponent=kind)
             rows=[r for r in episodes if r['opponent']==kind and r['learnerDeck']==spec['decks'][spec['learner']]
@@ -126,15 +134,23 @@ def evaluate(env,encoder,model,config,games_per_case=10,seed=2026,device='cpu',d
     report={'evaluationSeed':seed,'gamesPerCase':games_per_case,'deterministic':deterministic,'evaluationProtocol':5,
             'rulesFingerprint':encoder.catalog['rulesFingerprint'],'summary':summarize(episodes),
             'byOpponent':groups,'cases':cases,'episodes':episodes,'traceRecorded':trace_sink is not None}
+    if 'teacher' in opponents:
+        report['teacherFingerprint']=getattr(teacher,'fingerprint',None)
     emit({'event':'evaluation_end','summary':report['summary']})
     return report
 
 
 def evaluate_modes(env,encoder,model,config,games_per_case,*,output,trace_path,seed=2026,
-                   device='cpu',modes=('sampled','deterministic'),metadata=None,session_factory=PolicySession):
+                   device='cpu',modes=('sampled','deterministic'),metadata=None,session_factory=PolicySession,
+                   opponents=('random','fallback'),teacher=None):
     """Use paired lineups and frozen weights. Check every destination up front."""
     if not modes or len(set(modes))!=len(modes) or set(modes)-{'sampled','deterministic'}:
         raise ValueError('Invalid evaluation modes')
+    opponents=tuple(opponents)
+    if not opponents or len(set(opponents))!=len(opponents) or set(opponents)-set(EVAL_OPPONENT_KINDS):
+        raise ValueError(f'Invalid evaluation opponents: {opponents}; expected non-empty unique subset of {EVAL_OPPONENT_KINDS}')
+    if 'teacher' in opponents and teacher is None:
+        raise ValueError('teacher client is required when evaluating against teacher')
 
     def named(path,mode):
         if path is None or len(modes)==1:
@@ -150,7 +166,7 @@ def evaluate_modes(env,encoder,model,config,games_per_case,*,output,trace_path,s
     for mode,(report_file,trace_file) in paths.items():
         with (TraceWriter(trace_file) if trace_file is not None else contextlib.nullcontext(None)) as trace:
             report=evaluate(env,encoder,model,config,games_per_case,seed,device,mode=='deterministic',
-                            trace_sink=trace,session_factory=session_factory)
+                            trace_sink=trace,session_factory=session_factory,opponents=opponents,teacher=teacher)
         report.update(metadata or {})
         report['selectionMode']=mode
         report['traceFile']=(None if trace_file is None else
