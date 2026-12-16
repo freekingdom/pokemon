@@ -13,7 +13,7 @@ from .rl.network import PolicyNetwork,choose_device
 from .rl.config import load_config,validate_config
 from .rl.checkpoint import atomic_json,load_checkpoint
 from .rl.evaluation import EVAL_OPPONENT_KINDS,evaluate_modes
-from .rl.self_play import evaluate_head_to_head
+from .rl.self_play import evaluate_head_to_head,parse_decks
 from .rl.session import PolicySession
 from .rl.retreat_ablation import RetreatAblationSession
 from .rl.root_resources import ARMS, RootResourceEncoder, RootResourceSession
@@ -54,6 +54,10 @@ def main(argv=None):
                         help='force deterministic argmax for --opponent-checkpoint even in sampled mode')
     parser.add_argument('--opponents',type=str,
                         help='comma-separated baseline opponents to evaluate against: subset of random,fallback,teacher (default: random,fallback)')
+    parser.add_argument('--include-mirrors',action='store_true',
+                        help='include mirror matches across all configured decks')
+    parser.add_argument('--decks',type=str,
+                        help='comma-separated preset deck IDs to evaluate (default: checkpoint decks)')
     args=parser.parse_args(argv)
     if not 1<=args.games_per_case<=10000 or not 0<=args.seed<2**31:
         parser.error('invalid games-per-case or seed')
@@ -85,6 +89,8 @@ def main(argv=None):
     if loaded:
         cfg=loaded['config']
         validate_config(cfg)
+    valid_deck_ids=[d['id'] for d in catalog.get('decks',[])]
+    eval_decks=parse_decks(args.decks if args.decks is not None else cfg.get('decks'),valid_decks=valid_deck_ids)
     if args.trace_top_k is not None:
         if not 0<=args.trace_top_k<=256:
             parser.error('trace-top-k must be 0..256')
@@ -139,6 +145,8 @@ def main(argv=None):
                     opponent_label=opp_label,
                     session_factory=session_factory,
                     opponent_session_factory=PolicySession,
+                    include_mirrors=args.include_mirrors,
+                    decks=eval_decks,
                 )
                 report.update(metadata)
                 report['selectionMode']=mode
@@ -150,7 +158,7 @@ def main(argv=None):
             with (TeacherClient() if 'teacher' in eval_opponents else contextlib.nullcontext(None)) as teacher:
                 reports=evaluate_modes(env,encoder,model,cfg,args.games_per_case,output=args.output,trace_path=trace_path,
                                        seed=args.seed,device=device,modes=modes,metadata=metadata,session_factory=session_factory,
-                                       opponents=eval_opponents,teacher=teacher)
+                                       opponents=eval_opponents,teacher=teacher,include_mirrors=args.include_mirrors,decks=eval_decks)
     for report in reports.values():
         print(json.dumps({k:v for k,v in report.items() if k!='episodes'},ensure_ascii=False,allow_nan=False))
     return 0

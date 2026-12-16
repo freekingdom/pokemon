@@ -7,6 +7,7 @@ import numpy as np
 import torch
 from .encoding import DECK_IDS
 from .network import collate
+from .self_play import mirror_block_slot, parse_decks, resolve_mirror_ratio
 from .session import PolicySession
 
 
@@ -26,12 +27,33 @@ def bc_episode_seed(seed, index):
     return int.from_bytes(digest[:4], 'big') & 0x7fffffff
 
 
-def bc_lineup(index, seed):
-    """Balanced 4-case cycle: 2 seat-0 decks x 2 first-player turns; both seats are fallback."""
-    deck_order = index % 2
-    first = (index // 2) % 2
-    decks = [DECK_IDS[deck_order], DECK_IDS[1 - deck_order]]
-    return {'seed': bc_episode_seed(seed, index), 'decks': decks, 'first': first}
+def bc_lineup(index, seed, *, include_mirrors=False, mirror_ratio=None, decks=None):
+    """Balanced multi-deck lineup with configurable mirror ratio; both seats use the demo policy."""
+    deck_ids = parse_decks(decks) if decks is not None else DECK_IDS
+    ratio = resolve_mirror_ratio(include_mirrors, mirror_ratio)
+    n = len(deck_ids)
+    cross_pairs = [(deck_ids[i], deck_ids[j]) for i in range(n) for j in range(n) if i != j]
+    if ratio <= 0.0:
+        pair_idx = index % len(cross_pairs)
+        first = (index // len(cross_pairs)) % 2
+        d0, d1 = cross_pairs[pair_idx]
+        return {'seed': bc_episode_seed(seed, index), 'decks': [d0, d1], 'first': first, 'isMirror': False}
+    unit = 2 * n
+    block = index // unit
+    rem = index % unit
+    d_idx = rem % n
+    first = (rem // n) % 2
+    is_mirror, sub_block = mirror_block_slot(block, ratio)
+    if is_mirror:
+        d0 = d1 = deck_ids[d_idx]
+    else:
+        d0, d1 = cross_pairs[(sub_block * n + d_idx) % len(cross_pairs)]
+    return {
+        'seed': bc_episode_seed(seed, index),
+        'decks': [d0, d1],
+        'first': first,
+        'isMirror': is_mirror,
+    }
 
 
 def _finish_seat_samples(records, reward, gamma=1.0, *, terminated=True):
@@ -58,7 +80,10 @@ def _finish_seat_samples(records, reward, gamma=1.0, *, terminated=True):
     return records
 
 
-def collect_demos(env, encoder, config, games, *, seed=10042, num_envs=1, source='fallback', teacher=None):
+def collect_demos(
+    env, encoder, config, games, *, seed=10042, num_envs=1, source='fallback', teacher=None,
+    include_mirrors=False, mirror_ratio=None, decks=None,
+):
     """Collect exact rule-teacher or fallback demonstrations mapped through PolicySession/ChoiceController."""
     if games < 1:
         raise ValueError('games must be at least 1')
@@ -66,12 +91,14 @@ def collect_demos(env, encoder, config, games, *, seed=10042, num_envs=1, source
         raise ValueError(f'Unknown BC source policy: {source}')
     if source == 'teacher' and teacher is None:
         raise ValueError('teacher client is required when source="teacher"')
+    deck_ids = parse_decks(decks if decks is not None else config.get('decks'))
+    resolved_mirror_ratio = resolve_mirror_ratio(include_mirrors, mirror_ratio)
     num_slots = max(1, min(num_envs, games))
     next_index = 0
 
     def open_slot(env_id):
         nonlocal next_index
-        spec = bc_lineup(next_index, seed)
+        spec = bc_lineup(next_index, seed, mirror_ratio=resolved_mirror_ratio, decks=deck_ids)
         ep_index = next_index
         next_index += 1
         packet = env.reset(seed=spec['seed'], decks=spec['decks'], first=spec['first'], env_id=env_id)

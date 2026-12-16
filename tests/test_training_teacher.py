@@ -9,11 +9,11 @@ import torch
 
 from training.evaluate_ppo import parse_eval_opponents
 from training.pokemon_env import PokemonEnv
-from training.rl.bc import collect_demos
+from training.rl.bc import bc_lineup, collect_demos
 from training.rl.config import load_config, validate_config
 from training.rl.encoding import Encoder
 from training.rl.network import PolicyNetwork
-from training.rl.self_play import OpponentPool, SelfPlayCollector, parse_opponent_mix, scheduled_opponent
+from training.rl.self_play import OpponentPool, SelfPlayCollector, mixed_lineup, parse_opponent_mix, scheduled_opponent
 from training.rl.teacher import TeacherClient, teacher_fingerprint
 from training.train_ppo import scheduled_learning_rate
 
@@ -286,6 +286,227 @@ class TrainingTeacherTests(unittest.TestCase):
                 cwd=str(ROOT), capture_output=True, text=True,
             )
             self.assertNotEqual(bad_eval.returncode, 0)
+
+    def test_include_mirrors_lineups_cli_and_eval(self):
+        # 1) mixed_lineup with include_mirrors=True produces balanced 16-case cycle (50% cross, 50% mirror)
+        mix = parse_opponent_mix('self_play=0.5,teacher=0.5')
+        specs = [mixed_lineup(i, 777, mix, include_mirrors=True) for i in range(32)]
+        self.assertEqual(sum(s['isMirror'] for s in specs), 16)
+        matchups = {}
+        for s in specs:
+            k = (s['decks'][s['learner']], s['decks'][1 - s['learner']])
+            matchups[k] = matchups.get(k, 0) + 1
+        self.assertEqual(len(matchups), 4)
+        self.assertTrue(all(v == 8 for v in matchups.values()), f'Unbalanced matchups: {matchups}')
+
+        # 2) bc_lineup with include_mirrors=True produces balanced 8-case cycle (50% cross, 50% mirror)
+        bc_specs = [bc_lineup(i, 777, include_mirrors=True) for i in range(8)]
+        self.assertEqual(sum(s['decks'][0] == s['decks'][1] for s in bc_specs), 4)
+
+        # 3) train_ppo --check --include-mirrors requires --opponent-mix, and accepts with --opponent-mix
+        bad_chk = subprocess.run(
+            [sys.executable, '-m', 'training.train_ppo', '--check', '--include-mirrors'],
+            cwd=str(ROOT), capture_output=True, text=True,
+        )
+        self.assertNotEqual(bad_chk.returncode, 0)
+        good_chk = subprocess.run(
+            [
+                sys.executable, '-m', 'training.train_ppo', '--check',
+                '--init-weights', str(ROOT / 'models' / 'ppo-stage1-best.pt'),
+                '--opponent-mix', 'self_play=0.45,teacher=0.30,fallback=0.15,random=0.10',
+                '--lr', '0.00006', '--lr-end', '0.000015', '--include-mirrors',
+            ],
+            cwd=str(ROOT), capture_output=True, text=True, check=True,
+        )
+        payload = json.loads(good_chk.stdout.strip().splitlines()[-1])
+        self.assertTrue(payload['includeMirrors'])
+        self.assertTrue(payload['initWeightsValidated'])
+        self.assertTrue(payload['rulesFingerprint'].startswith('d8742a1e'))
+        self.assertTrue(payload['layoutFingerprint'].startswith('5f6db241'))
+
+        # 4) evaluate_ppo --opponents fallback --include-mirrors runs 16 games across all 4 matchups
+        with tempfile.TemporaryDirectory() as tmp:
+            out_path = Path(tmp) / 'mirror-eval.json'
+            subprocess.run(
+                [
+                    sys.executable, '-m', 'training.evaluate_ppo',
+                    '--checkpoint', str(ROOT / 'models' / 'ppo-stage1-best.pt'),
+                    '--opponents', 'fallback',
+                    '--include-mirrors',
+                    '--games-per-case', '1', '--deterministic', '--no-trace', '--seed', '2026',
+                    '--output', str(out_path),
+                ],
+                cwd=str(ROOT), capture_output=True, text=True, check=True,
+            )
+            data = json.loads(out_path.read_text(encoding='utf8'))
+            self.assertTrue(data['includeMirrors'])
+            self.assertEqual(data['byOpponent']['fallback']['games'], 16)
+            self.assertEqual(len(data['byMatchup']), 4)
+            self.assertTrue(all(v['games'] == 4 for v in data['byMatchup'].values()))
+
+    def test_configurable_mirror_ratio_schedule_and_validation(self):
+        # 1) mixed_lineup with mirror_ratio=0.2 produces exact 80/20 cross/mirror AND exact opponent mix in BOTH buckets
+        mix = parse_opponent_mix('self_play=0.45,teacher=0.30,fallback=0.15,random=0.10')
+        # 100 blocks x 8 cases = 800 episodes -> 80 cross blocks (640 eps) + 20 mirror blocks (160 eps)
+        specs = [mixed_lineup(i, 999, mix, mirror_ratio=0.2) for i in range(800)]
+        cross = [s for s in specs if not s['isMirror']]
+        mirrors = [s for s in specs if s['isMirror']]
+        self.assertEqual(len(cross), 640)
+        self.assertEqual(len(mirrors), 160)
+        for bucket in (cross, mirrors):
+            opp_counts = {}
+            for s in bucket:
+                opp_counts[s['opponent']] = opp_counts.get(s['opponent'], 0) + 1
+            n = len(bucket)
+            self.assertAlmostEqual(opp_counts['self_play'] / n, 0.45, places=6)
+            self.assertAlmostEqual(opp_counts['teacher'] / n, 0.30, places=6)
+            self.assertAlmostEqual(opp_counts['fallback'] / n, 0.15, places=6)
+            self.assertAlmostEqual(opp_counts['random'] / n, 0.10, places=6)
+
+        # 2) Backward compatibility: include_mirrors=True without mirror_ratio == mirror_ratio=0.5 bit-for-bit
+        for i in range(64):
+            self.assertEqual(
+                mixed_lineup(i, 777, mix, include_mirrors=True),
+                mixed_lineup(i, 777, mix, mirror_ratio=0.5),
+            )
+
+        # 3) bc_lineup with mirror_ratio=0.2 produces exact 80/20 cross/mirror across 20 games (5 blocks x 4)
+        bc_specs = [bc_lineup(i, 777, mirror_ratio=0.2) for i in range(20)]
+        self.assertEqual(sum(s['isMirror'] for s in bc_specs), 4)
+        self.assertEqual(sum(s['decks'][0] == s['decks'][1] for s in bc_specs), 4)
+
+        # 4) CLI --check validates --mirror-ratio 0.2 and rejects contradictory --include-mirrors --mirror-ratio 0
+        bc_chk = subprocess.run(
+            [sys.executable, '-m', 'training.bc_ppo', '--check', '--source', 'teacher', '--mirror-ratio', '0.2'],
+            cwd=str(ROOT), capture_output=True, text=True, check=True,
+        )
+        bc_payload = json.loads(bc_chk.stdout.strip().splitlines()[-1])
+        self.assertTrue(bc_payload['includeMirrors'])
+        self.assertAlmostEqual(bc_payload['mirrorRatio'], 0.2)
+
+        ppo_chk = subprocess.run(
+            [
+                sys.executable, '-m', 'training.train_ppo', '--check',
+                '--init-weights', str(ROOT / 'models' / 'ppo-stage1-best.pt'),
+                '--opponent-mix', 'self_play=0.45,teacher=0.30,fallback=0.15,random=0.10',
+                '--mirror-ratio', '0.2',
+            ],
+            cwd=str(ROOT), capture_output=True, text=True, check=True,
+        )
+        ppo_payload = json.loads(ppo_chk.stdout.strip().splitlines()[-1])
+        self.assertTrue(ppo_payload['includeMirrors'])
+        self.assertAlmostEqual(ppo_payload['mirrorRatio'], 0.2)
+
+        for mod in ('training.bc_ppo', 'training.train_ppo'):
+            bad = subprocess.run(
+                [sys.executable, '-m', mod, '--check', '--include-mirrors', '--mirror-ratio', '0'],
+                cwd=str(ROOT), capture_output=True, text=True,
+            )
+            self.assertNotEqual(bad.returncode, 0)
+
+        cfg = load_config()
+        cfg['mirror_ratio'] = 1.5
+        with self.assertRaises(ValueError):
+            validate_config(cfg)
+        cfg['mirror_ratio'] = 0.2
+        cfg['include_mirrors'] = False
+        with self.assertRaises(ValueError):
+            validate_config(cfg)
+
+    def test_multi_deck_four_decks_lineup_bc_ppo_and_eval(self):
+        decks4 = ('preset-festival', 'preset-gholdengo', 'preset-fire', 'preset-joltik')
+        decks4_arg = ','.join(decks4)
+
+        # 1) 4-deck BC lineup over 360 games with mirror_ratio=0.2: exact 288 cross + 72 mirror, perfectly balanced
+        bc_specs = [bc_lineup(i, 20261216, mirror_ratio=0.2, decks=decks4) for i in range(360)]
+        self.assertEqual(sum(not s['isMirror'] for s in bc_specs), 288)
+        self.assertEqual(sum(s['isMirror'] for s in bc_specs), 72)
+        pair_turn = {}
+        for s in bc_specs:
+            k = (s['decks'][0], s['decks'][1], s['first'])
+            pair_turn[k] = pair_turn.get(k, 0) + 1
+        for d0 in decks4:
+            for d1 in decks4:
+                expected = 9 if d0 == d1 else 12
+                for first in (0, 1):
+                    self.assertEqual(pair_turn.get((d0, d1, first), 0), expected, f'Imbalanced {(d0, d1, first)}')
+
+        # 2) 4-deck PPO mixed_lineup over 4800 episodes (300 blocks x 16): exact 80/20 + exact opponent mix in both buckets
+        mix = parse_opponent_mix('self_play=0.45,teacher=0.30,fallback=0.15,random=0.10')
+        ppo_specs = [mixed_lineup(i, 123, mix, mirror_ratio=0.2, decks=decks4) for i in range(4800)]
+        cross = [s for s in ppo_specs if not s['isMirror']]
+        mirrors = [s for s in ppo_specs if s['isMirror']]
+        self.assertEqual(len(cross), 3840)
+        self.assertEqual(len(mirrors), 960)
+        for bucket in (cross, mirrors):
+            opp_counts = {}
+            for s in bucket:
+                opp_counts[s['opponent']] = opp_counts.get(s['opponent'], 0) + 1
+            n = len(bucket)
+            self.assertAlmostEqual(opp_counts['self_play'] / n, 0.45, places=6)
+            self.assertAlmostEqual(opp_counts['teacher'] / n, 0.30, places=6)
+            self.assertAlmostEqual(opp_counts['fallback'] / n, 0.15, places=6)
+            self.assertAlmostEqual(opp_counts['random'] / n, 0.10, places=6)
+
+        # 3) CLI --check for bc_ppo & train_ppo with 4 decks preserves exact rules/layout fingerprints
+        bc_chk = subprocess.run(
+            [
+                sys.executable, '-m', 'training.bc_ppo', '--check',
+                '--source', 'teacher', '--decks', decks4_arg, '--mirror-ratio', '0.2',
+            ],
+            cwd=str(ROOT), capture_output=True, text=True, check=True,
+        )
+        bc_payload = json.loads(bc_chk.stdout.strip().splitlines()[-1])
+        self.assertEqual(bc_payload['decks'], list(decks4))
+        self.assertAlmostEqual(bc_payload['mirrorRatio'], 0.2)
+        self.assertTrue(bc_payload['rulesFingerprint'].startswith('d8742a1e'))
+        self.assertTrue(bc_payload['layoutFingerprint'].startswith('5f6db241'))
+
+        bad_deck = subprocess.run(
+            [sys.executable, '-m', 'training.bc_ppo', '--check', '--decks', 'preset-festival,no-such-deck'],
+            cwd=str(ROOT), capture_output=True, text=True,
+        )
+        self.assertNotEqual(bad_deck.returncode, 0)
+
+        ppo_chk = subprocess.run(
+            [
+                sys.executable, '-m', 'training.train_ppo', '--check',
+                '--init-weights', str(ROOT / 'models' / 'ppo-stage1-best.pt'),
+                '--decks', decks4_arg,
+                '--opponent-mix', 'self_play=0.45,teacher=0.30,fallback=0.15,random=0.10',
+                '--mirror-ratio', '0.2', '--eval-games-per-case', '1',
+            ],
+            cwd=str(ROOT), capture_output=True, text=True, check=True,
+        )
+        ppo_payload = json.loads(ppo_chk.stdout.strip().splitlines()[-1])
+        self.assertEqual(ppo_payload['decks'], list(decks4))
+        self.assertTrue(ppo_payload['initWeightsValidated'])
+        self.assertTrue(ppo_payload['rulesFingerprint'].startswith('d8742a1e'))
+        self.assertTrue(ppo_payload['layoutFingerprint'].startswith('5f6db241'))
+
+        bad_ppo_no_mix = subprocess.run(
+            [sys.executable, '-m', 'training.train_ppo', '--check', '--decks', decks4_arg],
+            cwd=str(ROOT), capture_output=True, text=True,
+        )
+        self.assertNotEqual(bad_ppo_no_mix.returncode, 0)
+
+        # 4) Real 4-deck teacher BC demo collection smoke test (covers Charizard + Joltik through PolicySession)
+        cfg = load_config()
+        cfg['max_steps'] = 500
+        cfg['max_turns'] = 80
+        with PokemonEnv(size=1, max_steps=cfg['max_steps'], max_turns=cfg['max_turns']) as env:
+            enc = Encoder(env.catalog())
+            with TeacherClient() as teacher:
+                episodes = collect_demos(
+                    env, enc, cfg, games=4, seed=9901, num_envs=1, source='teacher',
+                    teacher=teacher, decks=decks4,
+                )
+        self.assertEqual(len(episodes), 4)
+        seen_decks = {d for ep in episodes for d in ep['decks']}
+        self.assertIn('preset-fire', seen_decks)
+        self.assertIn('preset-joltik', seen_decks)
+        for ep in episodes:
+            self.assertGreater(ep['sampleCount'], 10)
 
 
 if __name__ == '__main__':

@@ -2,7 +2,16 @@
 from collections import Counter, defaultdict
 
 
-MAIN={'preset-festival':'dipplin','preset-gholdengo':'gholdengo'}
+MAIN={
+    'preset-festival':'dipplin',
+    'preset-gholdengo':'gholdengo',
+    'preset-fire':'charizard',
+    'preset-dragapult':'dragapult',
+    'preset-selfdestruct-dragapult':'dragapult',
+    'preset-gardevoir':'gardevoir',
+    'preset-froslass':'marnieGrimmsnarl',
+    'preset-n-zoroark':'nZoroark',
+}
 
 
 def knockout_available(candidates):

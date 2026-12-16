@@ -10,7 +10,7 @@ import time
 import uuid
 import torch
 from .pokemon_env import ParallelPokemonEnv,PokemonEnv
-from .rl.encoding import Encoder
+from .rl.encoding import DECK_IDS,Encoder
 from .rl.choices import ChoiceController
 from .rl.network import PolicyNetwork,choose_device
 from .rl.ppo import CANCEL_CREDIT_MODES,PPO
@@ -24,7 +24,8 @@ from .rl.root_resources import (
     ARMS, RootResourceCollector, RootResourceEncoder, RootResourceSession, summarize_root_resources,
 )
 from .rl.self_play import (
-    OpponentPool, SelfPlayCollector, evaluate_head_to_head, parse_opponent_mix, summarize_by_opponent,
+    OpponentPool, SelfPlayCollector, evaluate_head_to_head, mixed_lineup, parse_decks, parse_opponent_mix,
+    resolve_mirror_ratio, summarize_by_opponent,
 )
 from .rl.session import PolicySession
 from .rl.teacher import TeacherClient, teacher_fingerprint
@@ -73,15 +74,32 @@ def main(argv=None):
     parser.add_argument('--self-play-snapshot-every',type=int,help='updates between adding self-play snapshots')
     parser.add_argument('--self-play-latest-prob',type=float,help='probability of picking newest pool snapshot (0..1)')
     parser.add_argument('--self-play-deterministic',action='store_true',help='use argmax for self-play opponent')
+    parser.add_argument('--decks',type=str,
+                        help='comma-separated preset deck IDs for a new run (default: preset-festival,preset-gholdengo)')
+    parser.add_argument('--eval-games-per-case',type=int,
+                        help='override eval_games_per_case for a new run (e.g. 1 for 4-deck runs)')
+    parser.add_argument('--include-mirrors',action='store_true',
+                        help='include Festival-vs-Festival and Gholdengo-vs-Gholdengo mirror matches (default 0.5 mirror ratio)')
+    parser.add_argument('--mirror-ratio',type=float,
+                        help='fraction of mirror matches in [0, 1] (e.g. 0.2 for 20%% mirrors / 80%% cross-deck)')
     args=parser.parse_args(argv)
     if args.resume and args.init_weights:
         parser.error('cannot combine --resume with --init-weights')
+    if args.include_mirrors and args.mirror_ratio is not None and args.mirror_ratio==0.0:
+        parser.error('cannot combine --include-mirrors with --mirror-ratio 0')
     if args.resume and (args.config or args.cancel_credit or args.lr is not None or args.lr_end is not None
-                        or args.gamma is not None or args.opponent_mix
+                        or args.gamma is not None or args.opponent_mix or args.decks or args.eval_games_per_case is not None
+                        or args.include_mirrors or args.mirror_ratio is not None
                         or args.self_play_pool_size is not None or args.self_play_snapshot_every is not None
                         or args.self_play_latest_prob is not None or args.self_play_deterministic):
         parser.error('resume uses its saved configuration; only total-steps/device may be overridden')
     cfg=load_config(args.config)
+    if args.decks:
+        parsed_decks=list(parse_decks(args.decks))
+        cfg['decks']=parsed_decks
+        cfg['multi_deck']=parsed_decks!=list(DECK_IDS)
+    if args.eval_games_per_case is not None:
+        cfg['eval_games_per_case']=args.eval_games_per_case
     if args.cancel_credit:
         cfg['cancel_credit_mode']=args.cancel_credit
     if args.lr is not None:
@@ -100,6 +118,11 @@ def main(argv=None):
         cfg['self_play_latest_prob']=args.self_play_latest_prob
     if args.self_play_deterministic:
         cfg['self_play_deterministic']=True
+    if args.mirror_ratio is not None:
+        cfg['mirror_ratio']=args.mirror_ratio
+        cfg['include_mirrors']=args.mirror_ratio>0.0
+    elif args.include_mirrors:
+        cfg['include_mirrors']=True
     arm=args.root_resource_ablation
     make_env=partial(PokemonEnv,root_resources=bool(arm))
     make_train_env=lambda size,**kw: (ParallelPokemonEnv if size>1 else PokemonEnv)(size=size,root_resources=bool(arm),**kw)
@@ -121,7 +144,14 @@ def main(argv=None):
         if args.device:
             cfg['device']=args.device
         validate_config(cfg)
+        valid_deck_ids=[d['id'] for d in catalog.get('decks',[])]
+        active_decks=parse_decks(cfg['decks'],valid_decks=valid_deck_ids)
         use_self_play=bool(cfg.get('opponent_mix'))
+        if cfg.get('multi_deck') and not use_self_play:
+            raise ValueError('--decks (multi-deck) requires --opponent-mix')
+        effective_mirror_ratio=resolve_mirror_ratio(cfg.get('include_mirrors',False),cfg.get('mirror_ratio'))
+        if effective_mirror_ratio>0.0 and not use_self_play:
+            raise ValueError('--include-mirrors / --mirror-ratio requires --opponent-mix')
         needs_teacher=bool(use_self_play and parse_opponent_mix(cfg['opponent_mix']).get('teacher',0.0)>0)
         current_teacher_fp=teacher_fingerprint() if needs_teacher else None
         if loaded and needs_teacher:
@@ -140,8 +170,10 @@ def main(argv=None):
             model.load_state_dict(init_loaded['model'],strict=True)
         if args.check:
             shapes=[]
+            check_mix=parse_opponent_mix(cfg['opponent_mix']) if use_self_play else {'fallback':1.0}
             for index in range(8):
-                spec=lineup(index,cfg['seed'])
+                spec=(mixed_lineup(index,cfg['seed'],check_mix,mirror_ratio=effective_mirror_ratio,decks=active_decks)
+                      if active_decks!=DECK_IDS else lineup(index,cfg['seed']))
                 p=env.reset(seed=spec['seed'],decks=spec['decks'],first=spec['first'])
                 encoded=encoder.encode(p,ChoiceController(p,allow_concede=cfg.get('allow_concede',True)))
                 model.act([encoded],device,deterministic=True)
@@ -160,7 +192,10 @@ def main(argv=None):
                               'learningRateEnd':cfg.get('learning_rate_end'),
                               'learningRateDecaySteps':cfg.get('learning_rate_decay_steps'),
                               'gamma':cfg['gamma'],
+                              'decks':list(active_decks),
                               'opponentMix':cfg.get('opponent_mix'),
+                              'includeMirrors':effective_mirror_ratio>0.0,
+                              'mirrorRatio':effective_mirror_ratio,
                               'teacherFingerprint':current_teacher_fp,
                               'selfPlayEnabled':bool(cfg.get('opponent_mix')),
                               'rootResourceArm':arm},ensure_ascii=False))
@@ -326,7 +361,8 @@ def main(argv=None):
                                                trace_path=base.with_suffix('.trace.jsonl') if eval_trace else None,
                                                metadata={'checkpointSteps':progress['steps'],'policy':'checkpoint',
                                                          'rootResourceArm':arm},
-                                               session_factory=RootResourceSession if arm else PolicySession)
+                                               session_factory=RootResourceSession if arm else PolicySession,
+                                               decks=active_decks)
                         h2h_summary=None
                         if pool is not None and pool.anchor is not None:
                             anchor_name,anchor_model=pool.anchor
@@ -334,6 +370,7 @@ def main(argv=None):
                                 evaluation_env,encoder,model,cfg,encoder,anchor_model,cfg,
                                 games_per_case=cfg['eval_games_per_case'],device=device,
                                 deterministic=True,opponent_label=f'anchor:{anchor_name}',
+                                decks=active_decks,
                             )
                             atomic_json(output/'evaluations'/f"{progress['steps']:09d}-vs-anchor.json",h2h_det)
                             h2h_summary=h2h_det['summary']

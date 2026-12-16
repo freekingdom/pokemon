@@ -12,8 +12,9 @@ from .rl.bc import bc_lineup, collect_demos, split_episodes, train_bc
 from .rl.checkpoint import atomic_json, save_checkpoint
 from .rl.choices import ChoiceController
 from .rl.config import load_config, validate_config
-from .rl.encoding import Encoder
+from .rl.encoding import DECK_IDS, Encoder
 from .rl.network import PolicyNetwork, choose_device
+from .rl.self_play import parse_decks, resolve_mirror_ratio
 from .rl.teacher import TeacherClient
 
 
@@ -28,6 +29,9 @@ def main(argv=None):
     parser.add_argument('--output', type=Path, help='new run directory; default is ../pokemon-training/bc-<unique>')
     parser.add_argument('--games', type=int, default=300, help='demonstration games to collect')
     parser.add_argument('--source', choices=['fallback', 'teacher'], default='fallback', help='demonstration teacher policy')
+    parser.add_argument('--decks', type=str, help='comma-separated preset deck IDs (default: preset-festival,preset-gholdengo)')
+    parser.add_argument('--include-mirrors', action='store_true', help='include mirror matches in BC demonstrations (default 0.5 ratio)')
+    parser.add_argument('--mirror-ratio', type=float, help='fraction of mirror matches in [0, 1] (e.g. 0.2 for 20%% mirrors)')
     parser.add_argument('--epochs', type=int, default=12, help='supervised training epochs')
     parser.add_argument('--batch-size', type=int, default=128)
     parser.add_argument('--lr', type=float, default=1e-3)
@@ -45,8 +49,18 @@ def main(argv=None):
         parser.error('val-fraction must be in [0, 0.5)')
     if not 0 < args.lr <= 1 or args.value_coef < 0 or args.weight_decay < 0 or args.entropy_coef < 0:
         parser.error('invalid optimizer or loss hyperparameter')
+    if args.include_mirrors and args.mirror_ratio is not None and args.mirror_ratio == 0.0:
+        parser.error('cannot combine --include-mirrors with --mirror-ratio 0')
+    try:
+        mirror_ratio = resolve_mirror_ratio(args.include_mirrors, args.mirror_ratio)
+    except ValueError as error:
+        parser.error(str(error))
 
     cfg = load_config(args.config)
+    if args.decks:
+        parsed_decks = list(parse_decks(args.decks))
+        cfg['decks'] = parsed_decks
+        cfg['multi_deck'] = parsed_decks != list(DECK_IDS)
     if args.device:
         cfg['device'] = args.device
     validate_config(cfg)
@@ -56,12 +70,14 @@ def main(argv=None):
 
     with PokemonEnv(size=1, max_steps=cfg['max_steps'], max_turns=cfg['max_turns']) as env:
         catalog = env.catalog()
+        valid_deck_ids = [d['id'] for d in catalog.get('decks', [])]
+        decks = parse_decks(cfg['decks'], valid_decks=valid_deck_ids)
         encoder = Encoder(catalog)
         model = PolicyNetwork(encoder, cfg['hidden'], cfg['embedding']).to(device)
         if args.check:
             shapes = []
             for index in range(4):
-                spec = bc_lineup(index, args.seed)
+                spec = bc_lineup(index, args.seed, mirror_ratio=mirror_ratio, decks=decks)
                 p = env.reset(seed=spec['seed'], decks=spec['decks'], first=spec['first'])
                 encoded = encoder.encode(p, ChoiceController(p, allow_concede=cfg.get('allow_concede', True)))
                 model.act([encoded], device, deterministic=True)
@@ -76,6 +92,8 @@ def main(argv=None):
                 'allowConcede': cfg.get('allow_concede', True),
                 'mergeZeroCostRetreat': cfg.get('merge_zero_cost_retreat', False),
                 'plannedGames': args.games, 'plannedEpochs': args.epochs, 'sourcePolicy': args.source,
+                'decks': list(decks),
+                'includeMirrors': mirror_ratio > 0.0, 'mirrorRatio': mirror_ratio,
             }, ensure_ascii=False))
             return 0
 
@@ -105,11 +123,13 @@ def main(argv=None):
                 episodes = collect_demos(
                     env, encoder, cfg, args.games,
                     seed=args.seed, num_envs=num_envs, source='teacher', teacher=teacher,
+                    mirror_ratio=mirror_ratio, decks=decks,
                 )
         else:
             episodes = collect_demos(
                 env, encoder, cfg, args.games,
                 seed=args.seed, num_envs=num_envs, source='fallback',
+                mirror_ratio=mirror_ratio, decks=decks,
             )
     collect_seconds = time.monotonic() - t0
     train_samples, val_samples = split_episodes(episodes, val_fraction=args.val_fraction)
@@ -135,11 +155,14 @@ def main(argv=None):
         'games': args.games, 'epochs': args.epochs, 'batch_size': args.batch_size,
         'lr': args.lr, 'value_coef': args.value_coef, 'weight_decay': args.weight_decay,
         'entropy_coef': args.entropy_coef, 'val_fraction': args.val_fraction, 'seed': args.seed,
+        'decks': list(decks), 'mirror_ratio': mirror_ratio,
     }
 
     output.mkdir(parents=True, exist_ok=True)
     atomic_json(output / 'manifest.json', {
         'mode': 'behavior_cloning', 'sourcePolicy': args.source,
+        'decks': list(decks),
+        'includeMirrors': mirror_ratio > 0.0, 'mirrorRatio': mirror_ratio,
         **({'teacherFingerprint': teacher_fp} if teacher_fp is not None else {}),
         'config': cfg, 'bcConfig': bc_config, 'dataset': dataset_stats,
         'encoder': encoder.metadata,

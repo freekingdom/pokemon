@@ -14,7 +14,14 @@ def load_config(path=None):
 
 
 def validate_config(c):
-    if c.get('decks')!=list(DECK_IDS):
+    if 'multi_deck' in c and type(c['multi_deck']) is not bool:
+        raise ValueError('multi_deck must be a boolean')
+    if c.get('multi_deck'):
+        decks=c.get('decks')
+        if (not isinstance(decks,list) or len(decks)<2 or len(set(decks))!=len(decks)
+                or any(not isinstance(d,str) or not d.strip() for d in decks)):
+            raise ValueError('multi_deck requires decks to be a list of at least 2 unique non-empty deck IDs')
+    elif c.get('decks')!=list(DECK_IDS):
         raise ValueError('Stage one fixes decks to festival and gholdengo')
     ranges={'seed':(0,2**31-1),'threads':(1,8),'envs':(1,8),'max_steps':(8,100000),
             'max_turns':(1,10000),'total_steps':(1,100000000),'rollout_steps':(2,65536),
@@ -70,3 +77,14 @@ def validate_config(c):
             raise ValueError('self_play_latest_prob must be in [0, 1]')
     if 'self_play_deterministic' in c and type(c['self_play_deterministic']) is not bool:
         raise ValueError('self_play_deterministic must be a boolean')
+    if 'include_mirrors' in c and type(c['include_mirrors']) is not bool:
+        raise ValueError('include_mirrors must be a boolean')
+    if 'mirror_ratio' in c and c['mirror_ratio'] is not None:
+        mr=c['mirror_ratio']
+        if type(mr) not in (int,float) or not 0<=mr<=1:
+            raise ValueError('mirror_ratio must be in [0, 1]')
+        if 'include_mirrors' in c:
+            if c['include_mirrors'] and mr==0:
+                raise ValueError('include_mirrors=True conflicts with mirror_ratio=0')
+            if not c['include_mirrors'] and mr>0:
+                raise ValueError('include_mirrors=False conflicts with mirror_ratio>0')

@@ -5,7 +5,8 @@ import torch
 from .session import PolicySession,policy_decisions
 from .traces import TraceWriter,public_snapshot
 from .checkpoint import atomic_json
-from .rollout import lineup
+from .encoding import DECK_IDS
+from .rollout import episode_seed,lineup
 from .behavior import summarize_behavior
 from .retreat_ablation import summarize_retreats
 from .root_resources import summarize_root_resources
@@ -39,8 +40,46 @@ def summarize(rows):
 EVAL_OPPONENT_KINDS=('random','fallback','teacher')
 
 
+def _resolve_eval_decks(decks,config):
+    raw=decks if decks is not None else (config.get('decks') if config else None)
+    deck_ids=tuple(raw) if raw is not None else DECK_IDS
+    if len(deck_ids)<2 or len(set(deck_ids))!=len(deck_ids):
+        raise ValueError(f'Evaluation decks must contain at least 2 unique deck IDs; got {deck_ids!r}')
+    return deck_ids
+
+
+def _eval_spec(index,seed,opponent,include_mirrors=False,decks=None):
+    deck_ids=tuple(decks) if decks is not None else DECK_IDS
+    if deck_ids==DECK_IDS:
+        if not include_mirrors:
+            base=lineup(index,seed,evaluation=True,opponent=opponent)
+            base['isMirror']=False
+            return base
+        learner_deck=index%2
+        learner_seat=(index//2)%2
+        first=(index//4)%2
+        mirror=(index//8)%2
+        opp_deck=learner_deck if mirror else (1-learner_deck)
+        pair=[deck_ids[opp_deck],deck_ids[opp_deck]]
+        pair[learner_seat]=deck_ids[learner_deck]
+        return {'seed':episode_seed(seed,index,evaluation=True),'decks':pair,'first':first,
+                'learner':learner_seat,'opponent':opponent,'isMirror':bool(mirror)}
+    pairs=[(d0,d1) for i,d0 in enumerate(deck_ids) for j,d1 in enumerate(deck_ids) if i!=j]
+    if include_mirrors:
+        pairs.extend((d,d) for d in deck_ids)
+    m=len(pairs)
+    pair_idx=index%m
+    learner_seat=(index//m)%2
+    first=(index//(2*m))%2
+    ld,od=pairs[pair_idx]
+    pair=[od,od]
+    pair[learner_seat]=ld
+    return {'seed':episode_seed(seed,index,evaluation=True),'decks':pair,'first':first,
+            'learner':learner_seat,'opponent':opponent,'isMirror':ld==od}
+
+
 def evaluate(env,encoder,model,config,games_per_case=10,seed=2026,device='cpu',deterministic=False,trace_sink=None,
-             *,session_factory=PolicySession,opponents=('random','fallback'),teacher=None):
+             *,session_factory=PolicySession,opponents=('random','fallback'),teacher=None,include_mirrors=False,decks=None):
     if games_per_case<1:
         raise ValueError('games_per_case must be positive')
     opponents=tuple(opponents)
@@ -48,6 +87,9 @@ def evaluate(env,encoder,model,config,games_per_case=10,seed=2026,device='cpu',d
         raise ValueError(f'Invalid evaluation opponents: {opponents}; expected non-empty unique subset of {EVAL_OPPONENT_KINDS}')
     if 'teacher' in opponents and teacher is None:
         raise ValueError('teacher client is required when evaluating against teacher')
+    deck_ids=_resolve_eval_decks(decks,config)
+    n=len(deck_ids)
+    num_cases=4*(n*n if include_mirrors else n*(n-1))
     episodes=[];was_training=model.training
     def emit(event):
         if trace_sink is not None:
@@ -60,9 +102,9 @@ def evaluate(env,encoder,model,config,games_per_case=10,seed=2026,device='cpu',d
         torch.manual_seed(seed);model.eval()
         try:
             for kind in opponents:
-                for case in range(8):
+                for case in range(num_cases):
                     for repeat in range(games_per_case):
-                        spec=lineup(case+repeat*8,seed,evaluation=True,opponent=kind)
+                        spec=_eval_spec(case+repeat*num_cases,seed,kind,include_mirrors=include_mirrors,decks=deck_ids)
                         p=env.reset(seed=spec['seed'],decks=spec['decks'],first=spec['first'])
                         session=session_factory(encoder,config);conceded=False;trace_steps=0;seen_results=set()
                         episode_id=f'{kind}:{case}:{repeat}'
@@ -116,6 +158,8 @@ def evaluate(env,encoder,model,config,games_per_case=10,seed=2026,device='cpu',d
                                                    'publicPosition':public_snapshot(p,spec['learner'])})
                                     result_event(p)
                         row={'opponent':kind,'learnerDeck':spec['decks'][spec['learner']],
+                             'opponentDeck':spec['decks'][1-spec['learner']],
+                             'isMirror':bool(spec.get('isMirror',False)),
                              'learnerSeat':spec['learner'],'first':spec['first'],'seed':spec['seed'],
                              'winner':p['info']['winner'],'terminated':p['terminated'],'truncated':p['truncated'],
                              'engineSteps':p['steps'],'learnerConceded':conceded,'reason':p['info']['reason'],
@@ -126,14 +170,28 @@ def evaluate(env,encoder,model,config,games_per_case=10,seed=2026,device='cpu',d
     groups={kind:summarize([r for r in episodes if r['opponent']==kind]) for kind in opponents}
     cases=[]
     for kind in opponents:
-        for case in range(8):
-            spec=lineup(case,seed,evaluation=True,opponent=kind)
+        for case in range(num_cases):
+            spec=_eval_spec(case,seed,kind,include_mirrors=include_mirrors,decks=deck_ids)
             rows=[r for r in episodes if r['opponent']==kind and r['learnerDeck']==spec['decks'][spec['learner']]
+                  and r['opponentDeck']==spec['decks'][1-spec['learner']]
                   and r['learnerSeat']==spec['learner'] and r['first']==spec['first']]
-            cases.append(dict(opponent=kind,learnerDeck=spec['decks'][spec['learner']],learnerSeat=spec['learner'],first=spec['first'],**summarize(rows)))
+            cases.append(dict(opponent=kind,learnerDeck=spec['decks'][spec['learner']],
+                              opponentDeck=spec['decks'][1-spec['learner']],isMirror=bool(spec.get('isMirror',False)),
+                              learnerSeat=spec['learner'],first=spec['first'],**summarize(rows)))
     report={'evaluationSeed':seed,'gamesPerCase':games_per_case,'deterministic':deterministic,'evaluationProtocol':5,
-            'rulesFingerprint':encoder.catalog['rulesFingerprint'],'summary':summarize(episodes),
-            'byOpponent':groups,'cases':cases,'episodes':episodes,'traceRecorded':trace_sink is not None}
+            'rulesFingerprint':encoder.catalog['rulesFingerprint'],'decks':list(deck_ids),'summary':summarize(episodes),
+            'byOpponent':groups,
+            'byDeck':{d:summarize([r for r in episodes if r['learnerDeck']==d]) for d in deck_ids},
+            'cases':cases,'episodes':episodes,'traceRecorded':trace_sink is not None}
+    if include_mirrors or len(deck_ids)>2:
+        if include_mirrors:
+            report['includeMirrors']=True
+        matchup_pairs=([(d0,d1) for d0 in deck_ids for d1 in deck_ids] if include_mirrors else
+                       [(d0,d1) for i,d0 in enumerate(deck_ids) for j,d1 in enumerate(deck_ids) if i!=j])
+        report['byMatchup']={
+            f'{d0}_vs_{d1}':summarize([r for r in episodes if r['learnerDeck']==d0 and r['opponentDeck']==d1])
+            for d0,d1 in matchup_pairs
+        }
     if 'teacher' in opponents:
         report['teacherFingerprint']=getattr(teacher,'fingerprint',None)
     emit({'event':'evaluation_end','summary':report['summary']})
@@ -142,7 +200,7 @@ def evaluate(env,encoder,model,config,games_per_case=10,seed=2026,device='cpu',d
 
 def evaluate_modes(env,encoder,model,config,games_per_case,*,output,trace_path,seed=2026,
                    device='cpu',modes=('sampled','deterministic'),metadata=None,session_factory=PolicySession,
-                   opponents=('random','fallback'),teacher=None):
+                   opponents=('random','fallback'),teacher=None,include_mirrors=False,decks=None):
     """Use paired lineups and frozen weights. Check every destination up front."""
     if not modes or len(set(modes))!=len(modes) or set(modes)-{'sampled','deterministic'}:
         raise ValueError('Invalid evaluation modes')
@@ -166,7 +224,8 @@ def evaluate_modes(env,encoder,model,config,games_per_case,*,output,trace_path,s
     for mode,(report_file,trace_file) in paths.items():
         with (TraceWriter(trace_file) if trace_file is not None else contextlib.nullcontext(None)) as trace:
             report=evaluate(env,encoder,model,config,games_per_case,seed,device,mode=='deterministic',
-                            trace_sink=trace,session_factory=session_factory,opponents=opponents,teacher=teacher)
+                            trace_sink=trace,session_factory=session_factory,opponents=opponents,teacher=teacher,
+                            include_mirrors=include_mirrors,decks=decks)
         report.update(metadata or {})
         report['selectionMode']=mode
         report['traceFile']=(None if trace_file is None else
