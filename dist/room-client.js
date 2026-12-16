@@ -15,7 +15,7 @@ export class RoomClient{
   let data;try{data=await response.json();}catch{throw Error('当前服务尚未支持房间，请关闭旧服务并重新运行启动文件。');}if(!response.ok){const error=new Error(data.error||'请求未完成。');error.status=response.status;if(response.status===401&&generation===this.generation)this.onUnauthorized?.(error.message);throw error;}return data;
  }
  async create(){await this.requireAvailable();const seat=await this.request('rooms',{});this.connect(seat);}
- async createAI(deckId,aiDeckId,aiEngine='qwen'){await this.requireAvailable();const seat=await this.request('ai/rooms',{deckId,aiDeckId,aiEngine});this.connect(seat);}
+ async createAI(deckId,aiDeckId,aiEngine='qwen',aiSpeed='normal'){await this.requireAvailable();const seat=await this.request('ai/rooms',{deckId,aiDeckId,aiEngine,aiSpeed});this.connect(seat);}
  async join(code){if(!/^\d{6}$/.test(code))throw Error('请输入6位房间号。');await this.requireAvailable();const seat=await this.request(`rooms/${code}/join`,{});this.connect(seat);}
  connect(seat){this.stop();this.credentials=seat;this.remember(seat,seat.active!==false);this.poll(this.generation);}
  stop(){this.generation++;this.abort?.abort();this.connected=false;this.credentials=null;this.view=null;}
@@ -38,4 +38,5 @@ export class RoomClient{
  async send(command,body){if(!this.connected)throw Error('连接中断，正在重连，请稍后操作。');return this.request(`rooms/${this.credentials.code}/${command}`,body);}
  action(action){return this.send('action',{action,revision:this.view.actionRevision??this.view.revision});}
  answer(id,answer){return this.send('choice',{id,answer});}
+ setAISpeed(speed){return this.send('ai-speed',{speed});}
 }

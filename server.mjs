@@ -21,11 +21,11 @@ function normalizePublicOrigin(value){
   return url.origin;
  }catch{throw Error('PUBLIC_ORIGIN 必须是完整的 HTTP/HTTPS 网站地址，例如 https://cards.example.com；不能包含路径、账号或查询参数。');}
 }
-export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUBLIC_ORIGIN,usersFile,databaseFile,users,aiClient,ppoClient}={}){
+export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUBLIC_ORIGIN,usersFile,databaseFile,users,aiClient,ppoClient,aiDefaultSpeed='fast'}={}){
  // A fixed external origin works behind TLS termination without trusting forwarded headers.
  const siteOrigin=normalizePublicOrigin(publicOrigin),secureCookie=siteOrigin?.startsWith('https:');
  if(!users){const paths=resolveStoragePaths({usersFile,databaseFile});users=new Users(paths.usersFile,{databaseFile:paths.databaseFile});}users.ready.catch(()=>{});const collections=new Collections(users);collections.ready.catch(()=>{});
- const battles=new Battles(users.storage);rooms.battles=battles;const ai=new AIPlayers(rooms,{...(aiClient?{client:aiClient}:{}),...(ppoClient?{ppoClient}:{})});
+ const battles=new Battles(users.storage);rooms.battles=battles;const ai=new AIPlayers(rooms,{defaultSpeed:aiDefaultSpeed,...(aiClient?{client:aiClient}:{}),...(ppoClient?{ppoClient}:{})});
  const attempts=new Map();
  function throttle(req,kind,name=''){const now=Date.now(),key=kind+':'+req.socket.remoteAddress+':'+String(name).trim().toLowerCase().slice(0,64);for(const [k,v]of attempts)if(v.until<=now)attempts.delete(k);let entry=attempts.get(key);if(!entry){if(attempts.size>=10000)throw new AuthError('请求过多，请稍后重试。',429);entry={count:0,until:now+(kind==='register'?3600000:900000)};attempts.set(key,entry);}if(++entry.count>(kind==='register'?60:kind.endsWith('-ip')?300:30))throw new AuthError('尝试次数过多，请稍后重试。',429);}
  const server=http.createServer(async(req,res)=>{
@@ -71,11 +71,11 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
     if(url.pathname==='/api/ai/status'&&req.method==='GET')return json(await ai.health({refresh:url.searchParams.get('refresh')==='1'}));
     if(url.pathname==='/api/ai/rooms'&&req.method==='POST'){
      throttle(req,'ai-create',user.id);const [humanDeck,botDeck]=await Promise.all([collections.battleDeck(user.id,body.deckId),collections.battleDeck(user.id,body.aiDeckId)]);
-     return json(ai.create(player,humanDeck,botDeck,{engine:body.aiEngine??'qwen'}),201);
+     return json(ai.create(player,humanDeck,botDeck,{engine:body.aiEngine??'qwen',...(body.aiSpeed!==undefined?{speed:body.aiSpeed}:{})}),201);
     }
     if(url.pathname==='/api/rooms/current'&&req.method==='GET')return json({room:rooms.current(player)});
     if(url.pathname==='/api/rooms'&&req.method==='POST')return json(rooms.create(player),201);
-    const match=url.pathname.match(/^\/api\/rooms\/(\d{6})\/(join|state|deck|initiative|action|choice|cancel|ai-resume)$/);
+    const match=url.pathname.match(/^\/api\/rooms\/(\d{6})\/(join|state|deck|initiative|action|choice|cancel|ai-resume|ai-speed)$/);
     if(!match)return json({error:'接口不存在。'},404);
     const [,code,command]=match;
     if(command==='join'&&req.method==='POST')return json(rooms.join(code,player));
@@ -95,6 +95,7 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
     else if(command==='choice')rooms.answer(r,seat,body.id,body.answer);
     else if(command==='cancel')rooms.cancel(r,seat);
     else if(command==='ai-resume'){throttle(req,'ai-resume',user.id);ai.resume(r,seat);}
+    else if(command==='ai-speed'){ai.setSpeed(r,seat,body.speed);}
     else return json({error:'请求方式无效。'},405);
     return json({ok:true});
    }
@@ -107,7 +108,7 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
  server.requestTimeout=30000;server.authReady=Promise.all([users.ready,collections.ready,battles.ready]);server.once('close',()=>{ai.close();for(const r of rooms.rooms.values())if(r.recordingId){rooms.flushRecordings(r);battles.interrupt(r.recordingId);r.journal=null;}users.close();});return server;
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- const port=Number(process.env.PORT||process.argv[2]||4173),server=createGameServer();
+ const port=Number(process.env.PORT||process.argv[2]||4173),server=createGameServer(undefined,{aiDefaultSpeed:process.env.AI_SPEED||'normal'});
  server.on('error',e=>{console.error(e.message);process.exitCode=1;});
  try{await server.authReady;server.listen(port,'127.0.0.1',()=>console.log(`ROOM_SERVER_READY ${server.address().port}`));}catch(e){console.error('数据存储初始化失败：'+e.message);process.exitCode=1;}
  for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{server.closeAllConnections();server.close(()=>process.exit(0));});

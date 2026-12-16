@@ -23,6 +23,11 @@ def validate_config(c):
             raise ValueError('multi_deck requires decks to be a list of at least 2 unique non-empty deck IDs')
     elif c.get('decks')!=list(DECK_IDS):
         raise ValueError('Stage one fixes decks to festival and gholdengo')
+    if 'learner_decks' in c and c['learner_decks'] is not None:
+        ldecks=c['learner_decks']
+        if (not isinstance(ldecks,list) or not ldecks or len(set(ldecks))!=len(ldecks)
+                or any(not isinstance(d,str) or not d.strip() or d not in c['decks'] for d in ldecks)):
+            raise ValueError('learner_decks must be a non-empty unique list of deck IDs within decks')
     ranges={'seed':(0,2**31-1),'threads':(1,8),'envs':(1,8),'max_steps':(8,100000),
             'max_turns':(1,10000),'total_steps':(1,100000000),'rollout_steps':(2,65536),
             'hidden':(32,1024),'embedding':(8,128),'epochs':(1,20),'minibatch_size':(2,4096),

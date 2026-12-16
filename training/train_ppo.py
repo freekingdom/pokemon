@@ -24,8 +24,8 @@ from .rl.root_resources import (
     ARMS, RootResourceCollector, RootResourceEncoder, RootResourceSession, summarize_root_resources,
 )
 from .rl.self_play import (
-    OpponentPool, SelfPlayCollector, evaluate_head_to_head, mixed_lineup, parse_decks, parse_opponent_mix,
-    resolve_mirror_ratio, summarize_by_opponent,
+    OpponentPool, SelfPlayCollector, evaluate_head_to_head, mixed_lineup, parse_decks, parse_learner_decks,
+    parse_opponent_mix, resolve_mirror_ratio, summarize_by_opponent,
 )
 from .rl.session import PolicySession
 from .rl.teacher import TeacherClient, teacher_fingerprint
@@ -76,6 +76,8 @@ def main(argv=None):
     parser.add_argument('--self-play-deterministic',action='store_true',help='use argmax for self-play opponent')
     parser.add_argument('--decks',type=str,
                         help='comma-separated preset deck IDs for a new run (default: preset-festival,preset-gholdengo)')
+    parser.add_argument('--learner-decks',type=str,
+                        help='optional comma-separated subset of --decks for learner specialization (e.g. preset-gholdengo); opponent still covers all --decks')
     parser.add_argument('--eval-games-per-case',type=int,
                         help='override eval_games_per_case for a new run (e.g. 1 for 4-deck runs)')
     parser.add_argument('--include-mirrors',action='store_true',
@@ -88,7 +90,8 @@ def main(argv=None):
     if args.include_mirrors and args.mirror_ratio is not None and args.mirror_ratio==0.0:
         parser.error('cannot combine --include-mirrors with --mirror-ratio 0')
     if args.resume and (args.config or args.cancel_credit or args.lr is not None or args.lr_end is not None
-                        or args.gamma is not None or args.opponent_mix or args.decks or args.eval_games_per_case is not None
+                        or args.gamma is not None or args.opponent_mix or args.decks or args.learner_decks
+                        or args.eval_games_per_case is not None
                         or args.include_mirrors or args.mirror_ratio is not None
                         or args.self_play_pool_size is not None or args.self_play_snapshot_every is not None
                         or args.self_play_latest_prob is not None or args.self_play_deterministic):
@@ -98,6 +101,8 @@ def main(argv=None):
         parsed_decks=list(parse_decks(args.decks))
         cfg['decks']=parsed_decks
         cfg['multi_deck']=parsed_decks!=list(DECK_IDS)
+    if args.learner_decks:
+        cfg['learner_decks']=list(parse_learner_decks(args.learner_decks,cfg['decks']))
     if args.eval_games_per_case is not None:
         cfg['eval_games_per_case']=args.eval_games_per_case
     if args.cancel_credit:
@@ -146,9 +151,12 @@ def main(argv=None):
         validate_config(cfg)
         valid_deck_ids=[d['id'] for d in catalog.get('decks',[])]
         active_decks=parse_decks(cfg['decks'],valid_decks=valid_deck_ids)
+        active_learner_decks=parse_learner_decks(cfg.get('learner_decks'),active_decks)
         use_self_play=bool(cfg.get('opponent_mix'))
         if cfg.get('multi_deck') and not use_self_play:
             raise ValueError('--decks (multi-deck) requires --opponent-mix')
+        if active_learner_decks!=active_decks and not use_self_play:
+            raise ValueError('--learner-decks subset specialization requires --opponent-mix')
         effective_mirror_ratio=resolve_mirror_ratio(cfg.get('include_mirrors',False),cfg.get('mirror_ratio'))
         if effective_mirror_ratio>0.0 and not use_self_play:
             raise ValueError('--include-mirrors / --mirror-ratio requires --opponent-mix')
@@ -172,8 +180,9 @@ def main(argv=None):
             shapes=[]
             check_mix=parse_opponent_mix(cfg['opponent_mix']) if use_self_play else {'fallback':1.0}
             for index in range(8):
-                spec=(mixed_lineup(index,cfg['seed'],check_mix,mirror_ratio=effective_mirror_ratio,decks=active_decks)
-                      if active_decks!=DECK_IDS else lineup(index,cfg['seed']))
+                spec=(mixed_lineup(index,cfg['seed'],check_mix,mirror_ratio=effective_mirror_ratio,
+                                   decks=active_decks,learner_decks=active_learner_decks)
+                      if active_decks!=DECK_IDS or active_learner_decks!=active_decks else lineup(index,cfg['seed']))
                 p=env.reset(seed=spec['seed'],decks=spec['decks'],first=spec['first'])
                 encoded=encoder.encode(p,ChoiceController(p,allow_concede=cfg.get('allow_concede',True)))
                 model.act([encoded],device,deterministic=True)
@@ -193,6 +202,7 @@ def main(argv=None):
                               'learningRateDecaySteps':cfg.get('learning_rate_decay_steps'),
                               'gamma':cfg['gamma'],
                               'decks':list(active_decks),
+                              'learnerDecks':list(active_learner_decks),
                               'opponentMix':cfg.get('opponent_mix'),
                               'includeMirrors':effective_mirror_ratio>0.0,
                               'mirrorRatio':effective_mirror_ratio,
@@ -362,7 +372,8 @@ def main(argv=None):
                                                metadata={'checkpointSteps':progress['steps'],'policy':'checkpoint',
                                                          'rootResourceArm':arm},
                                                session_factory=RootResourceSession if arm else PolicySession,
-                                               decks=active_decks)
+                                               include_mirrors=effective_mirror_ratio>0.0,
+                                               decks=active_decks,learner_decks=active_learner_decks)
                         h2h_summary=None
                         if pool is not None and pool.anchor is not None:
                             anchor_name,anchor_model=pool.anchor
@@ -370,7 +381,8 @@ def main(argv=None):
                                 evaluation_env,encoder,model,cfg,encoder,anchor_model,cfg,
                                 games_per_case=cfg['eval_games_per_case'],device=device,
                                 deterministic=True,opponent_label=f'anchor:{anchor_name}',
-                                decks=active_decks,
+                                include_mirrors=effective_mirror_ratio>0.0,
+                                decks=active_decks,learner_decks=active_learner_decks,
                             )
                             atomic_json(output/'evaluations'/f"{progress['steps']:09d}-vs-anchor.json",h2h_det)
                             h2h_summary=h2h_det['summary']

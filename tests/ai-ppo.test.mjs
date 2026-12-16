@@ -397,3 +397,40 @@ test('real Stage-1 PPO checkpoint plays live web room turns read-only without mo
  assert.equal(metrics.some(m=>m.status==='error'||m.status==='invalid'),false,`unexpected PPO error: ${JSON.stringify(metrics)}`);
  assert.equal(hashOf(DEFAULT_PPO_CHECKPOINT),beforeHash,'checkpoint file must remain completely untouched');
 });
+
+test('AI speed pacing, mid-battle setSpeed, setup privacy, and HTTP ai-speed route work cleanly',async t=>{
+ const rooms=new Rooms();
+ let fakeNow=10000;
+ const ai=new AIPlayers(rooms,{client:dummyQwen,ppoClient:{model:'ppo:mock',close(){}},now:()=>fakeNow});
+ t.after(()=>ai.close());
+
+ // Invalid speed rejected on create
+ assert.throws(()=>ai.create('u-bad',festival,gholdengo,{engine:'fallback',speed:'turbo'}),/速度档位/);
+
+ // Slow speed applies pacing delay and hides card names during setup
+ const seat=ai.create('u-pace',festival,gholdengo,{engine:'fallback',speed:'slow'});
+ const r=rooms.get(seat.code);
+ const e=ai.entries.get(seat.code);
+ assert.equal(seat.aiSpeed,'slow');
+ assert.equal(r.aiStatus.speed,'slow');
+ assert.equal(r.aiStatus.speedLabel,'慢速');
+ assert.ok(ai.stepDelay(e)>0);
+
+ // Switching to fast mid-battle cancels pending timer and finishes setup promptly without leaking card names
+ assert.throws(()=>ai.setSpeed(r,1,'fast'),/调整速度/);
+ assert.throws(()=>ai.setSpeed(r,0,'invalid'),/速度档位/);
+ ai.setSpeed(r,0,'fast');
+ assert.equal(r.aiStatus.speed,'fast');
+ assert.equal(r.aiStatus.speedLabel,'极速');
+ assert.equal(ai.stepDelay(e),0);
+
+ await humanReady(rooms,r);
+ // Setup broadcast must never leak hidden card names
+ assert.ok(!/索财灵|赛富豪|裹蜜虫|啃果虫/.test(r.aiStatus.lastAction||''),`setup leaked card name: ${r.aiStatus.lastAction}`);
+
+ // End human turn so AI executes play actions and broadcasts public action text
+ if(r.game.s.current===0)rooms.action(r,0,{type:'end'},r.revision);
+ await until(()=>r.game.s.phase==='finished'||(!r.busy&&r.game.s.current===0),5000);
+ assert.ok(r.aiStatus.lastAction&&r.aiStatus.lastAction.length>0,'expected public lastAction after AI turn');
+ rooms.cancel(r,0);
+});

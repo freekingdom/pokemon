@@ -867,6 +867,647 @@ test('Regression: shared planEnergyPayment makes retreat preview and TrainingEnv
  assert.deepEqual(orderB, ['b']);
 });
 
+test('Regression Batch 1.1: copy & nightJoker (incl. copy->nightJoker chain) resolve accurately across all teacher paths without mutating state', () => {
+ // 1) Active N's Zoroark ex (1 Dark) + benched N's Reshiram: 2nd Dark unlocks Night Joker -> prioritizes Zoroark over Zorua.
+ const stAttach = makeState({
+  turn: 6,
+  current: 0,
+  p0: {
+   deckId: 'preset-n-zoroark',
+   active: makeMon('0-zo', ['nZorua', 'nZoroark'], {energies: ['dark']}),
+   bench: [
+    makeMon('0-re', ['nReshiram']),
+    makeMon('0-za', ['nZorua']),
+   ],
+   hand: [{key: 'dark', id: 'h-d'}],
+   deck: [{key: 'dark', id: 'd-1'}],
+  },
+  p1: {
+   active: makeMon('1-act', ['charmander']),
+  },
+ });
+ const snapAttach = JSON.stringify(stAttach);
+ const gAttach = new Game(stAttach);
+ const attachRanked = rankTeacherActions(gAttach, 0, [{type: 'end'}, {type: 'play', id: 'h-d'}]);
+ assert.equal(attachRanked[0].action.id, 'h-d', '2nd Dark energy unlocking Night Joker must rank above end');
+ assert.ok(attachRanked[0].score >= 195, `Expected high attach score for Night Joker unlock, got ${attachRanked[0].score}`);
+ const attachAns = teacherAnswer(gAttach, 0, {
+  title: '将基本恶能量附着给哪只宝可梦？',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: gAttach.p(0).active, label: 'N的索罗亚克ex'},
+   {id: 'o1', mon: gAttach.p(0).bench[1], label: 'N的索罗亚'},
+  ],
+ }, {action: {type: 'play', id: 'h-d'}, cardId: 'h-d'});
+ assert.deepEqual(attachAns, ['o0'], '2nd Dark energy must go to N Zoroark ex (170 dmg) instead of N Zorua (20 dmg)');
+ assert.equal(JSON.stringify(gAttach.s), snapAttach, 'Night Joker evaluation must never mutate Game state');
+
+ // 2) Damaged active N's Zoroark ex (130 dmg, 2 Dark) + benched N's Reshiram (rage20 = 260 dmg): must NOT retreat!
+ const stNoRetreat = makeState({
+  turn: 15,
+  current: 0,
+  p0: {
+   deckId: 'preset-n-zoroark',
+   active: makeMon('0-zo', ['nZorua', 'nZoroark'], {energies: ['dark', 'dark'], damage: 130}),
+   bench: [
+    makeMon('0-re', ['nReshiram']),
+    makeMon('0-da', ['nDarumaka', 'nDarmanitan'], {energies: ['dark', 'dark']}),
+   ],
+  },
+  p1: {
+   active: makeMon('1-act', ['gimmighoul', 'gholdengo']), // 260 HP -> KO by rage20!
+   prizeCount: 4,
+  },
+ });
+ const gNoRetreat = new Game(stNoRetreat);
+ const noRetRanked = rankTeacherActions(gNoRetreat, 0, [
+  {type: 'end'},
+  {type: 'retreat'},
+  {type: 'attack', id: '0-zo', index: 0, nightId: '0-re/0'},
+  {type: 'attack', id: '0-zo', index: 0, nightId: '0-re/1'},
+ ]);
+ assert.equal(noRetRanked[0].action.type, 'attack', 'Active N Zoroark ex with 260-dmg Night Joker KO must attack, not retreat');
+ assert.equal(noRetRanked[0].action.nightId, '0-re/0', 'Must pick 260-dmg rage20 KO over 170-dmg pureFlame');
+
+ // 3) Full copy -> nightJoker chain: Mew ex (3 energies + benched N's Reshiram) facing opponent N's Zoroark ex!
+ const stChain = makeState({
+  turn: 8,
+  current: 0,
+  p0: {
+   deckId: 'preset-n-zoroark',
+   active: makeMon('0-mew', ['mew'], {energies: ['dark', 'dark', 'dark']}),
+   bench: [
+    makeMon('0-za', ['nZorua']),
+    makeMon('0-re', ['nReshiram']),
+   ],
+   prizeCount: 1,
+  },
+  p1: {
+   deckId: 'preset-n-zoroark',
+   active: makeMon('1-zo', ['nZorua', 'nZoroark'], {damage: 120}), // 160 HP left -> 170 pureFlame wins!
+   prizeCount: 4,
+  },
+ });
+ const snapChain = JSON.stringify(stChain);
+ const gChain = new Game(stChain);
+ const chainRanked = rankTeacherActions(gChain, 0, [
+  {type: 'end'},
+  {type: 'retreat'},
+  {type: 'attack', id: '0-mew', index: 0, copyIndex: 0},
+ ]);
+ assert.equal(chainRanked[0].action.type, 'attack', 'Mew ex copying Night Joker with benched N Reshiram must see game-winning KO');
+ assert.ok(chainRanked[0].score >= 950, `Expected game-winning attack score >= 950, got ${chainRanked[0].score}`);
+ assert.equal(JSON.stringify(gChain.s), snapChain, 'copy -> nightJoker chain must not mutate state');
+
+ // Interactive Night Joker choice under TrainingEnv remapped o0/o1 option ids must choose pureFlame (170) over scratch (20).
+ const nightChoiceSpec = {
+  title: '暗夜王牌：选择自己备战N的宝可梦的招式',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: gChain.p(0).bench[0], label: 'N的索罗亚 · 抓'},
+   {id: 'o1', mon: gChain.p(0).bench[1], label: 'N的莱希拉姆 · 力量愤怒'},
+   {id: 'o2', mon: gChain.p(0).bench[1], label: 'N的莱希拉姆 · 纯真火焰'},
+  ],
+ };
+ assert.deepEqual(
+  teacherAnswer(gChain, 0, nightChoiceSpec, {action: {type: 'attack', id: '0-mew', index: 0, copyIndex: 0}}),
+  ['o2'],
+  'Interactive copy -> nightJoker choice must pick winning 170-dmg 纯真火焰 (o2)',
+ );
+});
+
+test('Regression Batch 1.2: structured non-hand energy resolution (Jolt Charge, Crispin, Sada, unknown color)', () => {
+ // 1) Jolt Charge with EMPTY hand: must attach Lightning to benched Iron Hands ex, NEVER already-ready 30-HP Joltik!
+ const stJolt = makeState({
+  turn: 4,
+  current: 0,
+  p0: {
+   deckId: 'preset-joltik',
+   active: makeMon('0-jo', ['joltik'], {energies: ['lightning']}),
+   bench: [
+    makeMon('0-ih', ['ironHands']),
+    makeMon('0-pk', ['pikachu']),
+   ],
+   hand: [],
+  },
+  p1: {
+   active: makeMon('1-act', ['charmander']),
+  },
+ });
+ const gJolt = new Game(stJolt);
+ const joltSpec = {
+  title: '电电充能：将基本雷能量附着给哪只宝可梦？',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: gJolt.p(0).active, label: '电电虫'},
+   {id: 'o1', mon: gJolt.p(0).bench[0], label: '铁臂膀ex'},
+   {id: 'o2', mon: gJolt.p(0).bench[1], label: '皮卡丘ex'},
+  ],
+ };
+ const joltCtx = {
+  action: {type: 'attack', id: '0-jo', index: 0},
+  selections: [
+   {title: '电电充能：选择最多2张基本草能量', cards: ['grass'], targets: []},
+   {title: '电电充能：选择最多2张基本雷能量', cards: ['lightning', 'lightning'], targets: []},
+   {title: '电电充能：将基本草能量附着给哪只宝可梦？', cards: ['pikachu'], targets: [{id: '0-pk', cardKey: 'pikachu'}]},
+  ],
+ };
+ const joltPick = teacherAnswer(gJolt, 0, joltSpec, joltCtx);
+ assert.notEqual(joltPick[0], 'o0', 'Jolt Charge must NEVER dump deck energy onto already-ready 30-HP Joltik');
+
+ // 2) Crispin structured selections: picked [grass, lightning], put grass in hand -> remaining lightning must target Iron Hands / Pikachu (not Joltik).
+ const crispinSpec = {
+  title: '赤松：将剩余的能量附着给哪只宝可梦？',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: gJolt.p(0).active, label: '电电虫'},
+   {id: 'o1', mon: gJolt.p(0).bench[0], label: '铁臂膀ex'},
+  ],
+ };
+ const crispinCtx = {
+  action: {type: 'play', id: 'h-cr'},
+  cardKey: 'crispin',
+  selections: [
+   {title: '赤松：选择最多2张属性各不相同的基本能量', cards: ['grass', 'lightning'], targets: []},
+   {title: '赤松：选择1张能量加入手牌', cards: ['grass'], targets: []},
+  ],
+ };
+ assert.deepEqual(teacherAnswer(gJolt, 0, crispinSpec, crispinCtx), ['o1'], 'Crispin must resolve remaining lightning from selections and attach to Iron Hands ex');
+
+ // 3) Unknown energy color prompt: must preserve uncertainty and still avoid dumping onto already-ready Joltik.
+ const unknownSpec = {
+  title: '特殊效果：将能量附着给哪只宝可梦？',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: gJolt.p(0).active, label: '电电虫'},
+   {id: 'o1', mon: gJolt.p(0).bench[0], label: '铁臂膀ex'},
+  ],
+ };
+ assert.deepEqual(teacherAnswer(gJolt, 0, unknownSpec, {selections: []}), ['o1'], 'Unknown-color attach must not fall back to ready-mon bias');
+
+ // 4) Sada multi-target selection (min=1, max=2) must select BOTH Ancient Pokemon, and step 2 picks the exact missing color per target!
+ const stSada = makeState({
+  turn: 5,
+  current: 0,
+  p0: {
+   deckId: 'preset-raging-bolt',
+   active: makeMon('0-rb1', ['ragingBolt'], {energies: ['lightning']}), // needs Fighting!
+   bench: [makeMon('0-rb2', ['ragingBoltPlain'], {energies: ['fighting']})], // needs Lightning!
+   discard: [{key: 'lightning', id: 'disc-l'}, {key: 'fighting', id: 'disc-f'}],
+  },
+  p1: {active: makeMon('1-act', ['gimmighoul', 'gholdengo'])},
+ });
+ const gSada = new Game(stSada);
+ const sadaMonSpec = {
+  title: '奥琳博士的气魄：选择最多2只不同的古代宝可梦',
+  min: 1,
+  max: 2,
+  options: [
+   {id: 'o0', mon: gSada.p(0).active, label: '猛雷鼓ex'},
+   {id: 'o1', mon: gSada.p(0).bench[0], label: '猛雷鼓'},
+  ],
+ };
+ const sadaMons = teacherAnswer(gSada, 0, sadaMonSpec, {cardKey: 'sada', selections: []});
+ assert.equal(sadaMons.length, 2, 'Sada must pick up to 2 Ancient Pokemon when 2 discard energies are available');
+
+ const sadaEnergySpec = {
+  title: '奥琳博士的气魄：给猛雷鼓ex选择1张弃牌区基本能量',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', card: {key: 'fighting', id: 'disc-f'}, label: '基本斗能量'},
+   {id: 'o1', card: {key: 'lightning', id: 'disc-l'}, label: '基本雷能量'},
+  ],
+ };
+ const sadaEnergyPick = teacherAnswer(gSada, 0, sadaEnergySpec, {
+  cardKey: 'sada',
+  selections: [{title: sadaMonSpec.title, cards: ['ragingBolt', 'ragingBoltPlain'], targets: [{id: '0-rb1', cardKey: 'ragingBolt'}, {id: '0-rb2', cardKey: 'ragingBoltPlain'}]}],
+ });
+ assert.deepEqual(sadaEnergyPick, ['o0'], 'Sada step 2 must attach Fighting (o0) to Lightning-holding Raging Bolt ex to unlock Bellowing Thunder');
+});
+
+test('Regression Batch 1.3: attack target selection respects Tera/Shaymin protection, KO priority, counter placement, and self-recoil', () => {
+ // 1) Land Thunder (90 dmg): active Fan Rotom (70 HP, KO) vs benched Tera Ogerpon (0 dmg protected!) -> MUST target Fan Rotom!
+ const stBolt = makeState({
+  turn: 14,
+  current: 1,
+  p0: {
+   deckId: 'preset-raging-bolt',
+   active: makeMon('0-rotom', ['fanRotom95']), // 70 HP -> KO!
+   bench: [
+    makeMon('0-og', ['ogerpon']), // Tera -> 0 bench damage!
+    makeMon('0-la', ['latias']), // 210 HP -> 90 dmg, no KO
+   ],
+  },
+  p1: {
+   deckId: 'preset-raging-bolt',
+   active: makeMon('1-rbp', ['ragingBoltPlain'], {energies: ['fighting', 'lightning', 'grass']}),
+  },
+ });
+ const gBolt = new Game(stBolt);
+ const boltSpec = {
+  title: '落雷风暴：选择对手的1只宝可梦',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: gBolt.p(0).active, label: '旋转洛托姆', hint: '对方战斗场 · 90伤害 · HP 70 → 0（昏厥）'},
+   {id: 'o1', mon: gBolt.p(0).bench[0], label: '厄诡椪 碧草面具ex', hint: '对方备战区 1 · 0伤害 · HP 210 → 210'},
+   {id: 'o2', mon: gBolt.p(0).bench[1], label: '拉帝亚斯ex', hint: '对方备战区 2 · 90伤害 · HP 210 → 120'},
+  ],
+ };
+ assert.deepEqual(
+  teacherAnswer(gBolt, 1, boltSpec, {action: {type: 'attack', id: '1-rbp', index: 0}}),
+  ['o0'],
+  'Land Thunder must target KO-able active Fan Rotom instead of 0-damage Tera bench Ogerpon',
+ );
+
+ // 2) Phantom Dive bench counter placement must NOT be hijacked by numeric-choice regex, must avoid protectedEffect bench, and must not overkill!
+ const stPhantom = makeState({
+  turn: 8,
+  current: 0,
+  p0: {
+   deckId: 'preset-dragapult',
+   active: makeMon('0-dp', ['dreepy', 'drakloak', 'dragapult'], {energies: ['psychic', 'fire']}),
+  },
+  p1: {
+   active: makeMon('1-act', ['gimmighoul', 'gholdengo']),
+   bench: [
+    makeMon('1-prot', ['gimmighoul'], {energies: ['mist']}), // protectedEffect = true!
+    makeMon('1-ko', ['grookey'], {damage: 40}), // 70 HP, 30 left -> 3 counters KO!
+   ],
+  },
+ });
+ const gPhantom = new Game(stPhantom);
+ const phantomTargetSpec = {
+  title: '幻影潜袭：选择放置伤害指示物的备战目标（还剩6个）',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: gPhantom.p(1).bench[0], label: '索财灵'},
+   {id: 'o1', mon: gPhantom.p(1).bench[1], label: '敲音猴'},
+  ],
+ };
+ assert.deepEqual(
+  teacherAnswer(gPhantom, 0, phantomTargetSpec, {action: {type: 'attack', id: '0-dp', index: 1}}),
+  ['o1'],
+  'Phantom Dive must skip Mist-protected bench target (o0) and target KO-able Grookey (o1)',
+ );
+
+ const phantomCountSpec = {
+  title: '幻影潜袭：向敲音猴分配几个？',
+  min: 1,
+  max: 1,
+  options: [1, 2, 3, 4, 5, 6].map((n, i) => ({id: `o${i}`, label: `${n}个伤害指示物（${n * 10}HP）`, value: n})),
+ };
+ assert.deepEqual(
+  teacherAnswer(gPhantom, 0, phantomCountSpec, {
+   action: {type: 'attack', id: '0-dp', index: 1},
+   selections: [{title: phantomTargetSpec.title, cards: ['grookey'], targets: [{id: '1-ko', cardKey: 'grookey'}]}],
+  }),
+  ['o2'],
+  'Phantom Dive count selection should place exact 3 counters (o2) to KO 30-HP Grookey instead of wasting all 6',
+ );
+
+ // 3) Adrena-Brain source selection ("移动伤害指示物") must NOT be hijacked by numeric-choice regex!
+ const stAdrena = makeState({
+  turn: 6,
+  current: 0,
+  p0: {
+   active: makeMon('0-a', ['munkidori95'], {energies: ['dark'], damage: 10}),
+   bench: [makeMon('0-b', ['nZorua', 'nZoroark'], {damage: 60})],
+  },
+  p1: {active: makeMon('1-act', ['charmander'])},
+ });
+ const gAdrena = new Game(stAdrena);
+ const adrenaSrcSpec = {
+  title: '亢奋脑力：从哪只己方宝可梦移动伤害指示物？',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: gAdrena.p(0).active, label: '愿增猿'},
+   {id: 'o1', mon: gAdrena.p(0).bench[0], label: 'N的索罗亚克ex'},
+  ],
+ };
+ assert.deepEqual(teacherAnswer(gAdrena, 0, adrenaSrcSpec, {action: {type: 'ability', id: '0-a'}}), ['o1'], 'Adrena-Brain must pick 60-dmg Zoroark (o1) over 10-dmg Munkidori (o0)');
+});
+
+test('Regression Batch 1.4: end-to-end Sada order sync, Phantom Dive multi-step counters, and burnSelf empty-bench tie guard', async () => {
+ // Helper mirroring TrainingEnv's exact choice remapping & context.selections recording!
+ async function runActionWithEnvChoices(g, seat, action) {
+  const ctx = {
+   seat,
+   action,
+   selections: [],
+   cardId: action.type === 'play' ? action.id : null,
+   cardKey: g.p(seat).hand.find(c => c.id === action.id)?.key
+    || [g.p(seat).active, ...g.p(seat).bench].find(m => m?.id === action.id)?.stack.at(-1).key,
+  };
+  await g.act(action, async spec => {
+   const ordered = [...spec.options];
+   if (!spec.view && !spec.hidden && ordered.every(o => o.card?.key && !o.mon)) {
+    ordered.sort((a, b) => a.card.key.localeCompare(b.card.key) || a.id.localeCompare(b.id));
+   }
+   const mappedSpec = {
+    ...spec,
+    options: ordered.map((o, i) => (spec.hidden ? {id: `o${i}`, card: {hidden: true}} : {...structuredClone(o), id: `o${i}`})),
+   };
+   const picked = teacherAnswer(g, spec.owner, mappedSpec, spec.owner === seat ? ctx : undefined);
+   const answer = picked.map(id => ordered[Number(id.slice(1))].id);
+   if (!spec.hidden && spec.owner === seat) {
+    // Exact TrainingEnv line 120-121 semantics: d.ordered.filter(o => answer.includes(o.id))
+    const selected = ordered.filter(o => answer.includes(o.id));
+    ctx.selections.push({
+     title: spec.title,
+     cards: selected.filter(o => o.card && !o.card.hidden).map(o => o.card.key),
+     targets: selected.filter(o => o.mon).map(o => ({id: o.mon.id, cardKey: o.mon.stack.at(-1).key})),
+    });
+   }
+   return answer;
+  });
+ }
+
+ // 1) End-to-end Sada with TWO same-name Raging Bolt ex where bench (o1) outranks active (o0) or vice-versa:
+ //    active has Fighting (needs Lightning), bench has Lightning (needs Fighting).
+ //    Even if teacher ranks active vs bench in opposite order to spec.options, both MUST get their missing color!
+ const stSadaE2E = makeState({
+  turn: 5,
+  current: 0,
+  p0: {
+   deckId: 'preset-raging-bolt',
+   // Active already has Fighting (needs Lightning), Bench has Lightning (needs Fighting).
+   // Put Fighting-holding mon on bench? Wait: in engine inPlay(p) is [active, ...bench], so active is o0, bench is o1.
+   // Give bench mon higher attach score? Make bench active-swap unlock or give bench Fighting and active Lightning,
+   // AND give active a second energy so bench (1->0 gap) outranks active (already 0 gap or different score)!
+   // Specifically: active has ['fighting'] (gap 1 -> 0 with lightning), bench has ['lightning'] (gap 1 -> 0 with fighting).
+   // Add 2 more energies to bench so both need opposite colors, and test BOTH orientations (o0=F/o1=L AND o0=L/o1=F)!
+   active: makeMon('0-rb-a', ['ragingBolt'], {energies: ['fighting', 'grass']}), // needs Lightning; active -> higher score than bench
+   bench: [makeMon('0-rb-b', ['ragingBolt'], {energies: ['lightning']})], // needs Fighting
+   hand: [{key: 'sada', id: 'h-sada'}],
+   discard: [{key: 'fighting', id: 'd-f'}, {key: 'lightning', id: 'd-l'}],
+   deck: [{key: 'grass', id: 'dk-1'}, {key: 'grass', id: 'dk-2'}, {key: 'grass', id: 'dk-3'}],
+  },
+  p1: {active: makeMon('1-act', ['gimmighoul', 'gholdengo'])},
+ });
+ // Also test the reverse-ranked case where bench (o1) outranks active (o0) so ranked order is [o1, o0]!
+ const stSadaReverse = makeState({
+  turn: 5,
+  current: 0,
+  p0: {
+   deckId: 'preset-raging-bolt',
+   // Active has Fighting + Grass (already has Fighting, needs Lightning); Bench has Lightning (needs Fighting).
+   // Make bench outrank active by giving active 0 energy (gap 2->1) and bench 1 Lightning (gap 1->0 -> higher score!),
+   // wait: to reproduce exact F+F / L+L bug, give o0 (active) ['fighting'] with tool? No, give o0 (active) ['fighting']
+   // and o1 (bench) ['lightning'] — wait: active gets +20, so to make o1 outrank o0 while BOTH have 1 color:
+   // Put o0 (active) = ragingBoltPlain(['fighting']) (max 130 dmg) and o1 (bench) = ragingBolt(['lightning']) (bellowingThunder 210+ dmg -> higher threat -> o1 outranks o0!!).
+   // Even better, two identical-name ragingBolt where o0 (active) has ['fighting'] (needs L) and o1 (bench) has ['lightning'] + canSwitchToBenchNow:
+   // Actually with two same-name ragingBolt, let's test BOTH: same-name (active=F, bench=L) AND reverse-ranked (active=ragingBoltPlain[F], bench=ragingBolt[L])!
+   active: makeMon('0-rb-act', ['ragingBoltPlain'], {energies: ['fighting']}), // o0: 130 dmg, needs L
+   bench: [makeMon('0-rb-ben', ['ragingBolt'], {energies: ['lightning'], tool: 'balloon'}), makeMon('0-og', ['ogerpon'], {energies: ['grass', 'grass', 'grass']})], // o1: 280 dmg, outranks o0!
+   hand: [{key: 'sada', id: 'h-sada'}],
+   discard: [{key: 'fighting', id: 'd-f'}, {key: 'lightning', id: 'd-l'}],
+   deck: [{key: 'grass', id: 'dk-1'}, {key: 'grass', id: 'dk-2'}, {key: 'grass', id: 'dk-3'}],
+  },
+  p1: {active: makeMon('1-act', ['gimmighoul', 'gholdengo'])},
+ });
+ // Same-name reversed-rank Sada: BOTH are named 猛雷鼓ex, active (o0) is attackBlocked so bench (o1) strictly outranks o0!
+ const blockedActive = makeMon('0-rb-blk', ['ragingBolt'], {energies: ['fighting'], tool: 'balloon'});
+ blockedActive.attackBlockedTurn = 5;
+ const stSadaSameNameReversed = makeState({
+  turn: 5,
+  current: 0,
+  p0: {
+   deckId: 'preset-raging-bolt',
+   active: blockedActive, // o0: 猛雷鼓ex (fighting, blocked -> lower score)
+   bench: [makeMon('0-rb-ben2', ['ragingBolt'], {energies: ['lightning']})], // o1: 猛雷鼓ex (lightning, higher score!)
+   hand: [{key: 'sada', id: 'h-sada'}],
+   discard: [{key: 'fighting', id: 'd-f'}, {key: 'lightning', id: 'd-l'}],
+   deck: [{key: 'grass', id: 'dk-1'}, {key: 'grass', id: 'dk-2'}, {key: 'grass', id: 'dk-3'}],
+  },
+  p1: {active: makeMon('1-act', ['gimmighoul', 'gholdengo'])},
+ });
+ for (const st of [stSadaE2E, stSadaReverse, stSadaSameNameReversed]) {
+  const g = new Game(st);
+  await runActionWithEnvChoices(g, 0, {type: 'play', id: 'h-sada'});
+  const actE = g.p(0).active.energies.map(e => e.key);
+  const benE = g.p(0).bench[0].energies.map(e => e.key);
+  assert.ok(actE.includes('fighting') && actE.includes('lightning'), `Active should have both F and L, got ${actE}`);
+  assert.ok(benE.includes('fighting') && benE.includes('lightning'), `Bench should have both F and L, got ${benE}`);
+ }
+
+ // 2) End-to-end Phantom Dive multi-step counter distribution: TWO 30-HP bench targets MUST both be KO'd (3 + 3, NOT 6 + 0)!
+ const stPhantomE2E = makeState({
+  turn: 8,
+  current: 0,
+  p0: {
+   deckId: 'preset-dragapult',
+   active: makeMon('0-dp', ['dreepy', 'drakloak', 'dragapult'], {energies: ['psychic', 'fire']}),
+   prizeCount: 6,
+  },
+  p1: {
+   active: makeMon('1-act', ['gimmighoul', 'gholdengo']), // 260 HP -> survives 200 dmg with 60 HP left
+   bench: [
+    makeMon('1-b0', ['grookey'], {damage: 40}), // 30 HP left
+    makeMon('1-b1', ['grookey'], {damage: 40}), // 30 HP left
+   ],
+   prizeCount: 6,
+  },
+ });
+ const gPh = new Game(stPhantomE2E);
+ await runActionWithEnvChoices(gPh, 0, {type: 'attack', id: '0-dp', index: 1});
+ assert.equal(gPh.p(1).bench.length, 0, 'Phantom Dive must distribute 3 + 3 counters to KO BOTH 30-HP bench Grookeys');
+ assert.equal(gPh.p(0).prizes.length, 4, 'Attacker must take 2 prizes from the double bench KO');
+
+ // 3) End-to-end burnSelf (Slither Wing) with empty bench: attacking directly causes a TIE, NOT a guaranteed win!
+ //    Teacher must bench the Basic Pokemon from hand FIRST (turning tie into clean win), and must NOT score direct attack >= 950!
+ const stRecoil = makeState({
+  turn: 10,
+  current: 0,
+  p0: {
+   deckId: 'preset-raging-bolt',
+   active: makeMon('0-sw', ['slitherWing'], {energies: ['fighting', 'fighting'], damage: 60}), // 80 HP left <= 90 recoil -> selfKO!
+   bench: [],
+   hand: [{key: 'hoothoot', id: 'h-hh'}],
+   prizeCount: 1,
+  },
+  p1: {
+   active: makeMon('1-act', ['charmander']), // 70 HP -> KO!
+   bench: [makeMon('1-ben', ['charmander'])],
+   prizeCount: 6,
+  },
+ });
+ // Confirm engine really resolves direct attack with empty bench as a TIE:
+ const gDirectTie = new Game(structuredClone(stRecoil));
+ await runActionWithEnvChoices(gDirectTie, 0, {type: 'attack', id: '0-sw', index: 1});
+ assert.equal(gDirectTie.s.winner, 'tie', 'Engine resolves self-KO with empty bench + last prize as tie');
+
+ // Confirm teacher does NOT mark direct attack as 950 game-winning and plays Basic to bench first!
+ const gRecoil = new Game(structuredClone(stRecoil));
+ const recoilRanked = rankTeacherActions(gRecoil, 0, [
+  {type: 'end'},
+  {type: 'play', id: 'h-hh'},
+  {type: 'attack', id: '0-sw', index: 1},
+ ]);
+ const atkEntry = recoilRanked.find(r => r.action.type === 'attack');
+ assert.ok(atkEntry.score < 0, `Empty-bench self-KO tie must NOT be scored as guaranteed win, got ${atkEntry.score}`);
+ assert.equal(recoilRanked[0].action.id, 'h-hh', 'Teacher must bench Hoothoot first before burnSelf');
+
+ // After benching Hoothoot, attack IS a guaranteed win (>= 950) and resolves to winner === 0!
+ await runActionWithEnvChoices(gRecoil, 0, {type: 'play', id: 'h-hh'});
+ const afterBenchRanked = rankTeacherActions(gRecoil, 0, [
+  {type: 'end'},
+  {type: 'attack', id: '0-sw', index: 1},
+ ]);
+ assert.ok(afterBenchRanked[0].score >= 950, `With bench backup, burnSelf IS a guaranteed win (>= 950), got ${afterBenchRanked[0].score}`);
+ await runActionWithEnvChoices(gRecoil, 0, {type: 'attack', id: '0-sw', index: 1});
+ assert.equal(gRecoil.s.winner, 0, 'Benching first turns Slither Wing burnSelf into a clean victory');
+
+ // 4) End-to-end Raging Bolt (50 HP left) + Land Thunder vs active Maractus (spikes 60 recoil) with empty bench:
+ //    4a) Bench has only Tera Ogerpon (0 bench damage) -> only Maractus can be hit -> KO triggers 60 spikes -> TIE!
+ //        Root action must NOT score >= 950; teacher benches Hoothoot first, then wins cleanly!
+ const stSpikesTie = makeState({
+  turn: 12,
+  current: 0,
+  p0: {
+   deckId: 'preset-raging-bolt',
+   active: makeMon('0-rbp', ['ragingBoltPlain'], {energies: ['lightning', 'fighting', 'grass'], damage: 80}), // 50 HP left <= 60 spikes!
+   bench: [],
+   hand: [{key: 'hoothoot', id: 'h-hh'}],
+   prizeCount: 1,
+  },
+  p1: {
+   active: makeMon('1-ma', ['maractus'], {damage: 30}), // 80 HP left -> KO by 90 dmg Land Thunder, triggers 60 spikes!
+   bench: [makeMon('1-og', ['ogerpon'])], // Tera -> 0 bench damage!
+   prizeCount: 6,
+  },
+ });
+ const gSpikesTie = new Game(structuredClone(stSpikesTie));
+ await runActionWithEnvChoices(gSpikesTie, 0, {type: 'attack', id: '0-rbp', index: 0});
+ assert.equal(gSpikesTie.s.winner, 'tie', 'Engine resolves Land Thunder KO on active Maractus with empty bench as tie');
+
+ const gSpikesFix = new Game(structuredClone(stSpikesTie));
+ const spikesRanked = rankTeacherActions(gSpikesFix, 0, [
+  {type: 'end'},
+  {type: 'play', id: 'h-hh'},
+  {type: 'attack', id: '0-rbp', index: 0},
+ ]);
+ const ltEntry = spikesRanked.find(r => r.action.type === 'attack');
+ assert.ok(ltEntry.score < 0, `Land Thunder into Maractus spikes empty-bench tie must NOT score as guaranteed win, got ${ltEntry.score}`);
+ assert.equal(spikesRanked[0].action.id, 'h-hh', 'Teacher must bench Hoothoot before Land Thunder into Maractus');
+ await runActionWithEnvChoices(gSpikesFix, 0, {type: 'play', id: 'h-hh'});
+ const spikesAfterBench = rankTeacherActions(gSpikesFix, 0, [{type: 'end'}, {type: 'attack', id: '0-rbp', index: 0}]);
+ assert.ok(spikesAfterBench[0].score >= 950, `With bench backup, Land Thunder KO on Maractus wins cleanly, got ${spikesAfterBench[0].score}`);
+ await runActionWithEnvChoices(gSpikesFix, 0, {type: 'attack', id: '0-rbp', index: 0});
+ assert.equal(gSpikesFix.s.winner, 0, 'Benching first turns Land Thunder vs Maractus into a clean victory');
+
+ //    4b) If opponent ALSO has a non-Tera KO-able bench target (Charmander 70 HP), Land Thunder IS a clean win
+ //        even with empty bench by sniping Charmander instead of active Maractus!
+ const stSpikesSnipeWin = makeState({
+  turn: 12,
+  current: 0,
+  p0: {
+   deckId: 'preset-raging-bolt',
+   active: makeMon('0-rbp', ['ragingBoltPlain'], {energies: ['lightning', 'fighting', 'grass'], damage: 80}), // 50 HP left
+   bench: [],
+   prizeCount: 1,
+  },
+  p1: {
+   active: makeMon('1-ma', ['maractus'], {damage: 30}), // spikes -> tie!
+   bench: [makeMon('1-ch', ['charmander'])], // 70 HP -> safe KO win!
+   prizeCount: 6,
+  },
+ });
+ const gSnipeWin = new Game(stSpikesSnipeWin);
+ const snipeRanked = rankTeacherActions(gSnipeWin, 0, [{type: 'end'}, {type: 'attack', id: '0-rbp', index: 0}]);
+ assert.ok(snipeRanked[0].score >= 950, `Safe bench KO avoids Maractus spikes and IS a guaranteed win, got ${snipeRanked[0].score}`);
+ await runActionWithEnvChoices(gSnipeWin, 0, {type: 'attack', id: '0-rbp', index: 0});
+ assert.equal(gSnipeWin.s.winner, 0, 'Land Thunder must snipe benched Charmander instead of active Maractus to win cleanly');
+});
+
+test('Regression Batch 2: soft thin-deck draw conservation avoids needless deckout while still drawing for outs when stuck', () => {
+ // 1) Thin deck (5 cards, no refill), comfortable hand (7 cards), attack ALREADY ready:
+ //    must attack instead of spinning Trade down to 3 cards.
+ const stConserve = makeState({
+  turn: 12,
+  current: 0,
+  p0: {
+   deckId: 'preset-n-zoroark',
+   active: makeMon('0-zo', ['nZorua', 'nZoroark'], {energies: ['dark', 'dark']}),
+   bench: [makeMon('0-re', ['nReshiram'])],
+   hand: Array.from({length: 7}, (_, i) => ({key: 'dark', id: `h-${i}`})),
+   deck: Array.from({length: 5}, (_, i) => ({key: 'dark', id: `d-${i}`})),
+   prizeCount: 4,
+  },
+  p1: {
+   active: makeMon('1-act', ['gimmighoul', 'gholdengo']),
+   prizeCount: 6,
+  },
+ });
+ const gConserve = new Game(stConserve);
+ const conserveRanked = rankTeacherActions(gConserve, 0, [
+  {type: 'end'},
+  {type: 'ability', id: '0-zo'},
+  {type: 'attack', id: '0-zo', index: 0, nightId: '0-re/1'},
+ ]);
+ assert.equal(conserveRanked[0].action.type, 'attack', 'With attack ready, comfortable hand, and thin deck, attack should beat non-essential Trade');
+
+ // 2) Thin deck (4 cards -> afterLen = 2) with NO playable attack and small hand (3 cards):
+ //    soft conservation must NOT hard-block drawing for outs!
+ const stDesperate = makeState({
+  turn: 12,
+  current: 0,
+  p0: {
+   deckId: 'preset-n-zoroark',
+   active: makeMon('0-zo', ['nZorua', 'nZoroark'], {energies: ['dark']}), // 1 energy short, no energy in hand!
+   bench: [makeMon('0-re', ['nReshiram'])],
+   hand: [{key: 'nZorua', id: 'h-0'}, {key: 'nCastle', id: 'h-1'}, {key: 'boss', id: 'h-2'}],
+   deck: Array.from({length: 4}, (_, i) => ({key: 'dark', id: `d-${i}`})),
+   prizeCount: 4,
+  },
+  p1: {
+   active: makeMon('1-act', ['gimmighoul', 'gholdengo']),
+   prizeCount: 2,
+  },
+ });
+ const gDesp = new Game(stDesperate);
+ const despRanked = rankTeacherActions(gDesp, 0, [
+  {type: 'end'},
+  {type: 'ability', id: '0-zo'},
+ ]);
+ assert.equal(despRanked[0].action.type, 'ability', 'When no attack is available on a 4-card deck, soft guard must still allow Trade to draw for outs');
+ assert.ok(despRanked[0].score > 0, `Expected positive Trade score when needing outs, got ${despRanked[0].score}`);
+
+ // 3) Empty deck (0 cards, cannot win this turn) with legal Iono refill in hand (7 cards -> puts 6 back, draws 4 -> 2 cards in deck!):
+ //    must play Iono BEFORE attacking so we survive next turn's draw step!
+ const stRefill = makeState({
+  turn: 16,
+  current: 0,
+  p0: {
+   deckId: 'preset-n-zoroark',
+   active: makeMon('0-zo', ['nZorua', 'nZoroark'], {energies: ['dark', 'dark']}),
+   bench: [makeMon('0-re', ['nReshiram'])],
+   hand: [{key: 'iono', id: 'h-iono'}, ...Array.from({length: 6}, (_, i) => ({key: 'dark', id: `h-${i}`}))],
+   deck: [],
+   prizeCount: 4,
+  },
+  p1: {
+   active: makeMon('1-act', ['gimmighoul', 'gholdengo']),
+   prizeCount: 6,
+  },
+ });
+ const gRefill = new Game(stRefill);
+ const refillRanked = rankTeacherActions(gRefill, 0, [
+  {type: 'end'},
+  {type: 'play', id: 'h-iono'},
+  {type: 'attack', id: '0-zo', index: 0, nightId: '0-re/1'},
+ ]);
+ assert.equal(refillRanked[0].action.id, 'h-iono', 'At 0 cards in deck without immediate win, teacher must play Iono to refill deck before attacking');
+});
+
 test('Universal teacher runs cleanly across multiple decks and leaves rulesFingerprint unchanged', async () => {
  const catalog = trainingCatalog();
  assert.ok(catalog.rulesFingerprint.startsWith('d8742a1e'), `Unexpected rulesFingerprint change: ${catalog.rulesFingerprint}`);

@@ -96,6 +96,27 @@ def parse_decks(value, valid_decks=None):
     return tuple(parts)
 
 
+def parse_learner_decks(value, decks):
+    deck_ids = parse_decks(decks)
+    if value is None:
+        return deck_ids
+    if isinstance(value, str):
+        parts = [item.strip() for item in value.split(',') if item.strip()]
+    elif isinstance(value, (list, tuple)):
+        parts = [str(item).strip() for item in value if isinstance(item, str) and item.strip()]
+        if len(parts) != len(value):
+            raise ValueError('learner_decks must contain only non-empty string deck IDs')
+    else:
+        raise ValueError('learner_decks must be a comma-separated string or sequence of deck IDs')
+    if not parts or len(set(parts)) != len(parts):
+        raise ValueError(f'learner_decks must contain at least 1 unique deck ID; got {parts!r}')
+    valid_set = set(deck_ids)
+    unknown = [d for d in parts if d not in valid_set]
+    if unknown:
+        raise ValueError(f'learner_decks {unknown} must be a subset of decks {list(deck_ids)}')
+    return tuple(parts)
+
+
 def resolve_mirror_ratio(include_mirrors=False, mirror_ratio=None):
     if mirror_ratio is not None:
         if isinstance(mirror_ratio, bool) or type(mirror_ratio) not in (int, float) or not 0.0 <= float(mirror_ratio) <= 1.0:
@@ -116,10 +137,21 @@ def mirror_block_slot(block, ratio):
     return is_mirror, (before if is_mirror else (block - before))
 
 
-def mixed_lineup(index, seed, mix, evaluation=False, *, include_mirrors=False, mirror_ratio=None, decks=None):
+def mixed_lineup(
+    index,
+    seed,
+    mix,
+    evaluation=False,
+    *,
+    include_mirrors=False,
+    mirror_ratio=None,
+    decks=None,
+    learner_decks=None,
+):
     deck_ids = parse_decks(decks) if decks is not None else DECK_IDS
+    ld_ids = parse_learner_decks(learner_decks, deck_ids) if learner_decks is not None else deck_ids
     ratio = resolve_mirror_ratio(include_mirrors, mirror_ratio)
-    if deck_ids == DECK_IDS:
+    if deck_ids == DECK_IDS and ld_ids == deck_ids:
         if ratio <= 0.0:
             base = lineup(index, seed, evaluation=evaluation, opponent='fallback')
             base['opponent'] = scheduled_opponent(index // 8, mix)
@@ -142,22 +174,41 @@ def mixed_lineup(index, seed, mix, evaluation=False, *, include_mirrors=False, m
             'opponent': scheduled_opponent(sub_cycle, mix),
             'isMirror': is_mirror,
         }
-    n = len(deck_ids)
-    unit = 4 * n
-    block = index // unit
-    rem = index % unit
-    d_idx = rem % n
-    learner_seat = (rem // n) % 2
-    first = (rem // (2 * n)) % 2
-    is_mirror, sub_cycle = mirror_block_slot(block, ratio)
-    learner_deck_id = deck_ids[d_idx]
-    if is_mirror:
-        opp_deck_id = learner_deck_id
-        opp_cycle = sub_cycle
+    if ld_ids == deck_ids:
+        n = len(deck_ids)
+        unit = 4 * n
+        block = index // unit
+        rem = index % unit
+        d_idx = rem % n
+        learner_seat = (rem // n) % 2
+        first = (rem // (2 * n)) % 2
+        is_mirror, sub_cycle = mirror_block_slot(block, ratio)
+        learner_deck_id = deck_ids[d_idx]
+        if is_mirror:
+            opp_deck_id = learner_deck_id
+            opp_cycle = sub_cycle
+        else:
+            opp_offset = (sub_cycle % (n - 1)) + 1
+            opp_deck_id = deck_ids[(d_idx + opp_offset) % n]
+            opp_cycle = sub_cycle // (n - 1)
     else:
-        opp_offset = (sub_cycle % (n - 1)) + 1
-        opp_deck_id = deck_ids[(d_idx + opp_offset) % n]
-        opp_cycle = sub_cycle // (n - 1)
+        k = len(ld_ids)
+        unit = 4 * k
+        block = index // unit
+        rem = index % unit
+        d_idx = rem % k
+        learner_seat = (rem // k) % 2
+        first = (rem // (2 * k)) % 2
+        is_mirror, sub_cycle = mirror_block_slot(block, ratio)
+        learner_deck_id = ld_ids[d_idx]
+        if is_mirror:
+            opp_deck_id = learner_deck_id
+            opp_cycle = sub_cycle
+        else:
+            cross_opps = [d for d in deck_ids if d != learner_deck_id]
+            m = len(cross_opps)
+            opp_deck_id = cross_opps[sub_cycle % m]
+            opp_cycle = sub_cycle // m
     pair = [opp_deck_id, opp_deck_id]
     pair[learner_seat] = learner_deck_id
     return {
@@ -436,6 +487,7 @@ class SelfPlayCollector:
         self.session_factory = session_factory
         self.teacher = teacher
         self.decks = parse_decks(config.get('decks'))
+        self.learner_decks = parse_learner_decks(config.get('learner_decks'), self.decks)
         self.mirror_ratio = resolve_mirror_ratio(config.get('include_mirrors', False), config.get('mirror_ratio'))
         self.include_mirrors = self.mirror_ratio > 0.0
         self.mix = parse_opponent_mix(config.get('opponent_mix') or DEFAULT_SELF_PLAY_MIX)
@@ -446,13 +498,19 @@ class SelfPlayCollector:
     def new_slot(self, env_id):
         spec = mixed_lineup(
             self.episode_index, self.config['seed'], self.mix,
-            mirror_ratio=self.mirror_ratio, decks=self.decks,
+            mirror_ratio=self.mirror_ratio, decks=self.decks, learner_decks=self.learner_decks,
         )
         self.episode_index += 1
         packet = self.env.reset(seed=spec['seed'], decks=spec['decks'], first=spec['first'], env_id=env_id)
         opp_model, opp_label, opp_session = None, spec['opponent'], None
         if spec['opponent'] == 'self_play':
-            opp_label, opp_model = self.pool.sample(self.rng)
+            opp_deck = spec['decks'][1 - spec['learner']]
+            if opp_deck not in self.learner_decks and self.pool.anchor is not None:
+                # Learner snapshots never train on decks outside learner_decks;
+                # use the frozen multi-deck anchor so cross-deck self_play opponents stay intact.
+                opp_label, opp_model = self.pool.anchor
+            else:
+                opp_label, opp_model = self.pool.sample(self.rng)
             opp_label = f'self_play:{opp_label}'
             opp_session = self.session_factory(self.encoder, self.config)
         return {
@@ -728,9 +786,10 @@ def summarize_by_opponent(episodes):
     return groups
 
 
-def eval_lineup(index, seed, *, opponent, include_mirrors=False, decks=None):
+def eval_lineup(index, seed, *, opponent, include_mirrors=False, decks=None, learner_decks=None):
     deck_ids = parse_decks(decks) if decks is not None else DECK_IDS
-    if deck_ids == DECK_IDS:
+    ld_ids = parse_learner_decks(learner_decks, deck_ids) if learner_decks is not None else deck_ids
+    if deck_ids == DECK_IDS and ld_ids == deck_ids:
         if not include_mirrors:
             base = lineup(index, seed, evaluation=True, opponent=opponent)
             base['isMirror'] = False
@@ -750,9 +809,9 @@ def eval_lineup(index, seed, *, opponent, include_mirrors=False, decks=None):
             'opponent': opponent,
             'isMirror': bool(mirror),
         }
-    pairs = [(d0, d1) for i, d0 in enumerate(deck_ids) for j, d1 in enumerate(deck_ids) if i != j]
+    pairs = [(d0, d1) for d0 in ld_ids for d1 in deck_ids if d0 != d1]
     if include_mirrors:
-        pairs.extend((d, d) for d in deck_ids)
+        pairs.extend((d, d) for d in ld_ids)
     m = len(pairs)
     pair_idx = index % m
     learner_seat = (index // m) % 2
@@ -789,13 +848,18 @@ def evaluate_head_to_head(
     opponent_session_factory=PolicySession,
     include_mirrors=False,
     decks=None,
+    learner_decks=None,
 ):
     """Evaluate frozen model vs another frozen PPO checkpoint across balanced deck matchups."""
     if games_per_case < 1:
         raise ValueError('games_per_case must be positive')
     deck_ids = parse_decks(decks if decks is not None else config.get('decks'))
-    n = len(deck_ids)
-    num_cases = 4 * (n * n if include_mirrors else n * (n - 1))
+    raw_ld = learner_decks if learner_decks is not None else config.get('learner_decks')
+    learner_deck_ids = parse_learner_decks(raw_ld, deck_ids)
+    matchup_pairs = [(d0, d1) for d0 in learner_deck_ids for d1 in deck_ids if d0 != d1]
+    if include_mirrors:
+        matchup_pairs.extend((d, d) for d in learner_deck_ids)
+    num_cases = 4 * len(matchup_pairs)
     opp_det = deterministic if opponent_deterministic is None else bool(opponent_deterministic)
     episodes = []
     was_training = model.training
@@ -813,6 +877,7 @@ def evaluate_head_to_head(
                         opponent=opponent_label,
                         include_mirrors=include_mirrors,
                         decks=deck_ids,
+                        learner_decks=learner_deck_ids,
                     )
                     p = env.reset(seed=spec['seed'], decks=spec['decks'], first=spec['first'])
                     learner_session = session_factory(encoder, config)
@@ -876,11 +941,14 @@ def evaluate_head_to_head(
 
     by_deck = {
         deck: summarize([r for r in episodes if r['learnerDeck'] == deck])
-        for deck in deck_ids
+        for deck in learner_deck_ids
     }
     cases = []
     for case in range(num_cases):
-        spec = eval_lineup(case, seed, opponent=opponent_label, include_mirrors=include_mirrors, decks=deck_ids)
+        spec = eval_lineup(
+            case, seed, opponent=opponent_label, include_mirrors=include_mirrors,
+            decks=deck_ids, learner_decks=learner_deck_ids,
+        )
         rows = [
             r for r in episodes
             if r['learnerDeck'] == spec['decks'][spec['learner']]
@@ -911,14 +979,11 @@ def evaluate_head_to_head(
         'cases': cases,
         'episodes': episodes,
     }
-    if include_mirrors or len(deck_ids) > 2:
+    if learner_deck_ids != deck_ids:
+        report['learnerDecks'] = list(learner_deck_ids)
+    if include_mirrors or len(deck_ids) > 2 or learner_deck_ids != deck_ids:
         if include_mirrors:
             report['includeMirrors'] = True
-        matchup_pairs = (
-            [(d0, d1) for d0 in deck_ids for d1 in deck_ids]
-            if include_mirrors
-            else [(d0, d1) for i, d0 in enumerate(deck_ids) for j, d1 in enumerate(deck_ids) if i != j]
-        )
         report['byMatchup'] = {
             f'{d0}_vs_{d1}': summarize([r for r in episodes if r['learnerDeck'] == d0 and r['opponentDeck'] == d1])
             for d0, d1 in matchup_pairs

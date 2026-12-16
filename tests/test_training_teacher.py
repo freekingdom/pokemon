@@ -13,7 +13,15 @@ from training.rl.bc import bc_lineup, collect_demos
 from training.rl.config import load_config, validate_config
 from training.rl.encoding import Encoder
 from training.rl.network import PolicyNetwork
-from training.rl.self_play import OpponentPool, SelfPlayCollector, mixed_lineup, parse_opponent_mix, scheduled_opponent
+from training.rl.self_play import (
+    OpponentPool,
+    SelfPlayCollector,
+    eval_lineup,
+    mixed_lineup,
+    parse_learner_decks,
+    parse_opponent_mix,
+    scheduled_opponent,
+)
 from training.rl.teacher import TeacherClient, teacher_fingerprint
 from training.train_ppo import scheduled_learning_rate
 
@@ -507,6 +515,244 @@ class TrainingTeacherTests(unittest.TestCase):
         self.assertIn('preset-joltik', seen_decks)
         for ep in episodes:
             self.assertGreater(ep['sampleCount'], 10)
+
+    def test_learner_decks_specialization_schedule_anchor_routing_cli_and_eval(self):
+        decks4 = ('preset-festival', 'preset-gholdengo', 'preset-fire', 'preset-joltik')
+        decks4_arg = ','.join(decks4)
+        ld = ('preset-gholdengo',)
+
+        # 1) parse_learner_decks & validate_config validation
+        self.assertEqual(parse_learner_decks(None, decks4), decks4)
+        self.assertEqual(parse_learner_decks('preset-gholdengo', decks4), ld)
+        with self.assertRaises(ValueError):
+            parse_learner_decks('', decks4)
+        with self.assertRaises(ValueError):
+            parse_learner_decks('preset-gholdengo,preset-gholdengo', decks4)
+        with self.assertRaises(ValueError):
+            parse_learner_decks('preset-dragapult', decks4)
+
+        cfg_val = load_config()
+        cfg_val['decks'] = list(decks4)
+        cfg_val['multi_deck'] = True
+        cfg_val['learner_decks'] = ['preset-gholdengo']
+        validate_config(cfg_val)
+        cfg_bad = dict(cfg_val, learner_decks=['preset-dragapult'])
+        with self.assertRaises(ValueError):
+            validate_config(cfg_bad)
+
+        # 2) mixed_lineup with learner_decks=('preset-gholdengo',) & mirror_ratio=0.2 over 1200 episodes (300 blocks x 4):
+        #    - 100% learnerDeck == preset-gholdengo
+        #    - exact 80% cross (960 eps: 320 each vs festival/fire/joltik -> 80 blocks each) + 20% mirror (240 eps -> 60 blocks)
+        #    - exact 45/30/15/10 opponent mix for EVERY opponent deck and every (seat, first) combination!
+        mix = parse_opponent_mix('self_play=0.45,teacher=0.30,fallback=0.15,random=0.10')
+        specs = [mixed_lineup(i, 42, mix, mirror_ratio=0.2, decks=decks4, learner_decks=ld) for i in range(1200)]
+        self.assertTrue(all(s['decks'][s['learner']] == 'preset-gholdengo' for s in specs))
+        by_opp_deck = {}
+        for s in specs:
+            od = s['decks'][1 - s['learner']]
+            by_opp_deck.setdefault(od, []).append(s)
+        self.assertEqual(set(by_opp_deck.keys()), set(decks4))
+        self.assertEqual(len(by_opp_deck['preset-gholdengo']), 240)
+        for cross_d in ('preset-festival', 'preset-fire', 'preset-joltik'):
+            self.assertEqual(len(by_opp_deck[cross_d]), 320)
+        for od, rows in by_opp_deck.items():
+            self.assertTrue(all(r['isMirror'] == (od == 'preset-gholdengo') for r in rows))
+            n = len(rows)
+            for kind, expected in [('self_play', 0.45), ('teacher', 0.30), ('fallback', 0.15), ('random', 0.10)]:
+                actual = sum(1 for r in rows if r['opponent'] == kind) / n
+                self.assertAlmostEqual(actual, expected, places=6, msg=f'{od} {kind}: {actual}')
+            for seat in (0, 1):
+                for first in (0, 1):
+                    sub = [r for r in rows if r['learner'] == seat and r['first'] == first]
+                    self.assertEqual(len(sub), n // 4)
+
+        # 3) eval_lineup with learner_decks=('preset-gholdengo',) covers 12 cross cases or 16 with mirrors
+        cross_eval = [eval_lineup(i, 20261231, opponent='bc', include_mirrors=False, decks=decks4, learner_decks=ld) for i in range(12)]
+        self.assertTrue(all(s['decks'][s['learner']] == 'preset-gholdengo' for s in cross_eval))
+        self.assertEqual({s['decks'][1 - s['learner']] for s in cross_eval}, {'preset-festival', 'preset-fire', 'preset-joltik'})
+        full_eval = [eval_lineup(i, 20261231, opponent='bc', include_mirrors=True, decks=decks4, learner_decks=ld) for i in range(16)]
+        self.assertTrue(all(s['decks'][s['learner']] == 'preset-gholdengo' for s in full_eval))
+        self.assertEqual({s['decks'][1 - s['learner']] for s in full_eval}, set(decks4))
+
+        # 4) SelfPlayCollector routes non-learner cross-deck self_play strictly to anchor,
+        #    while allowing mirror self_play to sample newer learner snapshots.
+        cfg_sp = load_config()
+        cfg_sp.update(
+            envs=1, max_steps=16, max_turns=6, rollout_steps=16,
+            decks=list(decks4), multi_deck=True, learner_decks=['preset-gholdengo'],
+            opponent_mix={'self_play': 1.0, 'teacher': 0.0, 'fallback': 0.0, 'random': 0.0},
+            mirror_ratio=0.2, include_mirrors=True, self_play_latest_prob=1.0,
+        )
+        validate_config(cfg_sp)
+        with PokemonEnv(size=1, max_steps=16, max_turns=6) as env:
+            enc = Encoder(env.catalog())
+            model = PolicyNetwork(enc, cfg_sp['hidden'], cfg_sp['embedding'])
+            pool = OpponentPool(enc, cfg_sp, max_size=4, latest_prob=1.0)
+            pool.set_anchor(model.state_dict(), label='init')
+            pool.add_snapshot(model.state_dict(), label='u10')
+            collector = SelfPlayCollector(env, enc, model, cfg_sp, pool, episode_index=0)
+            seen_cross_labels = set()
+            seen_mirror_labels = set()
+            for _ in range(20):
+                slot = collector.new_slot(0)
+                spec = slot['spec']
+                self.assertEqual(spec['decks'][spec['learner']], 'preset-gholdengo')
+                if spec['isMirror']:
+                    seen_mirror_labels.add(slot['opponent_label'])
+                else:
+                    seen_cross_labels.add(slot['opponent_label'])
+            self.assertEqual(seen_cross_labels, {'self_play:init'})
+            self.assertEqual(seen_mirror_labels, {'self_play:u10'})
+
+        # 5) End-to-end CLI --check, tiny --train + periodic eval + --resume + evaluate_ppo (read-only)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            cfg = load_config()
+            cfg.update(
+                envs=1, max_steps=24, max_turns=6, rollout_steps=8, minibatch_size=4,
+                epochs=1, total_steps=16, eval_every=1, eval_games_per_case=1, eval_trace=False,
+                checkpoint_every=1, self_play_snapshot_every=1,
+            )
+            cfg_file = tmp_path / 'tiny_gh.json'
+            cfg_file.write_text(json.dumps(cfg), encoding='utf8')
+            run_dir = tmp_path / 'gh_run'
+
+            # --check rejects --learner-decks without --opponent-mix
+            bad_no_mix = subprocess.run(
+                [sys.executable, '-m', 'training.train_ppo', '--check', '--learner-decks', 'preset-gholdengo'],
+                cwd=str(ROOT), capture_output=True, text=True,
+            )
+            self.assertNotEqual(bad_no_mix.returncode, 0)
+
+            # --check succeeds with 4 decks + --learner-decks preset-gholdengo + --mirror-ratio 0.2
+            chk = subprocess.run(
+                [
+                    sys.executable, '-m', 'training.train_ppo', '--check',
+                    '--config', str(cfg_file),
+                    '--init-weights', str(ROOT / 'models' / 'ppo-stage1-best.pt'),
+                    '--decks', decks4_arg,
+                    '--learner-decks', 'preset-gholdengo',
+                    '--opponent-mix', 'self_play=0.45,teacher=0.30,fallback=0.15,random=0.10',
+                    '--mirror-ratio', '0.2',
+                ],
+                cwd=str(ROOT), capture_output=True, text=True, check=True,
+            )
+            chk_data = json.loads(chk.stdout.strip().splitlines()[-1])
+            self.assertEqual(chk_data['decks'], list(decks4))
+            self.assertEqual(chk_data['learnerDecks'], ['preset-gholdengo'])
+            self.assertTrue(chk_data['rulesFingerprint'].startswith('d8742a1e'))
+            self.assertTrue(chk_data['layoutFingerprint'].startswith('5f6db241'))
+
+            # Tiny --train (1 update = 8 steps, triggers periodic eval + vs-anchor)
+            subprocess.run(
+                [
+                    sys.executable, '-m', 'training.train_ppo', '--train',
+                    '--config', str(cfg_file),
+                    '--init-weights', str(ROOT / 'models' / 'ppo-stage1-best.pt'),
+                    '--output', str(run_dir),
+                    '--decks', decks4_arg,
+                    '--learner-decks', 'preset-gholdengo',
+                    '--opponent-mix', 'self_play=0.45,teacher=0.30,fallback=0.15,random=0.10',
+                    '--mirror-ratio', '0.2',
+                    '--total-steps', '8',
+                ],
+                cwd=str(ROOT), capture_output=True, text=True, check=True,
+            )
+            eps = [json.loads(line) for line in (run_dir / 'episodes.jsonl').read_text(encoding='utf8').splitlines() if line.strip()]
+            self.assertGreater(len(eps), 0)
+            self.assertTrue(all(e['learnerDeck'] == 'preset-gholdengo' for e in eps))
+
+            # Verify periodic evaluation + vs-anchor evaluated ONLY preset-gholdengo against all 4 opponent decks (16 games)
+            eval_det_files = list((run_dir / 'evaluations').glob('*-deterministic.json'))
+            self.assertEqual(len(eval_det_files), 1)
+            eval_det = json.loads(eval_det_files[0].read_text(encoding='utf8'))
+            self.assertEqual(eval_det['learnerDecks'], ['preset-gholdengo'])
+            self.assertEqual(list(eval_det['byDeck'].keys()), ['preset-gholdengo'])
+            self.assertEqual(eval_det['byOpponent']['fallback']['games'], 16)
+            self.assertEqual(len(eval_det['byMatchup']), 4)
+
+            vs_anchor_files = list((run_dir / 'evaluations').glob('*-vs-anchor.json'))
+            self.assertEqual(len(vs_anchor_files), 1)
+            vs_anchor = json.loads(vs_anchor_files[0].read_text(encoding='utf8'))
+            self.assertEqual(vs_anchor['learnerDecks'], ['preset-gholdengo'])
+            self.assertEqual(vs_anchor['summary']['games'], 16)
+            self.assertEqual(len(vs_anchor['byMatchup']), 4)
+
+            # --resume rejects overriding --learner-decks
+            bad_res = subprocess.run(
+                [
+                    sys.executable, '-m', 'training.train_ppo', '--train',
+                    '--resume', str(run_dir / 'latest.pt'),
+                    '--learner-decks', 'preset-festival',
+                    '--total-steps', '24',
+                ],
+                cwd=str(ROOT), capture_output=True, text=True,
+            )
+            self.assertNotEqual(bad_res.returncode, 0)
+
+            # Clean --resume preserves learner_decks=['preset-gholdengo']
+            ckpt_steps = torch.load(run_dir / 'latest.pt', map_location='cpu', weights_only=True)['progress']['steps']
+            res_chk = subprocess.run(
+                [
+                    sys.executable, '-m', 'training.train_ppo', '--check',
+                    '--resume', str(run_dir / 'latest.pt'),
+                    '--total-steps', str(ckpt_steps + 8),
+                ],
+                cwd=str(ROOT), capture_output=True, text=True, check=True,
+            )
+            res_chk_data = json.loads(res_chk.stdout.strip().splitlines()[-1])
+            self.assertEqual(res_chk_data['learnerDecks'], ['preset-gholdengo'])
+
+            # Standalone evaluate_ppo defaults to checkpoint learner_decks (both 4-deck and 2-deck vs v6)
+            ev4_out = tmp_path / 'ev4.json'
+            subprocess.run(
+                [
+                    sys.executable, '-m', 'training.evaluate_ppo',
+                    '--checkpoint', str(run_dir / 'latest.pt'),
+                    '--opponents', 'fallback', '--include-mirrors',
+                    '--games-per-case', '1', '--deterministic', '--no-trace', '--seed', '2026',
+                    '--output', str(ev4_out),
+                ],
+                cwd=str(ROOT), capture_output=True, text=True, check=True,
+            )
+            ev4 = json.loads(ev4_out.read_text(encoding='utf8'))
+            self.assertEqual(ev4['learnerDecks'], ['preset-gholdengo'])
+            self.assertEqual(ev4['byOpponent']['fallback']['games'], 16)
+
+            # Explicit --learner-decks on a general checkpoint (v6) evaluates only that learner deck
+            ev_override_out = tmp_path / 'ev-override.json'
+            subprocess.run(
+                [
+                    sys.executable, '-m', 'training.evaluate_ppo',
+                    '--checkpoint', str(ROOT / 'models' / 'ppo-stage1-best.pt'),
+                    '--decks', 'preset-festival,preset-gholdengo',
+                    '--learner-decks', 'preset-gholdengo',
+                    '--opponents', 'fallback', '--include-mirrors',
+                    '--games-per-case', '1', '--deterministic', '--no-trace', '--seed', '2026',
+                    '--output', str(ev_override_out),
+                ],
+                cwd=str(ROOT), capture_output=True, text=True, check=True,
+            )
+            ev_override = json.loads(ev_override_out.read_text(encoding='utf8'))
+            self.assertEqual(ev_override['learnerDecks'], ['preset-gholdengo'])
+            self.assertEqual(ev_override['byOpponent']['fallback']['games'], 8)
+
+            ev2_out = tmp_path / 'ev2-vs-v6.json'
+            subprocess.run(
+                [
+                    sys.executable, '-m', 'training.evaluate_ppo',
+                    '--checkpoint', str(run_dir / 'latest.pt'),
+                    '--opponent-checkpoint', str(ROOT / 'models' / 'ppo-stage1-best.pt'),
+                    '--decks', 'preset-festival,preset-gholdengo', '--include-mirrors',
+                    '--games-per-case', '1', '--deterministic', '--no-trace', '--seed', '2026',
+                    '--output', str(ev2_out),
+                ],
+                cwd=str(ROOT), capture_output=True, text=True, check=True,
+            )
+            ev2 = json.loads(ev2_out.read_text(encoding='utf8'))
+            self.assertEqual(ev2['learnerDecks'], ['preset-gholdengo'])
+            self.assertEqual(ev2['summary']['games'], 8)
+            self.assertEqual(set(ev2['byMatchup'].keys()), {'preset-gholdengo_vs_preset-festival', 'preset-gholdengo_vs_preset-gholdengo'})
 
 
 if __name__ == '__main__':
