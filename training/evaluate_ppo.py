@@ -9,9 +9,11 @@ from functools import partial
 import uuid
 from .pokemon_env import PokemonEnv
 from .rl.encoding import Encoder
-from .rl.network import PolicyNetwork,choose_device
+from .rl.architectures import architecture_summary, build_policy_network
+from .rl.network import choose_device
 from .rl.config import load_config,validate_config
 from .rl.checkpoint import atomic_json,load_checkpoint
+from .rl.deck_variants import DECK_SPLITS,resolve_deck_split
 from .rl.evaluation import EVAL_OPPONENT_KINDS,evaluate_modes
 from .rl.self_play import evaluate_head_to_head,parse_decks,parse_learner_decks
 from .rl.session import PolicySession
@@ -58,6 +60,12 @@ def main(argv=None):
                         help='include mirror matches across all configured decks')
     parser.add_argument('--decks',type=str,
                         help='comma-separated preset deck IDs to evaluate (default: checkpoint decks)')
+    parser.add_argument('--deck-split',choices=tuple(DECK_SPLITS),
+                        help='frozen preset deck split (train8, heldout3, all11)')
+    parser.add_argument('--variant-ratio',type=float,default=0.0,
+                        help='fraction of seats using legal 60-card deck variants in [0, 1]')
+    parser.add_argument('--variant-edits',type=int,default=6,
+                        help='max single-card edits per generated 60-card variant (1..12)')
     parser.add_argument('--learner-decks',type=str,
                         help='optional comma-separated subset of --decks for learner seat (default: checkpoint learner_decks or all --decks)')
     args=parser.parse_args(argv)
@@ -67,6 +75,14 @@ def main(argv=None):
         parser.error('cannot combine --no-trace with --trace-output')
     if args.opponent_checkpoint and args.opponents:
         parser.error('cannot combine --opponents with --opponent-checkpoint')
+    if args.decks and args.deck_split:
+        parser.error('cannot combine --decks with --deck-split')
+    if not 0.0<=args.variant_ratio<=1.0:
+        parser.error('variant-ratio must be in [0, 1]')
+    if not 1<=args.variant_edits<=12:
+        parser.error('variant-edits must be in [1, 12]')
+    if args.opponent_checkpoint and args.variant_ratio>0.0:
+        parser.error('--variant-ratio is currently supported for baseline/teacher evaluations')
     try:
         eval_opponents=parse_eval_opponents(args.opponents)
     except ValueError as error:
@@ -92,9 +108,12 @@ def main(argv=None):
         cfg=loaded['config']
         validate_config(cfg)
     valid_deck_ids=[d['id'] for d in catalog.get('decks',[])]
-    eval_decks=parse_decks(args.decks if args.decks is not None else cfg.get('decks'),valid_decks=valid_deck_ids)
+    if args.deck_split is not None:
+        eval_decks=resolve_deck_split(args.deck_split,valid_decks=valid_deck_ids)
+    else:
+        eval_decks=parse_decks(args.decks if args.decks is not None else cfg.get('decks'),valid_decks=valid_deck_ids)
     eval_learner_decks=parse_learner_decks(
-        args.learner_decks if args.learner_decks is not None else cfg.get('learner_decks'),
+        args.learner_decks if args.learner_decks is not None else (None if args.deck_split is not None else cfg.get('learner_decks')),
         eval_decks,
     )
     if args.trace_top_k is not None:
@@ -103,14 +122,21 @@ def main(argv=None):
         cfg=dict(cfg,trace_top_k=args.trace_top_k)
     if loaded and loaded['formatVersion'] in (3,4):
         encoder=Encoder(encoder.catalog,legacy=True)
-    model=PolicyNetwork(encoder,cfg['hidden'],cfg['embedding']).to(device)
+    elif loaded and not arm and (loaded.get('encoder') or {}).get('encoderVersion') in (5,7):
+        encoder=Encoder(encoder.catalog,encoder_version=(loaded.get('encoder') or {}).get('encoderVersion'))
+    model=build_policy_network(encoder,cfg).to(device)
     if loaded:
         model.load_state_dict(loaded['model'],strict=True)
     modes=('sampled','deterministic') if args.both_modes else ('deterministic' if args.deterministic else 'sampled',)
+    arch_info=architecture_summary(cfg)
     metadata={'policy':'checkpoint' if loaded else 'untrained','checkpointSteps':loaded['progress']['steps'] if loaded else 0,
               'checkpointFormat':loaded['formatVersion'] if loaded else None,
+              'architecture':arch_info['architecture'],'architectureConfig':arch_info,
+              'networkParameters':sum(p.numel() for p in model.parameters()),
               'allowConcede':cfg.get('allow_concede',True),
               'mergeZeroCostRetreat':cfg.get('merge_zero_cost_retreat',False)}
+    if args.deck_split is not None:
+        metadata['deckSplit']=args.deck_split
     session_factory=PolicySession
     if arm:
         metadata['rootResourceArm']=arm
@@ -134,7 +160,9 @@ def main(argv=None):
             validate_config(opp_cfg)
             if opp_loaded['formatVersion'] in (3,4):
                 opp_encoder=Encoder(opp_encoder.catalog,legacy=True)
-            opp_model=PolicyNetwork(opp_encoder,opp_cfg['hidden'],opp_cfg['embedding']).to(device)
+            elif not arm and (opp_loaded.get('encoder') or {}).get('encoderVersion') in (5,7):
+                opp_encoder=Encoder(opp_encoder.catalog,encoder_version=(opp_loaded.get('encoder') or {}).get('encoderVersion'))
+            opp_model=build_policy_network(opp_encoder,opp_cfg).to(device)
             opp_model.load_state_dict(opp_loaded['model'],strict=True)
             opp_label=f'{args.opponent_checkpoint.parent.name}/{args.opponent_checkpoint.name}'
             out_paths={mode:(None if not args.output else args.output if len(modes)==1 else args.output.with_name(args.output.stem+'-'+mode+args.output.suffix)) for mode in modes}
@@ -166,7 +194,8 @@ def main(argv=None):
                 reports=evaluate_modes(env,encoder,model,cfg,args.games_per_case,output=args.output,trace_path=trace_path,
                                        seed=args.seed,device=device,modes=modes,metadata=metadata,session_factory=session_factory,
                                        opponents=eval_opponents,teacher=teacher,include_mirrors=args.include_mirrors,
-                                       decks=eval_decks,learner_decks=eval_learner_decks)
+                                       decks=eval_decks,learner_decks=eval_learner_decks,
+                                       variant_ratio=args.variant_ratio,variant_edits=args.variant_edits)
     for report in reports.values():
         print(json.dumps({k:v for k,v in report.items() if k!='episodes'},ensure_ascii=False,allow_nan=False))
     return 0

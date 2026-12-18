@@ -1,5 +1,7 @@
 import json
 from pathlib import Path
+from .architectures import ARCHITECTURES
+from .deck_variants import DECK_SPLITS
 from .encoding import DECK_IDS
 from .ppo import CANCEL_CREDIT_MODES
 from .self_play import parse_opponent_mix
@@ -93,3 +95,34 @@ def validate_config(c):
                 raise ValueError('include_mirrors=True conflicts with mirror_ratio=0')
             if not c['include_mirrors'] and mr>0:
                 raise ValueError('include_mirrors=False conflicts with mirror_ratio>0')
+    if 'architecture' in c and c['architecture'] is not None:
+        if c['architecture'] not in ARCHITECTURES:
+            raise ValueError(f'architecture must be one of {ARCHITECTURES}')
+    if 'attn_dim' in c and c['attn_dim'] is not None:
+        if type(c['attn_dim']) is not int or not 32<=c['attn_dim']<=512:
+            raise ValueError('attn_dim must be an integer in [32, 512]')
+    if 'attn_heads' in c and c['attn_heads'] is not None:
+        if type(c['attn_heads']) is not int or not 1<=c['attn_heads']<=16:
+            raise ValueError('attn_heads must be an integer in [1, 16]')
+    if 'attn_layers' in c and c['attn_layers'] is not None:
+        if type(c['attn_layers']) is not int or not 1<=c['attn_layers']<=6:
+            raise ValueError('attn_layers must be an integer in [1, 6]')
+    if c.get('architecture')=='entity_attention' or 'attn_dim' in c or 'attn_heads' in c:
+        ad=c.get('attn_dim',128)
+        ah=c.get('attn_heads',4)
+        if ad%ah!=0:
+            raise ValueError(f'attn_dim ({ad}) must be divisible by attn_heads ({ah})')
+    if 'deck_split' in c and c['deck_split'] is not None:
+        if c['deck_split'] not in DECK_SPLITS:
+            raise ValueError(f'deck_split must be one of {tuple(DECK_SPLITS)}')
+        expected_split=list(DECK_SPLITS[c['deck_split']])
+        if c.get('decks')!=expected_split:
+            raise ValueError(f'deck_split={c["deck_split"]!r} conflicts with decks={c.get("decks")!r}')
+    if 'variant_ratio' in c and c['variant_ratio'] is not None:
+        vr=c['variant_ratio']
+        if isinstance(vr,bool) or type(vr) not in (int,float) or not 0<=float(vr)<=1:
+            raise ValueError('variant_ratio must be a number in [0, 1]')
+    if 'variant_edits' in c and c['variant_edits'] is not None:
+        ve=c['variant_edits']
+        if type(ve) is not int or not 1<=ve<=12:
+            raise ValueError('variant_edits must be an integer in [1, 12]')

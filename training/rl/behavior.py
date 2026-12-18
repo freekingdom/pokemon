@@ -77,10 +77,17 @@ class Behavior:
         hit=result.get('attack',{})
         if possible:
             self.opportunities+=1
-            self.missed+=int(not hit.get('activeKO'))
+            any_ko=bool(hit.get('activeKO') or hit.get('knockOuts',0)>0 or hit.get('counterKOs',0)>0)
+            self.missed+=int(not any_ko)
         if kind=='attack':
             loss=hit['hpLoss']
-            self.attacks[key].update(attacks=1,damagingAttacks=int(loss>0),hpLoss=loss,knockOuts=hit['knockOuts'])
+            direct_kos=hit['knockOuts']
+            counter_kos=hit.get('counterKOs',0)
+            self.attacks[key].update(
+                attacks=1,damagingAttacks=int(loss>0),hpLoss=loss,
+                directKnockOuts=direct_kos,counterKnockOuts=counter_kos,
+                knockOuts=direct_kos+counter_kos,
+            )
 
             if payment is not None:
                 available,spent=payment
@@ -99,7 +106,7 @@ def rate(n,d):
 
 
 def summarize_behavior(rows):
-    totals=Counter(hpLoss=0,knockOuts=0,resourceAttacks=0,spentEnergy=0,noEnergyAttacks=0,zeroSpentWithEnergy=0)
+    totals=Counter(hpLoss=0,directKnockOuts=0,counterKnockOuts=0,knockOuts=0,resourceAttacks=0,spentEnergy=0,noEnergyAttacks=0,zeroSpentWithEnergy=0)
     attackers=defaultdict(Counter)
     mains=defaultdict(Counter)
     for row in rows:

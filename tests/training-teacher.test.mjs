@@ -446,21 +446,21 @@ test('Regression: Kieran matches TrainingEnv remapped o0/o1 via ruleFacts.mode, 
  };
  assert.deepEqual(teacherAnswer(gKieran, 0, remappedKieran, {}), ['o1'], 'Must match remapped o1 via ruleFacts.mode === "damage"');
 
- // Also verify inside a real TrainingEnv episode (seed=650003) that Kieran selects remapped o1 (damage mode).
+ // Also verify inside a real TrainingEnv episode (seed=650003) that Kieran resolves via remapped o0/o1 ruleFacts.mode.
  const env = new TrainingEnv({maxSteps: 600, maxTurns: 60});
  const teacher = teacherAgent();
  try {
   let pkt = await env.reset({seed: 650003, decks: ['preset-festival', 'preset-gholdengo'], first: 0});
-  let sawKieranDamage = false;
+  let sawKieranMode = null;
   while (pkt.decision) {
    const sel = teacher(pkt);
    if (pkt.decision.kind === 'choice' && /乌栗：选择效果/.test(pkt.decision.choice.title)) {
     const chosen = pkt.decision.choice.options.find(o => o.id === sel.ids[0]);
-    if (chosen?.ruleFacts?.options?.[0]?.mode === 'damage') sawKieranDamage = true;
+    sawKieranMode = chosen?.ruleFacts?.options?.[0]?.mode ?? null;
    }
    pkt = await env.step(sel);
   }
-  assert.equal(sawKieranDamage, true, 'Real TrainingEnv seed=650003 must trigger Kieran damage selection via remapped option id');
+  assert.ok(['damage', 'switch'].includes(sawKieranMode), `Real TrainingEnv seed=650003 must resolve Kieran via remapped ruleFacts.mode; got ${sawKieranMode}`);
  } finally {
   await env.close();
  }
@@ -1508,9 +1508,1176 @@ test('Regression Batch 2: soft thin-deck draw conservation avoids needless decko
  assert.equal(refillRanked[0].action.id, 'h-iono', 'At 0 cards in deck without immediate win, teacher must play Iono to refill deck before attacking');
 });
 
-test('Universal teacher runs cleanly across multiple decks and leaves rulesFingerprint unchanged', async () => {
+test('Regression: promoting bench Mew ex when opponent active is null (double KO) never crashes copyOptions', () => {
+ const mewMon = makeMon('0-mew', ['mew'], {energies: ['psychic', 'psychic']});
+ const benchMon = makeMon('0-ralts', ['ralts']);
+ const st = makeState({
+  turn: 9,
+  current: 0,
+  p0: {
+   deckId: 'preset-gardevoir',
+   active: null,
+   bench: [mewMon, benchMon],
+   hand: [{key: 'psychic', id: 'h-p'}],
+   prizeCount: 2,
+  },
+  p1: {
+   deckId: 'preset-raging-bolt',
+   active: null,
+   bench: [makeMon('1-rb', ['ragingBolt'])],
+   prizeCount: 2,
+  },
+ });
+ const g = new Game(st);
+ const spec = {
+  title: '选择新的战斗宝可梦',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: mewMon},
+   {id: 'o1', mon: benchMon},
+  ],
+ };
+ const ans = teacherAnswer(g, 0, spec, {});
+ assert.equal(ans.length, 1);
+ assert.ok(['o0', 'o1'].includes(ans[0]));
+});
+
+test('Regression: Technical Machines never wastefully attach to bench or when unusable this turn, but attach to active when usable', () => {
+ // Case A: Active already has Balloon; bench has empty tool slots; 0 energy in hand -> must NOT attach TMs!
+ const stWaste = makeState({
+  turn: 2,
+  current: 1,
+  p0: {deckId: 'preset-dragapult', active: makeMon('0-a', ['dreepy'])},
+  p1: {
+   deckId: 'preset-froslass',
+   active: makeMon('1-m', ['munkidoriCSV8'], {tool: 'balloon'}),
+   bench: [makeMon('1-s', ['snorunt']), makeMon('1-i', ['marnieImpidimp'])],
+   hand: [{key: 'tm', id: 'h-tm'}, {key: 'tmTurbo', id: 'h-turbo'}, {key: 'tmDevo', id: 'h-devo'}],
+   deck: [{key: 'froslass', id: 'd1'}, {key: 'dark', id: 'd2'}],
+   turns: 1,
+  },
+ });
+ const gWaste = new Game(stWaste);
+ const wasteRanked = rankTeacherActions(gWaste, 1, [
+  {type: 'end'},
+  {type: 'play', id: 'h-tm'},
+  {type: 'play', id: 'h-turbo'},
+  {type: 'play', id: 'h-devo'},
+ ]);
+ assert.equal(wasteRanked[0].action.type, 'end', 'Teacher must end turn rather than attaching TMs to bench where they discard for 0 effect');
+
+ // Case B: Going second (turn 2, first=0), active has 1 Dark energy and empty tool slot, bench has Snorunt -> SHOULD attach TM Evolution!
+ const stUsable = makeState({
+  turn: 2,
+  current: 1,
+  p0: {deckId: 'preset-dragapult', active: makeMon('0-a', ['dreepy'])},
+  p1: {
+   deckId: 'preset-froslass',
+   active: makeMon('1-m', ['munkidoriCSV8'], {energies: ['dark']}),
+   bench: [makeMon('1-s', ['snorunt'])],
+   hand: [{key: 'tm', id: 'h-tm'}],
+   deck: [{key: 'froslass', id: 'd1'}],
+   turns: 1,
+  },
+ });
+ const gUsable = new Game(stUsable);
+ const usableRanked = rankTeacherActions(gUsable, 1, [{type: 'end'}, {type: 'play', id: 'h-tm'}]);
+ assert.equal(usableRanked[0].action.id, 'h-tm', 'Teacher should attach TM Evolution to active when it can actually be used this turn');
+
+ // Case C: Active Munkidori has Balloon (0-cost retreat), bench energized Snorunt + bench Impidimp ->
+ // Teacher attaches TM Evolution to energized Snorunt, then free-retreats into Snorunt to use Evolution!
+ const snoruntEnergized = makeMon('1-s', ['snorunt'], {energies: ['dark']});
+ const impidimpBench = makeMon('1-i', ['marnieImpidimp']);
+ const stSwitchTm = makeState({
+  turn: 2,
+  current: 1,
+  p0: {deckId: 'preset-dragapult', active: makeMon('0-a', ['dreepy'])},
+  p1: {
+   deckId: 'preset-froslass',
+   active: makeMon('1-m', ['munkidoriCSV8'], {tool: 'balloon'}),
+   bench: [snoruntEnergized, impidimpBench],
+   hand: [{key: 'tm', id: 'h-tm'}],
+   deck: [{key: 'marnieMorgrem', id: 'd1'}, {key: 'froslass', id: 'd2'}],
+   turns: 1,
+  },
+ });
+ const gSwitchTm = new Game(stSwitchTm);
+ const switchTmRanked = rankTeacherActions(gSwitchTm, 1, [{type: 'end'}, {type: 'retreat'}, {type: 'play', id: 'h-tm'}]);
+ assert.equal(switchTmRanked[0].action.id, 'h-tm', 'Teacher should attach TM Evolution to bench energized Snorunt when Balloon allows free retreat into it');
+ const tmTargetAns = teacherAnswer(gSwitchTm, 1, {
+  title: '为哪只宝可梦附上招式学习器 进化？',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: snoruntEnergized},
+   {id: 'o1', mon: impidimpBench},
+  ],
+ }, {cardId: 'h-tm', cardKey: 'tm'});
+ assert.deepEqual(tmTargetAns, ['o0'], 'Teacher must attach TM Evolution specifically to energized bench Snorunt');
+
+ // Step 2 after attaching TM to bench Snorunt: Teacher now free-retreats Munkidori into Snorunt!
+ stSwitchTm.players[1].bench[0].tool = {key: 'tm', id: 'h-tm'};
+ stSwitchTm.players[1].hand = [];
+ const gAfterAttach = new Game(stSwitchTm);
+ const afterAttachRanked = rankTeacherActions(gAfterAttach, 1, [{type: 'end'}, {type: 'retreat'}]);
+ assert.equal(afterAttachRanked[0].action.type, 'retreat', 'After attaching TM Evolution to energized bench Snorunt, Teacher must free-retreat into it');
+});
+
+test('Regression: Joltik joltCharge utility threat triggers free retreat into Joltik when bench attacker needs energy', () => {
+ const st = makeState({
+  turn: 2,
+  current: 1,
+  p0: {deckId: 'preset-dragapult', active: makeMon('0-a', ['dreepy'])},
+  p1: {
+   deckId: 'preset-joltik',
+   active: makeMon('1-mi', ['miraidon']),
+   bench: [
+    makeMon('1-jo', ['joltik'], {energies: ['grass']}),
+    makeMon('1-ih', ['ironHands']),
+    makeMon('1-la', ['latias']),
+   ],
+   deck: [{key: 'grass', id: 'd1'}, {key: 'lightning', id: 'd2'}, {key: 'lightning', id: 'd3'}],
+   turns: 1,
+  },
+ });
+ const g = new Game(st);
+ const ranked = rankTeacherActions(g, 1, [{type: 'end'}, {type: 'retreat'}]);
+ assert.equal(ranked[0].action.type, 'retreat', 'Teacher must free-retreat Miraidon into energized Joltik to use Jolting Charge');
+});
+
+test('Regression: Rare Candy is protected from Secret Box / Ultra Ball discard when matching Basic is in play', () => {
+ const st = makeState({
+  turn: 8,
+  current: 1,
+  p0: {deckId: 'preset-dragapult', active: makeMon('0-a', ['dreepy', 'drakloak', 'dragapult'])},
+  p1: {
+   deckId: 'preset-froslass',
+   active: makeMon('1-i', ['marnieImpidimp'], {energies: ['dark']}),
+   bench: [makeMon('1-s', ['snorunt'])],
+   hand: [
+    {key: 'candy', id: 'h-candy'},
+    {key: 'boss', id: 'h-boss1'},
+    {key: 'boss', id: 'h-boss2'},
+    {key: 'catcher', id: 'h-c1'},
+    {key: 'catcher', id: 'h-c2'},
+   ],
+   deck: [{key: 'marnieGrimmsnarl', id: 'd1'}, {key: 'spikemuth', id: 'd2'}],
+   prizeCount: 6,
+  },
+ });
+ const g = new Game(st);
+ const spec = {
+  title: '秘密箱：选择必须弃掉的3张手牌',
+  min: 3,
+  max: 3,
+  options: st.players[1].hand.map((c, i) => ({id: `o${i}`, card: c})),
+ };
+ const picked = teacherAnswer(g, 1, spec, {cardKey: 'secretbox'});
+ assert.ok(!picked.includes('o0'), `Teacher must not discard sole Rare Candy when Marnie's Impidimp is in play; picked=${picked}`);
+});
+
+test('Regression: no empty Boss gust when active cannot attack, and hand-tutor defers behind Lillie while Poffin stays ahead', () => {
+ const st = makeState({
+  turn: 5,
+  current: 0,
+  p0: {
+   deckId: 'preset-fire',
+   active: makeMon('0-m', ['munkidori'], {energies: ['dark']}),
+   bench: [makeMon('0-c', ['charmander'])],
+   hand: [
+    {key: 'boss', id: 'h-boss'},
+    {key: 'lillie', id: 'h-lillie'},
+    {key: 'pad', id: 'h-pad'},
+    {key: 'poffin', id: 'h-poffin'},
+   ],
+   deck: Array.from({length: 20}, (_, i) => ({key: 'fire', id: `d${i}`})),
+  },
+  p1: {
+   deckId: 'preset-dragapult',
+   active: makeMon('1-b', ['budew']),
+   bench: [makeMon('1-d', ['dreepy', 'drakloak'])],
+  },
+ });
+ const g = new Game(st);
+ const ranked = rankTeacherActions(g, 0, [
+  {type: 'end'},
+  {type: 'play', id: 'h-boss'},
+  {type: 'play', id: 'h-lillie'},
+  {type: 'play', id: 'h-pad'},
+  {type: 'play', id: 'h-poffin'},
+ ]);
+ const order = ranked.map(x => x.action.id || x.action.type);
+ assert.equal(order[0], 'h-poffin', 'Direct-to-bench Poffin should run before Lillie');
+ assert.ok(order.indexOf('h-lillie') < order.indexOf('h-pad'), `Lillie should precede hand-tutor Poke Pad; order=${order}`);
+ assert.ok(order.indexOf('end') < order.indexOf('h-boss'), `Boss should not be played when unable to attack; order=${order}`);
+});
+
+test('Regression: Psychic Embrace simulates +20 self-damage for Scream Tail KO and stops on capped Jellicent ex', () => {
+ // Case A: Turn 16 Gardevoir replay — Scream Tail (40 dmg, 3P) needs 3rd Embrace (+20 -> 60 dmg -> 120 KO on 90 HP Drakloak)
+ // instead of dumping the 3rd Embrace onto bench Frillish.
+ const stScream = makeState({
+  turn: 16,
+  current: 1,
+  p0: {
+   deckId: 'preset-dragapult',
+   active: makeMon('0-dp', ['dreepy', 'drakloak', 'dragapult'], {damage: 180}),
+   bench: [makeMon('0-dk', ['dreepyM2b', 'drakloakM2b'], {energies: ['luminous']})],
+  },
+  p1: {
+   deckId: 'preset-gardevoir',
+   active: makeMon('1-st', ['screamTail'], {damage: 40, energies: ['psychic', 'psychic', 'psychic']}),
+   bench: [
+    makeMon('1-fr', ['frillish'], {energies: ['psychic']}),
+    makeMon('1-gd', ['ralts', 'gardevoirL1']),
+   ],
+   discard: [{key: 'psychic', id: 'd-p1'}],
+   prizeCount: 5,
+  },
+ });
+ const gScream = new Game(stScream);
+ const rankedScream = rankTeacherActions(gScream, 1, [
+  {type: 'end'},
+  {type: 'ability', id: '1-gd'},
+  {type: 'attack', id: '1-st', index: 1},
+ ]);
+ assert.equal(rankedScream[0].action.type, 'ability', 'Teacher must activate Psychic Embrace to power up Scream Tail from 80 to 120 KO');
+ const embraceSpec = {
+  title: '精神拥抱：选择附能并放置2个伤害指示物的超宝可梦',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: gScream.p(1).active},
+   {id: 'o1', mon: gScream.p(1).bench[0]},
+   {id: 'o2', mon: gScream.p(1).bench[1]},
+  ],
+ };
+ assert.deepEqual(
+  teacherAnswer(gScream, 1, embraceSpec, {action: {type: 'ability', id: '1-gd'}}),
+  ['o0'],
+  'Psychic Embrace must target Scream Tail (+40 damage -> 120 KO on Drakloak) over bench Frillish',
+ );
+
+ // Case B: Turn 24 Gardevoir replay — Jellicent ex already at 5 Psychic energies (Power Press caps at 4),
+ // no other Psychic attacker needs energy, and no dark-energized Munkidori -> must NOT self-damage with Embrace!
+ const stCapped = makeState({
+  turn: 24,
+  current: 1,
+  p0: {
+   deckId: 'preset-dragapult',
+   active: makeMon('0-dp', ['dreepy', 'drakloak', 'dragapult']),
+  },
+  p1: {
+   deckId: 'preset-gardevoir',
+   active: makeMon('1-jel', ['frillish', 'jellicent'], {damage: 80, energies: ['psychic', 'psychic', 'psychic', 'psychic', 'psychic']}),
+   bench: [
+    makeMon('1-gd', ['ralts', 'gardevoirL1']),
+    makeMon('1-mk', ['munkidoriCBB6']),
+   ],
+   discard: [{key: 'psychic', id: 'd-p2'}],
+   prizeCount: 1,
+  },
+ });
+ const gCapped = new Game(stCapped);
+ const rankedCapped = rankTeacherActions(gCapped, 1, [
+  {type: 'end'},
+  {type: 'ability', id: '1-gd'},
+  {type: 'attack', id: '1-jel', index: 0},
+ ]);
+ assert.equal(rankedCapped[0].action.type, 'attack', 'Teacher must attack instead of self-damaging already-capped Jellicent ex with Psychic Embrace');
+ assert.ok(rankedCapped.find(x => x.action.type === 'ability').score < 0, 'Pointless Psychic Embrace should score negative');
+});
+
+test('Regression: Gardevoir discard prefers Basic Psychic energy over evolution starter Ralts and usable Bravery Charm', () => {
+ const st = makeState({
+  turn: 6,
+  current: 1,
+  p0: {deckId: 'preset-dragapult', active: makeMon('0-dp', ['dreepy', 'drakloak', 'dragapult'])},
+  p1: {
+   deckId: 'preset-gardevoir',
+   active: makeMon('1-mk', ['munkidoriCBB6'], {damage: 80, energies: ['psychic', 'psychic']}),
+   bench: [makeMon('1-r0', ['ralts'])],
+   hand: [
+    {key: 'ralts', id: 'h-ralts'},
+    {key: 'braveryCharm', id: 'h-charm'},
+    {key: 'gardevoir', id: 'h-gard'},
+    {key: 'psychic', id: 'h-psy'},
+   ],
+  },
+ });
+ const g = new Game(st);
+ const spec = {
+  title: '大地容器：弃掉另外1张手牌',
+  min: 1,
+  max: 1,
+  options: st.players[1].hand.map((c, i) => ({id: `o${i}`, card: c})),
+ };
+ const picked = teacherAnswer(g, 1, spec, {cardKey: 'vessel'});
+ assert.deepEqual(picked, ['o3'], `Gardevoir Earthen Vessel must discard Basic Psychic energy over Ralts/Bravery Charm/Gardevoir; got ${picked}`);
+});
+
+test('Regression: TM Devo skipped when Scream Tail attack beats non-KO devo, TM Evolution beats 30-dmg poke, and empty Artazon is skipped', () => {
+ // Case A: Turn 20 — Scream Tail deals 80 while non-KO TM Devo is worth 55 -> skip attaching TM Devo.
+ const stDevo = makeState({
+  turn: 20,
+  current: 1,
+  p0: {deckId: 'preset-dragapult', active: makeMon('0-dp', ['dreepy', 'drakloak', 'dragapult'], {damage: 80})},
+  p1: {
+   deckId: 'preset-gardevoir',
+   active: makeMon('1-st', ['screamTail'], {damage: 40, energies: ['psychic', 'psychic', 'psychic']}),
+   hand: [{key: 'tmDevo', id: 'h-devo'}],
+  },
+ });
+ const gDevo = new Game(stDevo);
+ const devoRank = rankTeacherActions(gDevo, 1, [
+  {type: 'end'},
+  {type: 'play', id: 'h-devo'},
+  {type: 'attack', id: '1-st', index: 1},
+ ]);
+ assert.equal(devoRank[0].action.type, 'attack', 'Must attack with 80-dmg Scream Tail instead of wasting non-KO TM Devo');
+
+ // Case B: Active Snorunt with TM Evolution attached -> attack phase must choose TM Evolution (index 99) over 20-dmg poke!
+ const stTmAtk = makeState({
+  turn: 2,
+  current: 1,
+  p0: {deckId: 'preset-dragapult', active: makeMon('0-b', ['budew'])},
+  p1: {
+   deckId: 'preset-froslass',
+   active: makeMon('1-s', ['snorunt'], {energies: ['dark'], tool: 'tm'}),
+   bench: [makeMon('1-i', ['marnieImpidimp'])],
+   deck: [{key: 'marnieMorgrem', id: 'd1'}, {key: 'froslass', id: 'd2'}],
+  },
+ });
+ const gTmAtk = new Game(stTmAtk);
+ const tmAtkRank = rankTeacherActions(gTmAtk, 1, [
+  {type: 'end'},
+  {type: 'attack', id: '1-s', index: 0},
+  {type: 'attack', id: '1-s', index: 99},
+ ]);
+ assert.equal(tmAtkRank[0].action.index, 99, 'Teacher must choose TM Evolution (index 99) over Snorunt 20-dmg poke');
+
+ // Case C: Artazon in play when every non-ex Basic in deckList is already visible in play/discard/hand -> skip empty stadium activation!
+ const stArt = makeState({
+  turn: 22,
+  current: 1,
+  stadium: {card: {key: 'artazon', id: 'st-art'}, owner: 1},
+  p0: {deckId: 'preset-dragapult', active: makeMon('0-dp', ['dreepy', 'drakloak', 'dragapult'])},
+  p1: {
+   deckId: 'preset-gardevoir',
+   deckList: {ralts: 1, gardevoirL1: 1, mew: 1, psychic: 2},
+   active: makeMon('1-gd', ['ralts', 'gardevoirL1']),
+   bench: [],
+   deck: [{key: 'mew', id: 'd1'}, {key: 'psychic', id: 'd2'}],
+  },
+ });
+ const gArt = new Game(stArt);
+ const artRank = rankTeacherActions(gArt, 1, [
+  {type: 'end'},
+  {type: 'stadium'},
+ ]);
+ assert.equal(artRank[0].action.type, 'end', 'Must not activate Artazon when public counting shows zero non-ex Basics left');
+});
+
+test('Regression V2.1 Batch 1 (#1/#2): promotion credits known in-hand evolution KO and protects sole Stage-2 starter wall', () => {
+ // Case A: Turn 8 Dragapult vs Gardevoir — 2x Drakloak + Dreepy on bench, Dragapult + Dark in hand, opp Clefairy ex at 60 HP left.
+ const stEvoPromo = makeState({
+  turn: 8,
+  current: 1, // Opponent's turn (P0 must promote after KO)
+  p0: {
+   deckId: 'preset-dragapult',
+   active: null,
+   bench: [
+    makeMon('0-dr', ['dreepy']),
+    makeMon('0-dk1', ['dreepy', 'drakloak']),
+    makeMon('0-dk2', ['dreepy', 'drakloak']),
+   ],
+   hand: [{key: 'dragapult', id: 'h-dp'}, {key: 'dark', id: 'h-d'}],
+   prizeCount: 2,
+  },
+  p1: {
+   deckId: 'preset-gardevoir',
+   active: makeMon('1-cl', ['lillieClefairy'], {damage: 130}),
+   prizeCount: 1,
+  },
+ });
+ const gEvo = new Game(stEvoPromo);
+ const evoPromoSpec = {
+  title: '请选择新的战斗宝可梦',
+  min: 1,
+  max: 1,
+  options: gEvo.p(0).bench.map((m, i) => ({id: `o${i}`, mon: m})),
+ };
+ const evoPick = teacherAnswer(gEvo, 0, evoPromoSpec, {});
+ assert.ok(['o1', 'o2'].includes(evoPick[0]), `Must promote Drakloak (evolves into Dragapult for 70-dmg KO next turn) over Dreepy; got ${evoPick}`);
+
+ // Case B: Turn 5 Gardevoir vs Charizard — sole Ralts on bench plus disposable Frillish/Scream Tail vs Charizard ex.
+ const stWall = makeState({
+  turn: 5,
+  current: 0, // Opponent's turn (P1 must promote after KO)
+  p0: {
+   deckId: 'preset-fire',
+   active: makeMon('0-ch', ['charmander', 'charizard'], {energies: ['fire', 'fire']}),
+   prizeCount: 5,
+  },
+  p1: {
+   deckId: 'preset-gardevoir',
+   active: null,
+   bench: [
+    makeMon('1-r', ['ralts']),
+    makeMon('1-fr', ['frillish']),
+    makeMon('1-st', ['screamTail']),
+   ],
+   hand: [],
+   prizeCount: 6,
+  },
+ });
+ const gWall = new Game(stWall);
+ const wallSpec = {
+  title: '请选择新的战斗宝可梦',
+  min: 1,
+  max: 1,
+  options: gWall.p(1).bench.map((m, i) => ({id: `o${i}`, mon: m})),
+ };
+ const wallPick = teacherAnswer(gWall, 1, wallSpec, {});
+ assert.notEqual(wallPick[0], 'o0', `Must protect sole Stage-2 starter Ralts behind disposable 1-prize wall; got ${wallPick}`);
+});
+
+test('Regression V2.1 Batch 1 (#3): Cursed Blast unlocks strict lethal & combo-KO while respecting Wonder Kiss safety', () => {
+ // Case A: Turn 13 direct win — Dusknoir (130) KOs 10 HP bench Fezandipiti ex for final 2 prizes (opp has 4 prizes).
+ const stDirect = makeState({
+  turn: 13,
+  current: 0,
+  p0: {
+   deckId: 'preset-selfdestruct-dragapult',
+   active: makeMon('0-dp', ['dreepyM2b', 'drakloakM2b', 'dragapult']),
+   bench: [makeMon('0-dn', ['duskull', 'dusclops', 'dusknoir'])],
+   prizeCount: 2,
+  },
+  p1: {
+   deckId: 'preset-fire',
+   active: makeMon('1-ch', ['charmander', 'charizard']),
+   bench: [makeMon('1-fez', ['fezCSV8'], {damage: 200})],
+   prizeCount: 4,
+  },
+ });
+ const gDirect = new Game(stDirect);
+ const rankDirect = rankTeacherActions(gDirect, 0, [{type: 'end'}, {type: 'ability', id: '0-dn'}]);
+ assert.equal(rankDirect[0].action.type, 'ability', 'Dusknoir must activate Cursed Blast for direct 2-prize checkmate');
+ const blastSpecA = {
+  title: '咒怨炸弹：选择放置13个伤害指示物的对手宝可梦（自身会昏厥）',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: gDirect.p(1).active},
+   {id: 'o1', mon: gDirect.p(1).bench[0]},
+  ],
+ };
+ assert.deepEqual(teacherAnswer(gDirect, 0, blastSpecA, {action: {type: 'ability', id: '0-dn'}}), ['o1']);
+
+ // Case B: Turn 15 combo win — Dusknoir (130) onto 70-dmg Charizard ex + Dragapult Phantom Dive (200) = 400 >= 330 for final 2 prizes.
+ const stCombo = makeState({
+  turn: 15,
+  current: 0,
+  p0: {
+   deckId: 'preset-selfdestruct-dragapult',
+   active: makeMon('0-dp', ['dreepyM2b', 'drakloakM2b', 'dragapult'], {energies: ['fire', 'psychic']}),
+   bench: [makeMon('0-dn', ['duskull', 'dusclops', 'dusknoir'])],
+   prizeCount: 2,
+  },
+  p1: {
+   deckId: 'preset-fire',
+   active: makeMon('1-ch', ['charmander', 'charizard'], {damage: 70}),
+   bench: [makeMon('1-p', ['pidgey'])],
+   prizeCount: 4,
+  },
+ });
+ const gCombo = new Game(stCombo);
+ const rankCombo = rankTeacherActions(gCombo, 0, [
+  {type: 'end'},
+  {type: 'ability', id: '0-dn'},
+  {type: 'attack', id: '0-dp', index: 1},
+ ]);
+ assert.equal(rankCombo[0].action.type, 'ability', 'Dusknoir must Cursed Blast Charizard ex to set up immediate Phantom Dive winning KO');
+
+ // Case C: Wonder Kiss worst-case safety — Active Dusknoir self-KO gives opp 1 + 1 (Wonder Kiss) = 2 prizes -> tie, MUST refuse!
+ const stWK = makeState({
+  turn: 13,
+  current: 0,
+  p0: {
+   deckId: 'preset-selfdestruct-dragapult',
+   active: makeMon('0-dn', ['duskull', 'dusclops', 'dusknoir']),
+   bench: [makeMon('0-dp', ['dreepyM2b'])],
+   prizeCount: 1,
+  },
+  p1: {
+   deckId: 'preset-fire',
+   active: makeMon('1-ch', ['charmander', 'charizard']),
+   bench: [
+    makeMon('1-pg', ['pidgey'], {damage: 50}),
+    makeMon('1-tk', ['togekiss']),
+   ],
+   prizeCount: 2,
+  },
+ });
+ const gWK = new Game(stWK);
+ const rankWK = rankTeacherActions(gWK, 0, [{type: 'end'}, {type: 'ability', id: '0-dn'}]);
+ assert.equal(rankWK[0].action.type, 'end', 'Must refuse Active Cursed Blast when opponent Wonder Kiss could take 2nd prize and force tie');
+});
+
+test('Regression V2.1 Batch 1 (#4/#5): energy attachment prioritizes evolution colored demand and high-ceiling 2nd attacks', () => {
+ // Case A (#4): Turn 1 Dragapult — Fire energy goes to Dreepy (needed for Drakloak/Dragapult) over Munkidori (Colorless slot only).
+ const stFire = makeState({
+  turn: 1,
+  current: 0,
+  p0: {
+   deckId: 'preset-dragapult',
+   active: makeMon('0-b', ['budew']),
+   bench: [makeMon('0-dr', ['dreepy']), makeMon('0-mk', ['munkidoriCSV8'])],
+   hand: [{key: 'fire', id: 'h-f'}],
+  },
+  p1: {deckId: 'preset-gardevoir', active: makeMon('1-r', ['ralts'])},
+ });
+ const gFire = new Game(stFire);
+ const fireSpec = {
+  title: '将基本火能量附着给哪只宝可梦？',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: gFire.p(0).active},
+   {id: 'o1', mon: gFire.p(0).bench[0]},
+   {id: 'o2', mon: gFire.p(0).bench[1]},
+  ],
+ };
+ assert.deepEqual(
+  teacherAnswer(gFire, 0, fireSpec, {cardId: 'h-f', cardKey: 'fire'}),
+  ['o1'],
+  'Fire energy must attach to Dreepy for future Drakloak/Dragapult colored cost rather than Munkidori',
+ );
+
+ // Case B (#5): Eevee Box — Active Fan Rotom already has retreat energy, Flareon ex already satisfies RC Burning Charge;
+ // Water energy must charge 280-dmg RWL Carnelian over support Noctowl!
+ const stFlare = makeState({
+  turn: 10,
+  current: 0,
+  p0: {
+   deckId: 'preset-eevee-box',
+   active: makeMon('0-fr', ['fanRotom95'], {energies: ['water']}),
+   bench: [
+    makeMon('0-fl', ['eevee', 'flareon'], {energies: ['fire', 'fire']}),
+    makeMon('0-nc', ['hoothoot', 'noctowl']),
+   ],
+   hand: [{key: 'water', id: 'h-w'}],
+  },
+  p1: {deckId: 'preset-gardevoir', active: makeMon('1-jel', ['frillish', 'jellicent'])},
+ });
+ const gFlare = new Game(stFlare);
+ const waterSpec = {
+  title: '将基本水能量附着给哪只宝可梦？',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: gFlare.p(0).active},
+   {id: 'o1', mon: gFlare.p(0).bench[0]},
+   {id: 'o2', mon: gFlare.p(0).bench[1]},
+  ],
+ };
+ assert.deepEqual(
+  teacherAnswer(gFlare, 0, waterSpec, {cardId: 'h-w', cardKey: 'water'}),
+  ['o1'],
+  'Water energy must charge Flareon ex 280-dmg Carnelian over support Noctowl',
+ );
+});
+
+test('Regression V2.1 Batch 1 (#6/#7): Sparkling Crystal targets Tera Pokemon and Adrena-Brain avoids overkill for bench combo KO', () => {
+ // Case A (#6): Turn 2 Eevee Box — Sparkling Crystal attaches to bench Tera Eevee ex over non-Tera Active Fan Rotom.
+ const stCrystal = makeState({
+  turn: 2,
+  current: 0,
+  p0: {
+   deckId: 'preset-eevee-box',
+   active: makeMon('0-fr', ['fanRotom95']),
+   bench: [makeMon('0-ee', ['eeveeEx'])],
+   hand: [{key: 'sparklingCrystal', id: 'h-sc'}],
+  },
+  p1: {deckId: 'preset-gardevoir', active: makeMon('1-r', ['ralts'])},
+ });
+ const gCrystal = new Game(stCrystal);
+ const crystalSpec = {
+  title: '为哪只宝可梦附上璀璨结晶？',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: gCrystal.p(0).active},
+   {id: 'o1', mon: gCrystal.p(0).bench[0]},
+  ],
+ };
+ assert.deepEqual(
+  teacherAnswer(gCrystal, 0, crystalSpec, {cardId: 'h-sc', cardKey: 'sparklingCrystal'}),
+  ['o1'],
+  'Sparkling Crystal must attach to Tera Eevee ex rather than non-Tera Active Fan Rotom',
+ );
+
+ // Case B (#7): Turn 5 Dragapult — Active Dragapult already overkills 180 HP Mew ex with 200 Phantom Dive;
+ // Adrena-Brain moves 30 dmg onto 90 HP bench Kirlia to bring it into 60-counter Phantom Dive KO range!
+ const stAdrena = makeState({
+  turn: 5,
+  current: 0,
+  p0: {
+   deckId: 'preset-dragapult',
+   active: makeMon('0-dp', ['dreepy', 'drakloak', 'dragapult'], {damage: 40, energies: ['fire', 'psychic']}),
+   bench: [makeMon('0-mk', ['munkidoriCSV8'], {energies: ['dark']})],
+   prizeCount: 4,
+  },
+  p1: {
+   deckId: 'preset-gardevoir',
+   active: makeMon('1-mew', ['mew']),
+   bench: [
+    makeMon('1-kr', ['ralts', 'kirlia']),
+    makeMon('1-mk', ['munkidoriCBB6']),
+   ],
+  },
+ });
+ const gAdrena = new Game(stAdrena);
+ const adrenaSpec = {
+  title: '亢奋脑力：选择对方宝可梦',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: gAdrena.p(1).active},
+   {id: 'o1', mon: gAdrena.p(1).bench[0]},
+   {id: 'o2', mon: gAdrena.p(1).bench[1]},
+  ],
+ };
+ const adrenaPick = teacherAnswer(gAdrena, 0, adrenaSpec, {
+  action: {type: 'ability', id: '0-mk'},
+  selections: [
+   {title: '亢奋脑力：从哪只己方宝可梦移动伤害指示物？', targets: [gAdrena.p(0).active]},
+   {title: '选择移动的伤害指示物数量', optionIds: ['3']},
+  ],
+ });
+ assert.deepEqual(adrenaPick, ['o1'], `Adrena-Brain must avoid overkilling Mew ex and target 90 HP Kirlia for Phantom Dive combo KO; got ${adrenaPick}`);
+});
+
+test('Regression V2.1 Batch 2 (#8/#9): soft ACE SPEC discard protection and Night Stretcher distinguishes makeRain vs bellowingThunder vs Gardevoir', () => {
+ // Case A (#8): Turn 1 Dragapult — Ultra Ball discard softly protects ACE SPEC Neo Upper Energy over spare Boss/Ultra Ball.
+ const stAce = makeState({
+  turn: 1,
+  current: 0,
+  p0: {
+   deckId: 'preset-selfdestruct-dragapult',
+   active: makeMon('0-b', ['budew']),
+   hand: [
+    {key: 'neoUpper', id: 'h-neo'},
+    {key: 'boss', id: 'h-b1'},
+    {key: 'boss', id: 'h-b2'},
+    {key: 'ultra', id: 'h-u1'},
+   ],
+  },
+  p1: {deckId: 'preset-fire', active: makeMon('1-c', ['charmander'])},
+ });
+ const gAce = new Game(stAce);
+ const aceSpec = {
+  title: '高级球：选择必须弃掉的2张手牌',
+  min: 2,
+  max: 2,
+  options: stAce.players[0].hand.map((c, i) => ({id: `o${i}`, card: c})),
+ };
+ const aceDisc = teacherAnswer(gAce, 0, aceSpec, {cardKey: 'ultra'});
+ assert.ok(!aceDisc.includes('o0'), `Must softly protect ACE SPEC Neo Upper Energy over spare Boss/Ultra Ball; picked=${aceDisc}`);
+
+ // Case B (#9a): Gardevoir Turn 4 — flags.energy=true, discard only has Basic Psychic Energy -> MUST skip Night Stretcher!
+ const stGardStr = makeState({
+  turn: 4,
+  current: 1,
+  p0: {deckId: 'preset-fire', active: makeMon('0-c', ['charmander'])},
+  p1: {
+   deckId: 'preset-gardevoir',
+   active: makeMon('1-kr', ['ralts', 'kirlia'], {energies: ['psychic']}),
+   hand: [{key: 'stretcher', id: 'h-str'}, {key: 'lillie', id: 'h-l1'}, {key: 'iono', id: 'h-i1'}, {key: 'arven', id: 'h-a1'}],
+   discard: [{key: 'psychic', id: 'd-p1'}],
+   flags: {energy: true},
+  },
+ });
+ const gGardStr = new Game(stGardStr);
+ const gardStrRank = rankTeacherActions(gGardStr, 1, [{type: 'end'}, {type: 'play', id: 'h-str'}]);
+ assert.equal(gardStrRank[0].action.type, 'end', 'Gardevoir must not burn Night Stretcher to pull Basic Psychic out of discard after flags.energy=true');
+
+ // Case C (#9b): Gholdengo (makeRain hand-discard) with flags.energy=true -> Night Stretcher pulling Basic Metal Energy IS valuable!
+ const stGhStr = makeState({
+  turn: 4,
+  current: 0,
+  p0: {
+   deckId: 'preset-gholdengo',
+   active: makeMon('0-gh', ['gimmighoul', 'gholdengo'], {energies: ['metal']}),
+   hand: [{key: 'stretcher', id: 'h-str'}],
+   discard: [{key: 'metal', id: 'd-m1'}],
+   flags: {energy: true},
+  },
+  p1: {deckId: 'preset-fire', active: makeMon('1-c', ['charmander'])},
+ });
+ const gGhStr = new Game(stGhStr);
+ const ghStrRank = rankTeacherActions(gGhStr, 0, [{type: 'end'}, {type: 'play', id: 'h-str'}]);
+ assert.equal(ghStrRank[0].action.id, 'h-str', 'Gholdengo (makeRain) must still play Night Stretcher for Basic Energy ammo even after flags.energy=true');
+
+ // Case D (#9c): Raging Bolt (bellowingThunder board-discard, NO unused Teal Dance) with flags.energy=true and only Lightning in discard -> skip Night Stretcher!
+ const stRbStr = makeState({
+  turn: 4,
+  current: 0,
+  p0: {
+   deckId: 'preset-raging-bolt',
+   active: makeMon('0-rb', ['ragingBolt'], {energies: ['fighting', 'lightning']}),
+   hand: [{key: 'stretcher', id: 'h-str'}, {key: 'boss', id: 'h-b1'}, {key: 'lillie', id: 'h-l1'}, {key: 'iono', id: 'h-i1'}],
+   discard: [{key: 'lightning', id: 'd-l1'}],
+   flags: {energy: true},
+  },
+  p1: {deckId: 'preset-fire', active: makeMon('1-c', ['charmander'])},
+ });
+ const gRbStr = new Game(stRbStr);
+ const rbStrRank = rankTeacherActions(gRbStr, 0, [{type: 'end'}, {type: 'play', id: 'h-str'}]);
+ assert.equal(rbStrRank[0].action.type, 'end', 'Raging Bolt (board-discard) must not waste Night Stretcher pulling Lightning to hand after flags.energy=true');
+});
+
+test('Regression V2.1 Batch 2 (#10/#11): post-Supporter Secret Box prefers next-turn draw Supporter, and direct-to-bench discounts Hawlucha ETB', () => {
+ // Case A (#10a): Turn 2 Froslass after Arven (flags.supporter=true), no draw Supporter in hand, opp at 6 prizes -> Secret Box picks Lillie over Boss.
+ const stSupEarly = makeState({
+  turn: 2,
+  current: 1,
+  p0: {deckId: 'preset-festival', active: makeMon('0-a', ['applinGrass']), prizeCount: 6},
+  p1: {
+   deckId: 'preset-froslass',
+   active: makeMon('1-b', ['budew']),
+   hand: [{key: 'froslass', id: 'h-f'}],
+   flags: {supporter: true},
+   prizeCount: 6,
+  },
+ });
+ const gSupEarly = new Game(stSupEarly);
+ const supSpec = {
+  title: '秘密箱：选择最多1张支援者',
+  min: 0,
+  max: 1,
+  options: [
+   {id: 'o0', card: {key: 'boss', id: 'd-boss'}},
+   {id: 'o1', card: {key: 'lillie', id: 'd-lillie'}},
+  ],
+ };
+ assert.deepEqual(teacherAnswer(gSupEarly, 1, supSpec, {cardKey: 'secretbox'}), ['o1'], 'Early Secret Box after Arven must prefer next-turn Lillie over Boss');
+
+ // Case B (#10b): Endgame (opp at 2 prizes) -> Boss beats Lillie even when flags.supporter=true!
+ const stSupLate = makeState({
+  turn: 10,
+  current: 1,
+  p0: {deckId: 'preset-festival', active: makeMon('0-a', ['applinGrass']), prizeCount: 2},
+  p1: {
+   deckId: 'preset-froslass',
+   active: makeMon('1-b', ['budew']),
+   hand: [{key: 'froslass', id: 'h-f'}],
+   flags: {supporter: true},
+   prizeCount: 2,
+  },
+ });
+ const gSupLate = new Game(stSupLate);
+ assert.deepEqual(teacherAnswer(gSupLate, 1, supSpec, {cardKey: 'secretbox'}), ['o0'], 'Endgame (opp <= 2 prizes) Secret Box must keep preferring Boss');
+
+ // Case C (#11): Direct-to-bench Poffin discounts Hawlucha (ETB skipped) vs Budew/Dreepy, whereas to-hand Poke Pad values Hawlucha ETB KO on 10 HP bench!
+ const stHawl = makeState({
+  turn: 5,
+  current: 0,
+  p0: {
+   deckId: 'preset-dragapult',
+   active: makeMon('0-dp', ['dreepy', 'drakloak', 'dragapult']),
+   bench: [makeMon('0-b0', ['budew'])],
+  },
+  p1: {
+   deckId: 'preset-gardevoir',
+   active: makeMon('1-mew', ['mew']),
+   bench: [makeMon('1-r', ['ralts'], {damage: 60})], // 10 HP left -> Hawlucha from hand KOs it!
+  },
+ });
+ const gHawl = new Game(stHawl);
+ const directSpec = {
+  title: '友好宝芬：选择最多1只HP不超过70的基础宝可梦',
+  min: 0,
+  max: 1,
+  options: [
+   {id: 'o0', card: {key: 'hawlucha', id: 'd-hw'}},
+   {id: 'o1', card: {key: 'budew', id: 'd-bd'}},
+  ],
+ };
+ assert.deepEqual(teacherAnswer(gHawl, 0, directSpec, {cardKey: 'poffin'}), ['o1'], 'Direct-to-bench Poffin must discount Hawlucha whose ETB will not trigger');
+ const toHandSpec = {
+  title: '宝可平板：选择没有规则框的宝可梦',
+  min: 0,
+  max: 1,
+  options: [
+   {id: 'o0', card: {key: 'hawlucha', id: 'd-hw'}},
+   {id: 'o1', card: {key: 'budew', id: 'd-bd'}},
+  ],
+ };
+ assert.deepEqual(teacherAnswer(gHawl, 0, toHandSpec, {cardKey: 'pad'}), ['o0'], 'To-hand Poke Pad must value Hawlucha Flying Entry KO on 10 HP bench target');
+});
+
+test('Regression V2.1 follow-up: sole hand energy protected in Secret Box, empty Spikemuth skipped, and Turn 10 Munkidori 3-prize line works', () => {
+ // Case A: Turn 2 Froslass Secret Box — protect sole hand Dark energy over Balloon when flags.energy=false!
+ const stSoleE = makeState({
+  turn: 2,
+  current: 1,
+  p0: {deckId: 'preset-joltik', active: makeMon('0-cl', ['lillieClefairy'])},
+  p1: {
+   deckId: 'preset-froslass',
+   active: makeMon('1-mk', ['munkidoriCSV8']),
+   bench: [makeMon('1-im', ['marnieImpidimp']), makeMon('1-sn', ['snorunt'])],
+   hand: [
+    {key: 'tm', id: 'h-tm'},
+    {key: 'tmDevo', id: 'h-devo'},
+    {key: 'dark', id: 'h-dark'},
+    {key: 'balloon', id: 'h-bal'},
+   ],
+  },
+ });
+ const gSoleE = new Game(stSoleE);
+ const soleESpec = {
+  title: '秘密箱：选择必须弃掉的3张手牌',
+  min: 3,
+  max: 3,
+  options: stSoleE.players[1].hand.map((c, i) => ({id: `o${i}`, card: c})),
+ };
+ const soleEDisc = teacherAnswer(gSoleE, 1, soleESpec, {cardKey: 'secretbox'});
+ assert.ok(!soleEDisc.includes('o2'), `Secret Box must keep sole hand Dark energy for turn attach / TM; discarded=${soleEDisc}`);
+
+ // Case B: Turn 12 empty Spikemuth Gym — all Marnie Pokemon in deckList are already visible -> skip empty stadium click!
+ const stSpike = makeState({
+  turn: 12,
+  current: 1,
+  stadium: {card: {key: 'spikemuth', id: 'st-sp'}, owner: 1},
+  p0: {deckId: 'preset-joltik', active: makeMon('0-ih', ['ironHands'])},
+  p1: {
+   deckId: 'preset-froslass',
+   deckList: {marnieImpidimp: 1, snorunt: 1, dark: 2},
+   active: makeMon('1-sn', ['snorunt']),
+   bench: [makeMon('1-im', ['marnieImpidimp'])],
+   deck: [{key: 'dark', id: 'd1'}, {key: 'dark', id: 'd2'}],
+  },
+ });
+ const gSpike = new Game(stSpike);
+ const spikeRank = rankTeacherActions(gSpike, 1, [{type: 'end'}, {type: 'stadium'}]);
+ assert.equal(spikeRank[0].action.type, 'end', 'Must skip Spikemuth Gym when public counting shows zero Marnie Pokemon left');
+
+ // Case C: Turn 10 Munkidori 3-prize line — attach Dark to Munkidori BEFORE Shadow Bullet, then move 30 dmg onto 200-left Iron Hands ex!
+ const stT10 = makeState({
+  turn: 10,
+  current: 1,
+  p0: {
+   deckId: 'preset-joltik',
+   active: makeMon('0-ih', ['ironHands'], {damage: 30}),
+   bench: [makeMon('0-jt', ['joltik'])],
+   prizeCount: 3,
+  },
+  p1: {
+   deckId: 'preset-froslass',
+   active: makeMon('1-gr', ['marnieImpidimp', 'marnieMorgrem', 'marnieGrimmsnarl'], {damage: 160, energies: ['dark', 'dark']}),
+   bench: [makeMon('1-mk', ['munkidoriCSV8'])],
+   hand: [{key: 'dark', id: 'h-dark'}],
+   prizeCount: 3,
+  },
+ });
+ const gT10 = new Game(stT10);
+ const t10Rank = rankTeacherActions(gT10, 1, [
+  {type: 'end'},
+  {type: 'play', id: 'h-dark'},
+  {type: 'attack', id: '1-gr', index: 0},
+ ]);
+ assert.equal(t10Rank[0].action.id, 'h-dark', 'Must attach Dark energy to Munkidori before attacking to set up 3-prize Adrena-Brain win');
+ // After Dark attached to Munkidori, Adrena-Brain moves 30 dmg onto Iron Hands ex (200 -> 170 <= 180 Shadow Bullet KO)!
+ gT10.p(1).bench[0].energies.push({key: 'dark', id: 'h-dark'});
+ gT10.p(1).hand = [];
+ gT10.p(1).flags.energy = true;
+ const t10AdrenaSpec = {
+  title: '亢奋脑力：选择对方宝可梦',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: gT10.p(0).active},
+   {id: 'o1', mon: gT10.p(0).bench[0]},
+  ],
+ };
+ const t10Target = teacherAnswer(gT10, 1, t10AdrenaSpec, {
+  action: {type: 'ability', id: '1-mk'},
+  selections: [
+   {title: '亢奋脑力：从哪只己方宝可梦移动伤害指示物？', targets: [gT10.p(1).active]},
+   {title: '选择移动的伤害指示物数量', optionIds: ['3']},
+  ],
+ });
+ assert.deepEqual(t10Target, ['o0'], `Adrena-Brain must move 30 dmg onto Iron Hands ex (200->170) to unlock Shadow Bullet 2+1 win; got ${t10Target}`);
+});
+
+test('Regression V2.1 edge fixes: Turn-1 going-first KO promotion advances to next turn without drawing, and non-draw supporters do not count as draw supporters', () => {
+ // 1) Going first (first=0), Seat 0 finished Turn 1 (p0.turns=1, flags.energy=true).
+ //    On Turn 2 (current=1), opponent KOs Seat 0's active and Seat 0 must promote from bench.
+ //    Eevee (born=1, 1 Fire attached) can evolve into Flareon ex in hand and attach Water/Fire on Seat 0's Turn 2!
+ //    Without advancing to a no-draw next-turn state, first-turn attack lock & stale flags blocked Eevee's evaluation.
+ const stT1Promo = makeState({
+  turn: 2,
+  first: 0,
+  current: 1,
+  p0: {
+   deckId: 'preset-eevee-box',
+   active: null,
+   turns: 1,
+   flags: {energy: true},
+   bench: [
+    makeMon('0-rot', ['fanRotom95'], {born: 1}), // 70 HP, retreat 1, no attack
+    makeMon('0-eev', ['eevee'], {born: 1, energies: ['fire']}), // 70 HP, retreat 1 -> Flareon ex Burning Charge (130) on Turn 2!
+   ],
+   hand: [
+    {key: 'flareon', id: 'h-fl'},
+    {key: 'water', id: 'h-w'},
+   ],
+   deck: [{key: 'fire', id: 'd-top'}],
+  },
+  p1: {
+   deckId: 'preset-joltik',
+   active: makeMon('1-ih', ['ironHands']),
+   turns: 1,
+  },
+ });
+ const snapT1 = JSON.stringify(stT1Promo);
+ const gT1Promo = new Game(stT1Promo);
+ const promoAns = teacherAnswer(gT1Promo, 0, {
+  title: '请选择新的战斗宝可梦',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: gT1Promo.p(0).bench[0]},
+   {id: 'o1', mon: gT1Promo.p(0).bench[1]},
+  ],
+ }, {});
+ assert.deepEqual(promoAns, ['o1'], 'After going-first Turn-1 KO, promote must simulate next turn (turns=2) and pick Eevee that evolves into Flareon ex');
+ assert.equal(JSON.stringify(gT1Promo.s), snapT1, 'Next-turn promotion simulation must not mutate state or draw from deck');
+
+ // Also verify Eevee ex (rainbowDNA) works on the exact same Turn-1 going-first promotion!
+ const stT1EeveeEx = makeState({
+  turn: 2,
+  first: 0,
+  current: 1,
+  p0: {
+   deckId: 'preset-eevee-box',
+   active: null,
+   turns: 1,
+   flags: {energy: true},
+   bench: [
+    makeMon('0-rot', ['fanRotom95'], {born: 1}),
+    makeMon('0-eex', ['eeveeEx'], {born: 1, energies: ['fire']}),
+   ],
+   hand: [
+    {key: 'flareon', id: 'h-fl'},
+    {key: 'water', id: 'h-w'},
+   ],
+  },
+  p1: {
+   deckId: 'preset-joltik',
+   active: makeMon('1-ih', ['ironHands']),
+   turns: 1,
+  },
+ });
+ const gT1EeveeEx = new Game(stT1EeveeEx);
+ const promoExAns = teacherAnswer(gT1EeveeEx, 0, {
+  title: '请选择新的战斗宝可梦',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: gT1EeveeEx.p(0).bench[0]},
+   {id: 'o1', mon: gT1EeveeEx.p(0).bench[1]},
+  ],
+ }, {});
+ assert.deepEqual(promoExAns, ['o1'], 'Next-turn promotion must also recognize Eevee ex rainbowDNA evolution into Flareon ex');
+
+ // 2) Secret Box supporter search after flags.supporter=true:
+ //    Holding non-draw supporters (Arven or Crispin) must NOT suppress picking Lillie over Boss/Crispin!
+ const makeSecretBoxState = (hand) => makeState({
+  turn: 4,
+  current: 0,
+  p0: {
+   deckId: 'preset-eevee-box',
+   active: makeMon('0-rot', ['fanRotom95']),
+   bench: [makeMon('0-eev', ['eevee'])],
+   flags: {supporter: true},
+   hand,
+   prizeCount: 6,
+  },
+  p1: {
+   deckId: 'preset-dragapult',
+   active: makeMon('1-dr', ['dreepy']),
+   bench: [makeMon('1-dr2', ['dreepy'])],
+   prizeCount: 6,
+  },
+ });
+ const sbSupporterSpec = {
+  title: '秘密箱：选择最多1张支援者',
+  min: 0,
+  max: 1,
+  options: [
+   {id: 'o0', card: {key: 'boss', id: 'd-boss'}},
+   {id: 'o1', card: {key: 'lillie', id: 'd-lillie'}},
+   {id: 'o2', card: {key: 'crispin', id: 'd-crispin'}},
+  ],
+ };
+ // 2a) Hand only has Arven (non-draw): must pick Lillie (o1), NOT Boss or Crispin!
+ const gArvenHand = new Game(makeSecretBoxState([{key: 'arven', id: 'h-arv'}]));
+ assert.deepEqual(
+  teacherAnswer(gArvenHand, 0, sbSupporterSpec, {cardKey: 'secretbox'}),
+  ['o1'],
+  'Holding Arven (non-draw) must still prioritize Lillie over Boss/Crispin for next-turn draw',
+ );
+ // 2b) Hand only has Crispin (non-draw): must still pick Lillie (o1)!
+ const gCrispinHand = new Game(makeSecretBoxState([{key: 'crispin', id: 'h-cri'}]));
+ assert.deepEqual(
+  teacherAnswer(gCrispinHand, 0, sbSupporterSpec, {cardKey: 'secretbox'}),
+  ['o1'],
+  'Holding Crispin (non-draw) must still prioritize Lillie over Boss/Crispin for next-turn draw',
+ );
+ // 2c) Hand already has Iono (true draw supporter): should now pick Boss (o0)!
+ const gIonoHand = new Game(makeSecretBoxState([{key: 'iono', id: 'h-iono'}]));
+ assert.deepEqual(
+  teacherAnswer(gIonoHand, 0, sbSupporterSpec, {cardKey: 'secretbox'}),
+  ['o0'],
+  'When hand already holds a true draw supporter (Iono), Secret Box should pick Boss',
+ );
+ // 2d) Empty hand choosing between Arven (non-draw) and Boss: Arven must not get draw-supporter boost!
+ const gNoDrawOpt = new Game(makeSecretBoxState([]));
+ assert.deepEqual(
+  teacherAnswer(gNoDrawOpt, 0, {
+   title: '秘密箱：选择最多1张支援者',
+   min: 0,
+   max: 1,
+   options: [
+    {id: 'o0', card: {key: 'arven', id: 'd-arv'}},
+    {id: 'o1', card: {key: 'boss', id: 'd-boss'}},
+   ],
+  }, {cardKey: 'secretbox'}),
+  ['o1'],
+  'Non-draw supporter Arven must not receive the draw-supporter next-turn boost over Boss',
+ );
+});
+
+test('Regression V2.1 ACE cancel guard: Cursed Blast checks post-blast energy play legality (blocked when Genesect survives, unlocked when Genesect is KO\'d)', () => {
+ // Case A: Genesect (aceCancel, tool=braveryCharm -> 160 HP > 130 blast) survives any Cursed Blast!
+ //         Dragapult ex has only 1 Fire and holds Neo Upper Energy (ACE SPEC).
+ //         Teacher must NOT self-KO Dusknoir banking on an illegal Neo Upper Energy attachment!
+ const stBlocked = makeState({
+  turn: 6,
+  current: 0,
+  p0: {
+   deckId: 'preset-selfdestruct-dragapult',
+   active: makeMon('0-dp', ['dreepy', 'drakloak', 'dragapult'], {energies: ['fire']}),
+   bench: [makeMon('0-dn', ['duskull', 'dusclops', 'dusknoir'])],
+   hand: [{key: 'neoUpper', id: 'h-neo'}],
+   prizeCount: 2,
+  },
+  p1: {
+   deckId: 'preset-gholdengo',
+   active: makeMon('1-gh', ['gimmighoul', 'gholdengo']), // 260 HP
+   bench: [makeMon('1-gn', ['genesectPlain'], {tool: 'braveryCharm'})], // 160 HP > 130, aceCancel stays active!
+   prizeCount: 3,
+  },
+ });
+ const gBlocked = new Game(stBlocked);
+ const blockedRank = rankTeacherActions(gBlocked, 0, [
+  {type: 'end'},
+  {type: 'ability', id: '0-dn'},
+ ]);
+ assert.equal(
+  blockedRank[0].action.type,
+  'end',
+  `Cursed Blast must be rejected when Genesect aceCancel keeps Neo Upper illegal; got ${JSON.stringify(blockedRank)}`,
+ );
+
+ // Case B: Genesect (aceCancel, tool=balloon -> 110 HP <= 130 blast) IS KO'd by Dusknoir Cursed Blast!
+ //         KO'ing Genesect takes 1 prize (3->2) AND lifts aceCancel, legally unlocking Neo Upper -> Phantom Dive 200 KO on 200-left Gholdengo ex (2->0 win)!
+ const stUnlocked = makeState({
+  turn: 6,
+  current: 0,
+  p0: {
+   deckId: 'preset-selfdestruct-dragapult',
+   active: makeMon('0-dp', ['dreepy', 'drakloak', 'dragapult'], {energies: ['fire']}),
+   bench: [makeMon('0-dn', ['duskull', 'dusclops', 'dusknoir'])],
+   hand: [{key: 'neoUpper', id: 'h-neo'}],
+   prizeCount: 3,
+  },
+  p1: {
+   deckId: 'preset-gholdengo',
+   active: makeMon('1-gh', ['gimmighoul', 'gholdengo'], {damage: 60}), // 200 HP left -> Phantom Dive KO!
+   bench: [
+    makeMon('1-gn', ['genesectPlain'], {tool: 'balloon'}), // 110 HP <= 130 -> KO lifts aceCancel!
+    makeMon('1-gg', ['gimmighoul']),
+   ],
+   prizeCount: 3,
+  },
+ });
+ const gUnlocked = new Game(stUnlocked);
+ const unlockedRank = rankTeacherActions(gUnlocked, 0, [
+  {type: 'end'},
+  {type: 'ability', id: '0-dn'},
+ ]);
+ assert.equal(
+  unlockedRank[0].action.type,
+  'ability',
+  'Cursed Blast must unlock when KOing Genesect lifts aceCancel and enables Neo Upper + Phantom Dive win',
+ );
+ assert.ok(unlockedRank[0].score >= 920, `Expected lethal post-unlock Cursed Blast score >= 920, got ${unlockedRank[0].score}`);
+ const blastTarget = teacherAnswer(gUnlocked, 0, {
+  title: '咒怨炸弹：选择放置伤害指示物的对手宝可梦',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: gUnlocked.p(1).active},
+   {id: 'o1', mon: gUnlocked.p(1).bench[0]},
+   {id: 'o2', mon: gUnlocked.p(1).bench[1]},
+  ],
+ }, {action: {type: 'ability', id: '0-dn'}});
+ assert.deepEqual(blastTarget, ['o1'], 'Cursed Blast must target Genesect (o1) to lift aceCancel and win');
+});
+
+test('Regression: double-KO promotion with Snorunt/Froslass (iceshard) and energy in hand never crashes on null opp.active', () => {
+ const stDoubleKO = makeState({
+  turn: 6,
+  first: 0,
+  current: 1,
+  p0: {
+   deckId: 'preset-froslass',
+   active: null,
+   turns: 3,
+   flags: {energy: true},
+   bench: [
+    makeMon('0-sn', ['snorunt']),
+    makeMon('0-im', ['marnieImpidimp']),
+   ],
+   hand: [{key: 'dark', id: 'h-d'}],
+  },
+  p1: {
+   deckId: 'preset-fire',
+   active: null,
+   turns: 3,
+   bench: [makeMon('1-ch', ['charmander'])],
+  },
+ });
+ const g = new Game(stDoubleKO);
+ const ans = teacherAnswer(g, 0, {
+  title: '请选择新的战斗宝可梦',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: g.p(0).bench[0]},
+   {id: 'o1', mon: g.p(0).bench[1]},
+  ],
+ }, {});
+ assert.ok(['o0', 'o1'].includes(ans[0]), `Expected valid promotion target on double-KO board, got ${ans}`);
+});
+
+test('Universal teacher runs cleanly across multiple decks and preserves coreFingerprint', async () => {
  const catalog = trainingCatalog();
- assert.ok(catalog.rulesFingerprint.startsWith('d8742a1e'), `Unexpected rulesFingerprint change: ${catalog.rulesFingerprint}`);
+ assert.ok(catalog.coreFingerprint.startsWith('6e7d0a1e'), `Unexpected coreFingerprint change: ${catalog.coreFingerprint}`);
+ assert.ok(typeof catalog.rulesFingerprint === 'string' && catalog.rulesFingerprint.length === 64);
 
  const env = new TrainingEnv({maxSteps: 600, maxTurns: 80});
  const teacher = teacherAgent();

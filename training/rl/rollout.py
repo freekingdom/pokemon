@@ -1,5 +1,6 @@
 """Fixed-deck rollouts against isolated baseline opponents, no tactical shaping."""
 import hashlib
+from .deck_variants import resolve_match_decks
 from .encoding import DECK_IDS
 from .ppo import Transition,finish_trajectory
 from .session import PolicySession,policy_decisions
@@ -26,12 +27,19 @@ class Collector:
     def __init__(self,env,encoder,model,config,device='cpu',episode_index=0):
         self.env,self.encoder,self.model,self.config,self.device=env,encoder,model,config,device
         self.episode_index=episode_index
+        self.variant_ratio=float(config.get('variant_ratio',0.0) or 0.0)
+        self.variant_edits=int(config.get('variant_edits',6) or 6)
 
     def new_slot(self,env_id):
-        spec=lineup(self.episode_index,self.config['seed'])
+        ep_idx=self.episode_index
+        spec=lineup(ep_idx,self.config['seed'])
         self.episode_index+=1
-        packet=self.env.reset(seed=spec['seed'],decks=spec['decks'],first=spec['first'],env_id=env_id)
-        return {'packet':packet,'spec':spec,'session':PolicySession(self.encoder,self.config),
+        env_decks,var_meta=resolve_match_decks(
+            spec['decks'],self.encoder.catalog,seed=self.config['seed'],
+            episode_index=ep_idx,variant_ratio=self.variant_ratio,max_edits=self.variant_edits,
+        )
+        packet=self.env.reset(seed=spec['seed'],decks=env_decks,first=spec['first'],env_id=env_id)
+        return {'packet':packet,'spec':spec,'variant_meta':var_meta,'session':PolicySession(self.encoder,self.config),
                 'records':[],'policy_steps':0,'conceded':False}
 
     def collect(self,target_steps):
@@ -141,7 +149,13 @@ class Collector:
                 settled.extend(finish_trajectory(records,terminal_reward,bootstrap,self.config['gamma'],
                                                  self.config['gae_lambda'],policy_loop=loop,
                                                  cancel_credit=self.config.get('cancel_credit_mode','joint')))
-                episodes.append({'learnerDeck':slot['spec']['decks'][learner],'learnerSeat':learner,'first':slot['spec']['first'],
+                var_meta=slot.get('variant_meta') or {'variantsUsed':[False,False],'fingerprints':[None,None]}
+                episodes.append({'learnerDeck':slot['spec']['decks'][learner],
+                                 'learnerVariant':bool(var_meta['variantsUsed'][learner]),
+                                 'opponentVariant':bool(var_meta['variantsUsed'][1-learner]),
+                                 'learnerDeckFingerprint':var_meta['fingerprints'][learner],
+                                 'opponentDeckFingerprint':var_meta['fingerprints'][1-learner],
+                                 'learnerSeat':learner,'first':slot['spec']['first'],
                                  'seed':slot['spec']['seed'],'opponent':slot['spec']['opponent'],
                                  'winner':p['info']['winner'],'terminated':p['terminated'],'truncated':p['truncated'],
                                  'reward':p['rewards'][learner],'terminalLearningReward':terminal_reward,

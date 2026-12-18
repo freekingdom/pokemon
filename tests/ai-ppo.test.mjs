@@ -9,7 +9,7 @@ import {Game,def,RuleError} from '../dist/engine.js';
 import {DECKS} from '../dist/data.js';
 import {Rooms} from '../server/rooms.mjs';
 import {AIPlayers} from '../server/ai.mjs';
-import {PPOClient,DEFAULT_PPO_CHECKPOINT,DEFAULT_PPO_PYTHON,isPpoSupportedDeck,matchPpoDeckId} from '../server/ai-ppo.mjs';
+import {PPOClient,DEFAULT_PPO_CHECKPOINT,DEFAULT_PPO_PYTHON,isPpoSupportedDeck,matchPpoDeckId,buildPpoPacket} from '../server/ai-ppo.mjs';
 import {fallbackAnswer} from '../server/ai-policy.mjs';
 import {createGameServer} from '../server.mjs';
 
@@ -333,9 +333,12 @@ test('real Stage-1 PPO checkpoint plays live web room turns read-only without mo
 
  const st=await ai.health();
  assert.equal(st.engines.ppo.available,true,st.engines.ppo.message);
+ assert.equal(st.engines.ppo.allowAllDecks,true,st.engines.ppo.message);
  assert.ok(st.engines.ppo.steps>0);
 
- for(const [humanDeck,botDeck] of [[festival,gholdengo],[gholdengo,festival]]){
+ const dragapult=DECKS.find(d=>d.id==='preset-dragapult');
+ const eeveeBox=DECKS.find(d=>d.id==='preset-eevee-box');
+ for(const [humanDeck,botDeck] of [[festival,gholdengo],[dragapult,eeveeBox]]){
   const seat=ai.create('u-live',humanDeck,botDeck,{engine:'ppo'});
   const r=rooms.get(seat.code);
   await humanReady(rooms,r);
@@ -433,4 +436,55 @@ test('AI speed pacing, mid-battle setSpeed, setup privacy, and HTTP ai-speed rou
  await until(()=>r.game.s.phase==='finished'||(!r.busy&&r.game.s.current===0),5000);
  assert.ok(r.aiStatus.lastAction&&r.aiStatus.lastAction.length>0,'expected public lastAction after AI turn');
  rooms.cancel(r,0);
+});
+
+test('AIPlayers allows all valid decks when PPOClient reports supportsAllDecks()',t=>{
+ const gardevoir=DECKS.find(d=>d.id==='preset-gardevoir');
+ const rooms=new Rooms();
+ const ai=new AIPlayers(rooms,{
+  client:dummyQwen,
+  ppoClient:{model:'ppo:multi-attn',supportsAllDecks:()=>true,close(){}},
+ });
+ t.after(()=>ai.close());
+ const seat=ai.create('u-all',charizard,gardevoir,{engine:'ppo'});
+ assert.equal(seat.aiEngine,'ppo');
+ assert.equal(rooms.get(seat.code).aiStatus.engine,'ppo');
+ rooms.cancel(rooms.get(seat.code),0);
+});
+
+test('buildPpoPacket attaches per-option attack_choice ruleFacts matching TrainingEnv',()=>{
+ const nZoroarkDeck=DECKS.find(d=>d.id==='preset-n-zoroark');
+ const g=new Game(null,()=>0.25);
+ g.newGame(0,[nZoroarkDeck,festival]);
+ Object.assign(g.s,{phase:'play',turn:4,current:0,logs:[]});
+ const mk=(key,id)=>({key,id});
+ const zoro=g.makeMon(mk('nZoroark','nz-act'));
+ zoro.energies=[mk('dark','d1'),mk('dark','d2')];
+ const reshiram=g.makeMon(mk('nReshiram','nr-b1'));
+ const target=g.makeMon(mk('dipplin','opp-act'));
+ g.p(0).active=zoro;g.p(0).bench=[reshiram];g.p(0).turns=2;g.p(0).prizes=Array.from({length:6},(_,i)=>mk('dark',`p0-${i}`));
+ g.p(1).active=target;g.p(1).bench=[g.makeMon(mk('grookey','opp-b1'))];g.p(1).turns=2;g.p(1).prizes=Array.from({length:6},(_,i)=>mk('grass',`p1-${i}`));
+ const spec={
+  owner:0,
+  title:'暗夜王牌：选择自己备战N的宝可梦的招式',
+  min:1,
+  max:1,
+  options:[
+   {id:`${reshiram.id}/0`,label:'N的莱希拉姆 · 强力怒火',card:reshiram.stack[0]},
+   {id:`${reshiram.id}/1`,label:'N的莱希拉姆 · 耀眼光束',card:reshiram.stack[0]},
+  ],
+ };
+ const built=buildPpoPacket(
+  {game:g,activeAction:null,lastActionResult:null},
+  0,
+  {episode:1,steps:1,decisionIndex:0,context:{seat:0,action:{type:'attack',index:0,id:zoro.id},selections:[],decisionIndex:0,cardId:null,cardKey:'nZoroark'}},
+  {pending:{spec,ids:['w0','w1']}},
+ );
+ const opts=built.packet.decision.choice.options;
+ assert.equal(opts.length,2);
+ assert.equal(opts[0].ruleFacts?.kind,'attack_choice');
+ assert.equal(opts[1].ruleFacts?.kind,'attack_choice');
+ assert.equal(opts[0].ruleFacts.options[0].damage,0);
+ assert.equal(opts[1].ruleFacts.options[0].damage,170);
+ assert.equal(opts[1].ruleFacts.options[0].knockOut,true);
 });

@@ -5,9 +5,11 @@ from dataclasses import dataclass
 from pathlib import Path
 import numpy as np
 from .history import HISTORY_LENGTH,HISTORY_DIM,HISTORY_STATS_DIM,ACTION_STATS_DIM,OUTCOMES,normalized_title
-from .facts import projection_dim,projection_vector,mode_id,PENDING_DIM,EFFECT_DIM,effect_vector
+from .facts import (
+    projection_dim,projection_vector,mode_id,PENDING_DIM,EFFECT_DIM,EFFECT_DIM_V5,effect_vector,
+)
 
-ENCODER_VERSION = 5
+ENCODER_VERSION = 8
 DECK_IDS = ('preset-festival', 'preset-gholdengo')
 TYPES = 'GRWLPFDMC*'
 KINDS = ('pokemon', 'supporter', 'item', 'tool', 'stadium', 'energy')
@@ -43,8 +45,15 @@ class Encoded:
 
 
 class Encoder:
-    def __init__(self, catalog, *, legacy=False):
+    def __init__(self, catalog, *, legacy=False, encoder_version=None):
+        if legacy and encoder_version is not None and encoder_version!=3:
+            raise ValueError('Cannot combine legacy=True with non-v3 encoder_version')
+        if encoder_version is not None and encoder_version not in (5, 7, ENCODER_VERSION):
+            raise ValueError(f'Unsupported encoder_version: {encoder_version}')
         self.legacy=legacy
+        self.encoder_version=3 if legacy else (encoder_version if encoder_version is not None else ENCODER_VERSION)
+        self.include_attack_choice=not legacy and self.encoder_version>=7
+        self.include_night_attack_index=not legacy and self.encoder_version>=8
         self.catalog = catalog
         self.keys = ['<none>'] + sorted(catalog['cards'])
         self.ids = {k: i for i, k in enumerate(self.keys)}
@@ -56,14 +65,15 @@ class Encoder:
             self.static[self.ids[key]] = self.card_features(c, effects, abilities)
         self.board_dim = 24 + len(TYPES) * 2 + self.max_attacks * (5+2*len(TYPES))
         self.global_dim = 35+HISTORY_STATS_DIM+(0 if legacy else 2)
-        self.action_stats_offset=len(OPERATIONS)+36
+        self.action_stats_offset=len(OPERATIONS)+(39 if self.include_night_attack_index else 36)
         self.projection_offset=self.action_stats_offset+ACTION_STATS_DIM
         self.effect_offset = self.projection_offset+projection_dim(self.max_attacks,TYPES)
-        self.candidate_dim=self.effect_offset+(0 if legacy else EFFECT_DIM)
+        effect_width = 0 if legacy else (EFFECT_DIM if self.include_attack_choice else EFFECT_DIM_V5)
+        self.candidate_dim=self.effect_offset+effect_width
         code=hashlib.sha256()
         for name in ('encoding.py','choices.py','network.py','history.py','session.py','facts.py','ppo.py','rollout.py'):
             code.update(Path(__file__).with_name(name).read_bytes())
-        self.metadata = {'encoderVersion': 3 if legacy else ENCODER_VERSION, 'rulesFingerprint': catalog['rulesFingerprint'],
+        self.metadata = {'encoderVersion': self.encoder_version, 'rulesFingerprint': catalog['rulesFingerprint'],
                          'keys': self.keys, 'maxAttacks': self.max_attacks,'boardDim':self.board_dim,
                          'globalDim':self.global_dim,'candidateDim':self.candidate_dim,'historyLength':HISTORY_LENGTH,
                          'creditAssignment':'joint_engine_actions_v2','encoderCode':code.hexdigest()}
@@ -200,7 +210,18 @@ class Encoder:
             mon = option.get('mon') or {}
             c = candidate.get('features',{}).get('cardKey')
             source_card = {'key':c} if c else source[0] if source else context_card
-            candidate_cards.append([self.key(source_card), self.key(option.get('card')), self.key(mon.get('tool'))])
+            night_raw = action.get('nightId') or ''
+            night_parts = night_raw.split('/') if night_raw else []
+            night_source = night_parts[0] if night_parts else ''
+            night_index = int(night_parts[1]) if len(night_parts) > 1 and night_parts[1].isdigit() else None
+            night = zones.get(night_source)
+            borrowed_card = option.get('card')
+            if self.include_night_attack_index and token.kind=='action' and borrowed_card is None:
+                if night is not None:
+                    borrowed_card = night[0]
+                elif action.get('copyIndex') is not None and other.get('active'):
+                    borrowed_card = other['active']['stack'][-1]
+            candidate_cards.append([self.key(source_card), self.key(borrowed_card), self.key(mon.get('tool'))])
             operation = action.get('type', token.kind)
             values = onehot(operation, OPERATIONS)
             values += [float(legal), float(token.index in selected), float(bool(option.get('card',{}).get('hidden'))),
@@ -214,21 +235,25 @@ class Encoder:
             values += onehot(location[3] if location else None, ('field','discard','hand'))
             values += [float(action.get('index')==i) for i in (0,1,2,99)]
             values += [float(action.get('copyIndex')==i) for i in (0,1,2)]
-            night_source = (action.get('nightId') or '').split('/')[0]
-            night = zones.get(night_source)
-            values += [float(night is not None), (night[2]+1)/9 if night else 0,
-                       float('back' in d.get('allowedOperations',[])), float('cancel' in d.get('allowedOperations',[])),
+            values += [float(night is not None), (night[2]+1)/9 if night else 0]
+            if self.include_night_attack_index:
+                values += [float(night_index==i) for i in (0,1,2)]
+            values += [float('back' in d.get('allowedOperations',[])), float('cancel' in d.get('allowedOperations',[])),
                        choice.get('min',0)/60, choice.get('max',0)/60, len(selected)/60,
                        float(controller.plans is None and valid_finish(choice, selected)) if choice and controller else 0,
                        float(operation=='attack'), float(operation=='ability'), float(operation=='setupReturn')]
             values += history.stats(packet,candidate) if history and token.kind=='action' else [0.]*ACTION_STATS_DIM
             rule_facts=option.get('ruleFacts') if token.kind=='option' else candidate.get('features',{}).get('ruleFacts')
-            if self.legacy and (rule_facts or {}).get('kind') in ('switch','recovery','return'):
+            if self.legacy and (rule_facts or {}).get('kind') in ('switch','recovery','return','attack_choice'):
+                rule_facts=None
+            elif not self.include_attack_choice and (rule_facts or {}).get('kind')=='attack_choice':
                 rule_facts=None
             values.extend(projection_vector(rule_facts,self.max_attacks,TYPES))
             if not self.legacy:
-                values.extend(effect_vector(rule_facts,choice,controller,token,self.catalog))
-            candidate_modes.append(mode_id(dict(option,label=normalized_title(packet,option.get('label','')))) if token.kind=='option' else 0)
+                values.extend(effect_vector(rule_facts,choice,controller,token,self.catalog,
+                                            include_attack_choice=self.include_attack_choice))
+            candidate_modes.append(mode_id(dict(option,label=normalized_title(packet,option.get('label',''))),
+                                           allow_attack_choice=self.include_attack_choice) if token.kind=='option' else 0)
             assert len(values) == self.candidate_dim, len(values)
             rows.append(values)
         title = normalized_title(packet,choice.get('title','')) if choice else ''

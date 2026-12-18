@@ -210,7 +210,7 @@ class InformationTests(unittest.TestCase):
             path=Path(directory)/'old.pt'
             torch.save({'formatVersion':2,'encoder':enc.metadata},path)
             before=path.read_bytes()
-            with self.assertRaisesRegex(ValueError,'schema v5'):
+            with self.assertRaisesRegex(ValueError,'schema v8'):
                 load_checkpoint(path,enc)
             self.assertEqual(path.read_bytes(),before)
 
@@ -229,7 +229,8 @@ class InformationTests(unittest.TestCase):
 
     def test_historical_v5_metadata_only_allows_read_only_evaluation(self):
         enc=Encoder(catalog())
-        historical=_with_layout(dict(enc.metadata,encoderCode=_HISTORICAL_V5_CODES[0]))
+        enc_v5=Encoder(catalog(),encoder_version=5)
+        historical=_with_layout(dict(enc_v5.metadata,encoderCode=_HISTORICAL_V5_CODES[0]))
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/'v5.pt'
             torch.save({'formatVersion':5,'encoder':historical},path)

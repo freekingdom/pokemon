@@ -12,11 +12,13 @@ import torch
 from .pokemon_env import ParallelPokemonEnv,PokemonEnv
 from .rl.encoding import DECK_IDS,Encoder
 from .rl.choices import ChoiceController
-from .rl.network import PolicyNetwork,choose_device
+from .rl.architectures import architecture_summary, build_policy_network
+from .rl.network import choose_device
 from .rl.ppo import CANCEL_CREDIT_MODES,PPO
 from .rl.rollout import Collector,lineup
 from .rl.config import load_config,validate_config
 from .rl.checkpoint import atomic_json,save_checkpoint,load_checkpoint
+from .rl.deck_variants import DECK_SPLITS,resolve_deck_split,resolve_match_decks,variant_generator_fingerprint
 from .rl.evaluation import evaluate_modes
 from .rl.behavior import summarize_behavior
 from .rl.retreat_ablation import summarize_retreats
@@ -76,10 +78,18 @@ def main(argv=None):
     parser.add_argument('--self-play-deterministic',action='store_true',help='use argmax for self-play opponent')
     parser.add_argument('--decks',type=str,
                         help='comma-separated preset deck IDs for a new run (default: preset-festival,preset-gholdengo)')
+    parser.add_argument('--deck-split',choices=tuple(DECK_SPLITS),
+                        help='frozen preset deck split (train8, heldout3, all11); mutually exclusive with --decks')
     parser.add_argument('--learner-decks',type=str,
                         help='optional comma-separated subset of --decks for learner specialization (e.g. preset-gholdengo); opponent still covers all --decks')
+    parser.add_argument('--eval-every',type=int,
+                        help='override eval_every (updates between periodic evaluations; 0 disables) for a new run')
     parser.add_argument('--eval-games-per-case',type=int,
                         help='override eval_games_per_case for a new run (e.g. 1 for 4-deck runs)')
+    parser.add_argument('--variant-ratio',type=float,
+                        help='fraction of rollout seats mutated into legal 60-card variants in [0, 1] for a new run')
+    parser.add_argument('--variant-edits',type=int,
+                        help='max single-card edits per generated 60-card variant (1..12) for a new run')
     parser.add_argument('--include-mirrors',action='store_true',
                         help='include Festival-vs-Festival and Gholdengo-vs-Gholdengo mirror matches (default 0.5 mirror ratio)')
     parser.add_argument('--mirror-ratio',type=float,
@@ -87,24 +97,40 @@ def main(argv=None):
     args=parser.parse_args(argv)
     if args.resume and args.init_weights:
         parser.error('cannot combine --resume with --init-weights')
+    if args.decks and args.deck_split:
+        parser.error('cannot combine --decks with --deck-split')
     if args.include_mirrors and args.mirror_ratio is not None and args.mirror_ratio==0.0:
         parser.error('cannot combine --include-mirrors with --mirror-ratio 0')
     if args.resume and (args.config or args.cancel_credit or args.lr is not None or args.lr_end is not None
-                        or args.gamma is not None or args.opponent_mix or args.decks or args.learner_decks
+                        or args.gamma is not None or args.opponent_mix or args.decks or args.deck_split
+                        or args.learner_decks or args.eval_every is not None
                         or args.eval_games_per_case is not None
+                        or args.variant_ratio is not None or args.variant_edits is not None
                         or args.include_mirrors or args.mirror_ratio is not None
                         or args.self_play_pool_size is not None or args.self_play_snapshot_every is not None
                         or args.self_play_latest_prob is not None or args.self_play_deterministic):
         parser.error('resume uses its saved configuration; only total-steps/device may be overridden')
     cfg=load_config(args.config)
-    if args.decks:
+    if args.deck_split:
+        parsed_decks=list(resolve_deck_split(args.deck_split))
+        cfg['decks']=parsed_decks
+        cfg['deck_split']=args.deck_split
+        cfg['multi_deck']=parsed_decks!=list(DECK_IDS)
+    elif args.decks:
         parsed_decks=list(parse_decks(args.decks))
         cfg['decks']=parsed_decks
+        cfg.pop('deck_split',None)
         cfg['multi_deck']=parsed_decks!=list(DECK_IDS)
     if args.learner_decks:
         cfg['learner_decks']=list(parse_learner_decks(args.learner_decks,cfg['decks']))
+    if args.eval_every is not None:
+        cfg['eval_every']=args.eval_every
     if args.eval_games_per_case is not None:
         cfg['eval_games_per_case']=args.eval_games_per_case
+    if args.variant_ratio is not None:
+        cfg['variant_ratio']=args.variant_ratio
+    if args.variant_edits is not None:
+        cfg['variant_edits']=args.variant_edits
     if args.cancel_credit:
         cfg['cancel_credit_mode']=args.cancel_credit
     if args.lr is not None:
@@ -136,12 +162,26 @@ def main(argv=None):
         encoder=RootResourceEncoder(catalog,arm) if arm else Encoder(catalog)
         loaded=load_checkpoint(args.resume,encoder) if args.resume else None
         init_loaded=load_checkpoint(args.init_weights,encoder,evaluation_only=True) if args.init_weights else None
-        if init_loaded and init_loaded.get('formatVersion')!=5:
-            raise ValueError('init-weights requires a current formatVersion 5 checkpoint')
+        if init_loaded and (init_loaded.get('formatVersion')!=5 or init_loaded.get('encoder')!=encoder.metadata):
+            raise ValueError('init-weights requires a checkpoint matching the current encoder schema')
         if loaded:
             cfg=dict(loaded['config'])
             if cfg.get('learning_rate_end') is not None and cfg.get('learning_rate_decay_steps') is None:
                 cfg['learning_rate_decay_steps']=cfg['total_steps']
+        elif init_loaded:
+            init_cfg=init_loaded.get('config') or {}
+            init_arch=init_cfg.get('architecture','mlp')
+            if 'architecture' in cfg and cfg['architecture']!=init_arch:
+                raise ValueError(f"Config architecture {cfg['architecture']!r} conflicts with init-weights architecture {init_arch!r}")
+            for arch_key in ('architecture','attn_dim','attn_heads','attn_layers'):
+                if arch_key in init_cfg:
+                    if arch_key in cfg and cfg[arch_key]!=init_cfg[arch_key]:
+                        raise ValueError(f"Config {arch_key}={cfg[arch_key]!r} conflicts with init-weights {arch_key}={init_cfg[arch_key]!r}")
+                    cfg[arch_key]=init_cfg[arch_key]
+            if args.config is None:
+                for cap_key in ('hidden','embedding'):
+                    if cap_key in init_cfg:
+                        cfg[cap_key]=init_cfg[cap_key]
         if args.total_steps is not None:
             cfg['total_steps']=args.total_steps
         if cfg.get('learning_rate_end') is not None and cfg.get('learning_rate_decay_steps') is None:
@@ -171,25 +211,35 @@ def main(argv=None):
         device=choose_device(cfg['device'])
         torch.set_num_threads(cfg['threads'])
         torch.manual_seed(cfg['seed'])
-        model=PolicyNetwork(encoder,cfg['hidden'],cfg['embedding']).to(device)
+        model=build_policy_network(encoder,cfg).to(device)
         if loaded:
             model.load_state_dict(loaded['model'],strict=True)
         elif init_loaded:
             model.load_state_dict(init_loaded['model'],strict=True)
         if args.check:
             shapes=[]
+            check_variants=0
             check_mix=parse_opponent_mix(cfg['opponent_mix']) if use_self_play else {'fallback':1.0}
+            v_ratio=float(cfg.get('variant_ratio',0.0) or 0.0)
+            v_edits=int(cfg.get('variant_edits',6) or 6)
             for index in range(8):
                 spec=(mixed_lineup(index,cfg['seed'],check_mix,mirror_ratio=effective_mirror_ratio,
                                    decks=active_decks,learner_decks=active_learner_decks)
                       if active_decks!=DECK_IDS or active_learner_decks!=active_decks else lineup(index,cfg['seed']))
-                p=env.reset(seed=spec['seed'],decks=spec['decks'],first=spec['first'])
+                env_decks,var_meta=resolve_match_decks(
+                    spec['decks'],catalog,seed=cfg['seed'],episode_index=index,
+                    variant_ratio=v_ratio,max_edits=v_edits,
+                )
+                check_variants+=sum(1 for flag in var_meta['variantsUsed'] if flag)
+                p=env.reset(seed=spec['seed'],decks=env_decks,first=spec['first'])
                 encoded=encoder.encode(p,ChoiceController(p,allow_concede=cfg.get('allow_concede',True)))
                 model.act([encoded],device,deterministic=True)
                 shapes.append(len(encoded.mask))
+            arch_info=architecture_summary(cfg)
             print(json.dumps({'mode':'check_only','optimizerCreated':False,'trainingStarted':False,
                               'pythonArchitecture':platform.machine(),'torch':str(torch.__version__),
                               'mpsAvailable':torch.backends.mps.is_available(),'device':device,
+                              'architecture':arch_info['architecture'],'architectureConfig':arch_info,
                               'parameters':sum(p.numel() for p in model.parameters()),'initialCandidateCounts':shapes,
                               'cardVocabulary':len(encoder.keys),'rulesFingerprint':encoder.metadata['rulesFingerprint'],
                               'layoutFingerprint':encoder.metadata['layoutFingerprint'],'checkpointValidated':bool(loaded or init_loaded),
@@ -201,8 +251,14 @@ def main(argv=None):
                               'learningRateEnd':cfg.get('learning_rate_end'),
                               'learningRateDecaySteps':cfg.get('learning_rate_decay_steps'),
                               'gamma':cfg['gamma'],
+                              'evalEvery':cfg['eval_every'],
+                              'deckSplit':cfg.get('deck_split'),
                               'decks':list(active_decks),
                               'learnerDecks':list(active_learner_decks),
+                              'variantRatio':v_ratio,
+                              'variantEdits':v_edits,
+                              'variantGeneratorFingerprint':variant_generator_fingerprint() if v_ratio>0.0 else None,
+                              'checkVariantsGenerated':check_variants,
                               'opponentMix':cfg.get('opponent_mix'),
                               'includeMirrors':effective_mirror_ratio>0.0,
                               'mirrorRatio':effective_mirror_ratio,
@@ -234,6 +290,10 @@ def main(argv=None):
     init_weights_value=(previous_manifest.get('initWeights') if previous_manifest is not None else None) if args.resume else (
         str(args.init_weights.expanduser().resolve()) if args.init_weights else None
     )
+    current_variant_fp=variant_generator_fingerprint() if float(cfg.get('variant_ratio',0.0) or 0.0)>0.0 else None
+    if current_variant_fp is not None and args.resume and previous_manifest:
+        if previous_manifest.get('variantGeneratorFingerprint') not in (None,current_variant_fp):
+            raise ValueError('Manifest variantGeneratorFingerprint mismatch on resume')
     if needs_teacher:
         if args.resume:
             if previous_manifest and previous_manifest.get('teacherFingerprint') not in (None,current_teacher_fp):
@@ -290,6 +350,7 @@ def main(argv=None):
                           'teacherFingerprint':current_teacher_fp if needs_teacher else (
                               previous_manifest.get('teacherFingerprint') if previous_manifest else None
                           ),
+                          'variantGeneratorFingerprint':current_variant_fp,
                           'reward':'game terminal +1/-1; repeated no-progress feedback and explicit policy-loop failure; no tactical bonuses','device':device})
     optimizer=PPO(model,cfg,device)
     if loaded:
@@ -340,7 +401,9 @@ def main(argv=None):
                 metrics.update(behavior=summarize_behavior(episodes),retreat=summarize_retreats(episodes),
                                klDiagnostics=optimizer.last_kl_diagnostics,
                                progress=progress_log,elapsedSeconds=time.monotonic()-start,
-                               rolloutEpisodes=len(episodes),rolloutTruncated=sum(e['truncated'] for e in episodes),
+                               rolloutEpisodes=len(episodes),
+                               rolloutVariantSeats=sum(int(bool(e.get('learnerVariant')))+int(bool(e.get('opponentVariant'))) for e in episodes),
+                               rolloutTruncated=sum(e['truncated'] for e in episodes),
                                rolloutPolicyLoops=sum(e['reason']=='policy_loop' for e in episodes),
                                loopPenalty=sum(e['appliedLoopPenalty'] for e in episodes))
                 if pool is not None:

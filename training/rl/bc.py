@@ -1,11 +1,17 @@
 """Behavior cloning from the rule fallback policy into the PPO PolicyNetwork."""
 from dataclasses import dataclass
 import hashlib
+import json
 import math
+import os
+from pathlib import Path
 import time
+import zipfile
 import numpy as np
 import torch
-from .encoding import DECK_IDS
+from .checkpoint import atomic_json
+from .deck_variants import resolve_match_decks
+from .encoding import DECK_IDS, Encoded
 from .network import collate
 from .self_play import mirror_block_slot, parse_decks, resolve_mirror_ratio
 from .session import PolicySession
@@ -82,7 +88,7 @@ def _finish_seat_samples(records, reward, gamma=1.0, *, terminated=True):
 
 def collect_demos(
     env, encoder, config, games, *, seed=10042, num_envs=1, source='fallback', teacher=None,
-    include_mirrors=False, mirror_ratio=None, decks=None,
+    include_mirrors=False, mirror_ratio=None, decks=None, variant_ratio=0.0, variant_edits=6,
 ):
     """Collect exact rule-teacher or fallback demonstrations mapped through PolicySession/ChoiceController."""
     if games < 1:
@@ -91,6 +97,8 @@ def collect_demos(
         raise ValueError(f'Unknown BC source policy: {source}')
     if source == 'teacher' and teacher is None:
         raise ValueError('teacher client is required when source="teacher"')
+    if not 0.0 <= float(variant_ratio) <= 1.0:
+        raise ValueError(f'variant_ratio must be in [0, 1]; got {variant_ratio}')
     deck_ids = parse_decks(decks if decks is not None else config.get('decks'))
     resolved_mirror_ratio = resolve_mirror_ratio(include_mirrors, mirror_ratio)
     num_slots = max(1, min(num_envs, games))
@@ -101,10 +109,16 @@ def collect_demos(
         spec = bc_lineup(next_index, seed, mirror_ratio=resolved_mirror_ratio, decks=deck_ids)
         ep_index = next_index
         next_index += 1
-        packet = env.reset(seed=spec['seed'], decks=spec['decks'], first=spec['first'], env_id=env_id)
+        env_decks, var_meta = resolve_match_decks(
+            spec['decks'], encoder.catalog,
+            seed=seed, episode_index=ep_index,
+            variant_ratio=float(variant_ratio), max_edits=int(variant_edits),
+        )
+        packet = env.reset(seed=spec['seed'], decks=env_decks, first=spec['first'], env_id=env_id)
         return {
             'index': ep_index,
             'spec': spec,
+            'variantMeta': var_meta,
             'packet': packet,
             'sessions': [PolicySession(encoder, config), PolicySession(encoder, config)],
             'records': [[], []],
@@ -241,6 +255,8 @@ def collect_demos(
                 'index': slot['index'],
                 'seed': slot['spec']['seed'],
                 'decks': slot['spec']['decks'],
+                'variantsUsed': slot['variantMeta']['variantsUsed'],
+                'deckFingerprints': slot['variantMeta']['fingerprints'],
                 'first': slot['spec']['first'],
                 'terminated': p['terminated'],
                 'truncated': p['truncated'],
@@ -352,12 +368,22 @@ def evaluate_bc_dataset(model, samples, batch_size=128, device='cpu', value_coef
 
 
 def train_bc(model, train_samples, val_samples=None, *, epochs=12, batch_size=128,
-             learning_rate=1e-3, value_coef=0.5, weight_decay=1e-4,
-             entropy_coef=0.0, max_grad_norm=1.0, device='cpu', on_epoch=None):
+             learning_rate=1e-3, lr_end=None, value_coef=0.5, weight_decay=1e-4,
+             entropy_coef=0.0, max_grad_norm=1.0, device='cpu', on_epoch=None, shuffle_seed=None):
     """Supervised cross-entropy (+ critic MSE) training over collected fallback demonstrations."""
     if not train_samples:
         raise ValueError('No training samples for behavior cloning')
+    if lr_end is not None and not (0 < lr_end <= learning_rate):
+        raise ValueError(f'lr_end must satisfy 0 < lr_end <= learning_rate; got lr_end={lr_end}, lr={learning_rate}')
+    final_lr = learning_rate if lr_end is None else float(lr_end)
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=weight_decay)
+    batches_per_epoch = max(1, (len(train_samples) + batch_size - 1) // batch_size)
+    total_steps = max(1, epochs * batches_per_epoch)
+    step_index = 0
+    shuffle_gen = None
+    if shuffle_seed is not None:
+        shuffle_gen = torch.Generator()
+        shuffle_gen.manual_seed(int(shuffle_seed))
     history = []
     best_state = None
     best_metric = float('inf')
@@ -365,12 +391,19 @@ def train_bc(model, train_samples, val_samples=None, *, epochs=12, batch_size=12
 
     for epoch in range(1, epochs + 1):
         model.train()
-        order = torch.randperm(len(train_samples)).tolist()
+        order = torch.randperm(len(train_samples), generator=shuffle_gen).tolist() if shuffle_gen is not None else torch.randperm(len(train_samples)).tolist()
         total = root_total = choice_total = val_count = 0
         correct = root_correct = choice_correct = 0
         ce_sum = val_sum = ent_sum = grad_sum = 0.0
         batches = 0
+        current_lr = learning_rate
         for offset in range(0, len(order), batch_size):
+            if final_lr < learning_rate:
+                progress = step_index / max(1, total_steps - 1)
+                current_lr = final_lr + 0.5 * (learning_rate - final_lr) * (1.0 + math.cos(math.pi * progress))
+                for group in optimizer.param_groups:
+                    group['lr'] = current_lr
+            step_index += 1
             chunk = [train_samples[i] for i in order[offset:offset + batch_size]]
             batch = collate([s.encoded for s in chunk], device)
             dist, value = model(batch)
@@ -433,6 +466,7 @@ def train_bc(model, train_samples, val_samples=None, *, epochs=12, batch_size=12
             best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
         row = {
             'epoch': epoch,
+            'lr': current_lr,
             'elapsedSeconds': time.monotonic() - start_time,
             'train': train_metrics,
             'val': val_metrics,
@@ -443,3 +477,264 @@ def train_bc(model, train_samples, val_samples=None, *, epochs=12, batch_size=12
             on_epoch(row, optimizer)
 
     return optimizer, history, best_state
+
+
+DATASET_FORMAT_VERSION = 1
+
+
+def _pack_sparse_float32(arr):
+    """Losslessly pack a sparse float32 array as COO (flat_idx, val) for compact fast storage."""
+    flat = np.ascontiguousarray(arr, dtype=np.float32).reshape(-1)
+    nz = np.flatnonzero(flat)
+    idx_dtype = np.uint32 if flat.size < 2**32 else np.uint64
+    return {
+        'shape': tuple(int(d) for d in arr.shape),
+        'idx': nz.astype(idx_dtype, copy=False),
+        'val': flat[nz].astype(np.float32, copy=False),
+    }
+
+
+def _unpack_sparse_float32(blob):
+    shape = tuple(int(d) for d in blob['shape'])
+    total = 1
+    for d in shape:
+        total *= d
+    out = np.zeros(total, dtype=np.float32)
+    if len(blob['idx']):
+        out[blob['idx']] = blob['val']
+    return out.reshape(shape)
+
+
+def _pack_samples(samples):
+    n = len(samples)
+    if n == 0:
+        return {'count': 0}
+    e0 = samples[0].encoded
+    cand_offsets = np.zeros(n + 1, dtype=np.int64)
+    for i, s in enumerate(samples):
+        cand_offsets[i + 1] = cand_offsets[i] + len(s.encoded.mask)
+    total_cands = int(cand_offsets[-1])
+    cand_dim = int(e0.candidates.shape[-1])
+    cand_cards = np.zeros((total_cands, 3), dtype=np.int32)
+    cand_feats = np.zeros((total_cands, cand_dim), dtype=np.float32)
+    cand_masks = np.zeros(total_cands, dtype=np.bool_)
+    cand_modes = np.zeros(total_cands, dtype=np.int16)
+    for i, s in enumerate(samples):
+        a, b = int(cand_offsets[i]), int(cand_offsets[i + 1])
+        if b > a:
+            cand_cards[a:b] = s.encoded.candidate_cards
+            cand_feats[a:b] = s.encoded.candidates
+            cand_masks[a:b] = s.encoded.mask
+            cand_modes[a:b] = s.encoded.candidate_modes
+
+    # Pack sparse board_energy & bags per-sample without allocating dense (N, 18, V) peak RAM
+    be_shape = (n,) + tuple(int(d) for d in e0.board_energy.shape)
+    be_stride = int(e0.board_energy.size)
+    be_idx_parts, be_val_parts = [], []
+    bag_shape = (n,) + tuple(int(d) for d in e0.bags.shape)
+    bag_stride = int(e0.bags.size)
+    bag_idx_parts, bag_val_parts = [], []
+    for i, s in enumerate(samples):
+        be_flat = s.encoded.board_energy.reshape(-1)
+        nz = np.flatnonzero(be_flat)
+        if nz.size:
+            be_idx_parts.append(nz.astype(np.uint64) + np.uint64(i * be_stride))
+            be_val_parts.append(be_flat[nz].astype(np.float32, copy=False))
+        bg_flat = s.encoded.bags.reshape(-1)
+        nz2 = np.flatnonzero(bg_flat)
+        if nz2.size:
+            bag_idx_parts.append(nz2.astype(np.uint64) + np.uint64(i * bag_stride))
+            bag_val_parts.append(bg_flat[nz2].astype(np.float32, copy=False))
+    be_idx = np.concatenate(be_idx_parts) if be_idx_parts else np.zeros(0, dtype=np.uint64)
+    be_val = np.concatenate(be_val_parts) if be_val_parts else np.zeros(0, dtype=np.float32)
+    if n * be_stride < 2**32:
+        be_idx = be_idx.astype(np.uint32)
+    bag_idx = np.concatenate(bag_idx_parts) if bag_idx_parts else np.zeros(0, dtype=np.uint64)
+    bag_val = np.concatenate(bag_val_parts) if bag_val_parts else np.zeros(0, dtype=np.float32)
+    if n * bag_stride < 2**32:
+        bag_idx = bag_idx.astype(np.uint32)
+
+    board_dense = np.stack([s.encoded.board for s in samples]).astype(np.float32, copy=False)
+    return {
+        'count': n,
+        'board_cards': np.stack([s.encoded.board_cards for s in samples]).astype(np.int32),
+        'board_tools': np.stack([s.encoded.board_tools for s in samples]).astype(np.int32),
+        'board_energy': {'shape': be_shape, 'idx': be_idx, 'val': be_val},
+        'board': _pack_sparse_float32(board_dense),
+        'bags': {'shape': bag_shape, 'idx': bag_idx, 'val': bag_val},
+        'global_features': np.stack([s.encoded.global_features for s in samples]).astype(np.float32),
+        'context': np.asarray([s.encoded.context for s in samples], dtype=np.int32),
+        'cand_offsets': cand_offsets,
+        'candidate_cards': cand_cards,
+        'candidates': _pack_sparse_float32(cand_feats),
+        'mask': cand_masks,
+        'candidate_modes': cand_modes,
+        'recent_cards': np.stack([s.encoded.recent_cards for s in samples]).astype(np.int32),
+        'recent_features': np.stack([s.encoded.recent_features for s in samples]).astype(np.float32),
+        'pending_cards': np.stack([s.encoded.pending_cards for s in samples]).astype(np.int32),
+        'pending_features': np.stack([s.encoded.pending_features for s in samples]).astype(np.float32),
+        'action': np.asarray([s.action for s in samples], dtype=np.int32),
+        'value_target': np.asarray([s.value_target for s in samples], dtype=np.float32),
+        'is_root': np.asarray([s.is_root for s in samples], dtype=np.bool_),
+        'has_value': np.asarray([s.has_value for s in samples], dtype=np.bool_),
+        'transaction_id': [s.transaction_id for s in samples],
+    }
+
+
+def _unpack_samples(packed):
+    n = int(packed.get('count', 0))
+    if n == 0:
+        return []
+    board_cards = packed['board_cards'].astype(np.int64, copy=False)
+    board_tools = packed['board_tools'].astype(np.int64, copy=False)
+    board_energy = _unpack_sparse_float32(packed['board_energy'])
+    board = _unpack_sparse_float32(packed['board'])
+    bags = _unpack_sparse_float32(packed['bags'])
+    global_features = packed['global_features'].astype(np.float32, copy=False)
+    context = packed['context']
+    cand_offsets = packed['cand_offsets']
+    cand_cards = packed['candidate_cards'].astype(np.int64, copy=False)
+    cand_feats = _unpack_sparse_float32(packed['candidates'])
+    cand_masks = packed['mask'].astype(np.bool_, copy=False)
+    cand_modes = packed['candidate_modes'].astype(np.int64, copy=False)
+    recent_cards = packed['recent_cards'].astype(np.int64, copy=False)
+    recent_features = packed['recent_features'].astype(np.float32, copy=False)
+    pending_cards = packed['pending_cards'].astype(np.int64, copy=False)
+    pending_features = packed['pending_features'].astype(np.float32, copy=False)
+    actions = packed['action']
+    vtargets = packed['value_target']
+    is_root = packed['is_root']
+    has_value = packed['has_value']
+    tx_ids = packed['transaction_id']
+
+    samples = []
+    for i in range(n):
+        a, b = int(cand_offsets[i]), int(cand_offsets[i + 1])
+        enc = Encoded(
+            board_cards=board_cards[i],
+            board_tools=board_tools[i],
+            board_energy=board_energy[i],
+            board=board[i],
+            bags=bags[i],
+            global_features=global_features[i],
+            context=int(context[i]),
+            candidate_cards=cand_cards[a:b],
+            candidates=cand_feats[a:b],
+            mask=cand_masks[a:b],
+            recent_cards=recent_cards[i],
+            recent_features=recent_features[i],
+            pending_cards=pending_cards[i],
+            pending_features=pending_features[i],
+            candidate_modes=cand_modes[a:b],
+        )
+        samples.append(BCSample(
+            encoded=enc,
+            action=int(actions[i]),
+            value_target=float(vtargets[i]),
+            is_root=bool(is_root[i]),
+            transaction_id=str(tx_ids[i]),
+            has_value=bool(has_value[i]),
+        ))
+    return samples
+
+
+def _hash_packed(hasher, packed):
+    hasher.update(str(packed.get('count', 0)).encode())
+    if packed.get('count', 0) == 0:
+        return
+    for key in sorted(packed):
+        if key == 'count':
+            continue
+        val = packed[key]
+        hasher.update(key.encode())
+        if isinstance(val, np.ndarray):
+            hasher.update(str(val.shape).encode())
+            hasher.update(str(val.dtype).encode())
+            hasher.update(np.ascontiguousarray(val).view(np.uint8))
+        elif isinstance(val, dict):
+            hasher.update(str(val['shape']).encode())
+            hasher.update(np.ascontiguousarray(val['idx']).view(np.uint8))
+            hasher.update(np.ascontiguousarray(val['val']).view(np.uint8))
+        elif isinstance(val, list):
+            hasher.update('\n'.join(val).encode('utf8'))
+
+
+def save_bc_dataset(path, train_samples, val_samples, metadata):
+    """Atomically save a checksummed, lossless, compressed BC train/val dataset."""
+    dest = Path(path).expanduser().resolve()
+    if dest.exists():
+        raise ValueError(f'Dataset path already exists; refusing to overwrite: {dest}')
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    packed_train = _pack_samples(train_samples)
+    packed_val = _pack_samples(val_samples)
+    hasher = hashlib.sha256()
+    hasher.update(b'train:')
+    _hash_packed(hasher, packed_train)
+    hasher.update(b'val:')
+    _hash_packed(hasher, packed_val)
+    checksum = hasher.hexdigest()
+
+    meta = dict(metadata)
+    meta['datasetFormatVersion'] = DATASET_FORMAT_VERSION
+    meta['datasetSha256'] = checksum
+    meta['trainSamples'] = len(train_samples)
+    meta['valSamples'] = len(val_samples)
+
+    tmp = dest.with_name(f'.{dest.name}.tmp.{os.getpid()}')
+    try:
+        with zipfile.ZipFile(tmp, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=1) as zf:
+            with zf.open('payload.pt', 'w') as stream:
+                torch.save({'metadata': meta, 'train': packed_train, 'val': packed_val}, stream)
+        os.replace(tmp, dest)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+
+    sidecar = dest.with_suffix(dest.suffix + '.json')
+    atomic_json(sidecar, meta)
+    return meta
+
+
+def _load_and_verify_payload(path, encoder):
+    src = Path(path).expanduser().resolve()
+    if not src.exists():
+        raise ValueError(f'BC dataset not found: {src}')
+    try:
+        with zipfile.ZipFile(src, 'r') as zf:
+            with zf.open('payload.pt', 'r') as stream:
+                payload = torch.load(stream, map_location='cpu', weights_only=False)
+    except (zipfile.BadZipFile, KeyError, RuntimeError, EOFError) as error:
+        raise ValueError(f'Invalid or corrupted BC dataset {src}: {error}') from error
+    meta = payload.get('metadata') or {}
+    if meta.get('datasetFormatVersion') != DATASET_FORMAT_VERSION:
+        raise ValueError(f'Unsupported BC dataset format version: {meta.get("datasetFormatVersion")}')
+    enc_meta = meta.get('encoder') or {}
+    if enc_meta.get('rulesFingerprint') != encoder.metadata['rulesFingerprint']:
+        raise ValueError('BC dataset rulesFingerprint does not match current engine')
+    if enc_meta.get('layoutFingerprint') != encoder.metadata['layoutFingerprint']:
+        raise ValueError('BC dataset layoutFingerprint does not match current encoder')
+
+    packed_train = payload['train']
+    packed_val = payload['val']
+    hasher = hashlib.sha256()
+    hasher.update(b'train:')
+    _hash_packed(hasher, packed_train)
+    hasher.update(b'val:')
+    _hash_packed(hasher, packed_val)
+    actual_sha = hasher.hexdigest()
+    expected_sha = meta.get('datasetSha256')
+    if expected_sha != actual_sha:
+        raise ValueError(f'BC dataset checksum mismatch: expected {expected_sha}, got {actual_sha}')
+    return payload, meta
+
+
+def verify_bc_dataset(path, encoder):
+    """Verify file, fingerprints, and full SHA-256 of a frozen BC dataset without unpacking samples."""
+    _, meta = _load_and_verify_payload(path, encoder)
+    return meta
+
+
+def load_bc_dataset(path, encoder):
+    """Load and verify a frozen BC dataset against current rules/layout fingerprints and SHA-256."""
+    payload, meta = _load_and_verify_payload(path, encoder)
+    return _unpack_samples(payload['train']), _unpack_samples(payload['val']), meta

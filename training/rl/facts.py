@@ -7,9 +7,14 @@ PENDING_DIM=17
 MODE_VOCABULARY=257
 
 
-def mode_id(option):
-    # Labels of public non-card modes are meaningful (e.g. switch vs damage).
+def mode_id(option, *, allow_attack_choice=True):
+    # Labels of public non-card modes are meaningful (e.g. switch vs damage),
+    # as are attack_choice options (nightJoker / copy) where multiple moves
+    # can share the same source Pokemon/card.
     # Temporary option IDs, hidden prizes and card instance labels are excluded.
+    if allow_attack_choice and (option.get('ruleFacts') or {}).get('kind')=='attack_choice':
+        text=option.get('label','')
+        return 1+int.from_bytes(hashlib.sha256(text.encode()).digest()[:4],'big')%256 if text else 0
     if option.get('card') or option.get('mon') or option.get('value') is not None:
         return 0
     text=option.get('label','')
@@ -60,13 +65,15 @@ def projection_vector(facts,max_attacks,types):
 
 # Added after the v3 projection so previous widths remain available for
 # read-only evaluation. No recommendations, bonuses or candidate ranking.
-EFFECT_DIM=33
+EFFECT_DIM_V5=33
+ATTACK_CHOICE_DIM=19
+EFFECT_DIM=EFFECT_DIM_V5+ATTACK_CHOICE_DIM
 
 
-def effect_vector(facts,choice,controller,token,catalog):
+def effect_vector(facts,choice,controller,token,catalog,*,include_attack_choice=True):
     facts=facts or {}
     resource=choice.get('resource') or facts.get('resource') or {}
-    result=np.zeros(EFFECT_DIM,np.float32)
+    result=np.zeros(EFFECT_DIM if include_attack_choice else EFFECT_DIM_V5,np.float32)
     if resource.get('kind')=='damage' and token.kind not in ('cancel','back'):
         count=token.index if token.kind=='amount' else controller.amount
         plans=resource['plans']
@@ -93,7 +100,29 @@ def effect_vector(facts,choice,controller,token,catalog):
     if rows and facts['kind']=='recovery':
         result[19:22]=[sum(o['energy'] for o in rows)/len(rows),any(o['canEvolve'] for o in rows),rows[0]['toHand']]
     if rows and facts['kind']=='return':
-        result[26:]=[1,sum(o['active'] for o in rows)/len(rows),max(o['returnedCards'] for o in rows)/3,
-                     max(o['discardedEnergy'] for o in rows)/10,any(o['discardedTool'] for o in rows),
-                     max(o['removedDamage'] for o in rows)/600,any(o['lastPokemon'] for o in rows)]
+        result[26:33]=[1,sum(o['active'] for o in rows)/len(rows),max(o['returnedCards'] for o in rows)/3,
+                       max(o['discardedEnergy'] for o in rows)/10,any(o['discardedTool'] for o in rows),
+                       max(o['removedDamage'] for o in rows)/600,any(o['lastPokemon'] for o in rows)]
+    if include_attack_choice and rows and facts['kind']=='attack_choice':
+        row=rows[0]
+        atk_idx=int(row.get('attackIndex',0))
+        result[33:52]=[
+            1.0,
+            float(atk_idx==0),float(atk_idx==1),float(atk_idx>=2),
+            float(bool(row.get('noDamage'))),
+            float(bool(row.get('utility'))),
+            float(row.get('damage',0))/600,
+            float(row.get('hpLoss',0))/600,
+            float(bool(row.get('knockOut'))),
+            float(row.get('activeHpLoss',0))/600,
+            float(bool(row.get('activeKnockOut'))),
+            float(row.get('benchHpLoss',0))/600,
+            float(bool(row.get('benchKnockOut'))),
+            float(bool(row.get('prevented'))),
+            float(bool(row.get('resourceCost'))),
+            min(1.0,float(row.get('selfDamage',0))/300),
+            float(bool(row.get('multiTarget'))),
+            float(row.get('counterHpLoss',0))/600,
+            float(bool(row.get('counterKnockOut'))),
+        ]
     return result

@@ -68,7 +68,7 @@ export class AIPlayers{
   if(!AI_ENGINES.includes(selectedEngine))throw new RuleError('不支持的 AI 策略类型，请选择 PPO 模型、千问模型或规则策略。');
   if(!AI_SPEEDS.includes(selectedSpeed))throw new RuleError('不支持的 AI 速度档位，请选择慢速、适中或极速。');
   if(selectedEngine==='ppo'){
-   if(!isPpoSupportedDeck(humanDeck)||!isPpoSupportedDeck(botDeck)){
+   if(!this.ppoClient?.supportsAllDecks?.()&&(!isPpoSupportedDeck(humanDeck)||!isPpoSupportedDeck(botDeck))){
     throw new RuleError('PPO 模型目前仅支持「祭典乐舞」与「赛富豪」两套标准卡组，请先选择这两套卡组或切换千问／规则策略。');
    }
   }

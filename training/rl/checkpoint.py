@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import tempfile
 import torch
+from .architectures import architecture_fingerprint
+from .deck_variants import variant_generator_fingerprint
 
 
 def atomic_json(path,data):
@@ -28,6 +30,11 @@ def save_checkpoint(path,model,optimizer,encoder,config,progress):
     path.parent.mkdir(parents=True,exist_ok=True)
     state={'formatVersion':5,'encoder':encoder.metadata,'config':config,'progress':progress,
            'model':model.state_dict(),'optimizer':optimizer.state_dict(), 'torch_rng':torch.get_rng_state()}
+    arch_fp=architecture_fingerprint((config or {}).get('architecture','mlp'))
+    if arch_fp is not None:
+        state['architectureFingerprint']=arch_fp
+    if float((config or {}).get('variant_ratio',0.0) or 0.0)>0.0:
+        state['variantGeneratorFingerprint']=variant_generator_fingerprint()
     fd,name=tempfile.mkstemp(prefix='.'+path.name,dir=path.parent)
     os.close(fd)
     try:
@@ -54,6 +61,16 @@ _LEGACY_CODES={3:'92ab9bd45a0eab29f3b11808e1698150d6112149b0ca2e8d270362be0fc472
 _HISTORICAL_V5_CODES = (
     'bb72c5f4453273d15e3fad569c2cedfa543a69a186f239c2b9a6d1266ce33f96',
     'cd8baf8c4c0c13ef37c2d256657ee604101b963515c6ab7249fde98624f6a888',
+    'c311964234d6e872926793312e9cb69d8368e5a67c4f0d3ff2ce016ea8b858ad',
+)
+_HISTORICAL_V5_RULES = (
+    'd8742a1e2ca1bc70def586043f7075b9228621a65eb552426e2086bd04ae6b5a',
+)
+_HISTORICAL_V7_CODES = (
+    'd8426cd11afa09d1691f354917f381dcf46862484feaf15122290e2182cd46f2',
+)
+_HISTORICAL_V7_RULES = (
+    'd1aed5b8170967fe793586de5913a9304d3df524d7cf7108bd42cbf03061f001',
 )
 _HISTORICAL_ROOT_RESOURCE_CODES = (
     'a3222dc10c40a00dc2fdcfc758d3ca5e9247c1e4261dedbbb94f89e209bb75d3',
@@ -78,10 +95,26 @@ def _with_layout(metadata):
 
 
 def _historical_v5_metadata(encoder):
+    from .encoding import Encoder
     metadata = encoder.metadata
-    encoder_codes = [metadata['encoderCode'], *_HISTORICAL_V5_CODES]
     if not metadata.get('rootResourceArm'):
-        return [_with_layout(dict(metadata, encoderCode=code)) for code in _HISTORICAL_V5_CODES]
+        base_v5 = Encoder(encoder.catalog, encoder_version=5).metadata
+        rules_list = [base_v5['rulesFingerprint']]
+        if encoder.catalog.get('coreFingerprint') == _LEGACY_CORE:
+            for rf in _HISTORICAL_V5_RULES:
+                if rf not in rules_list:
+                    rules_list.append(rf)
+        return [
+            _with_layout(dict(base_v5, encoderCode=code, rulesFingerprint=rf))
+            for code in _HISTORICAL_V5_CODES
+            for rf in rules_list
+        ] + [
+            _with_layout(dict(Encoder(encoder.catalog, encoder_version=7).metadata, encoderCode=code, rulesFingerprint=rf))
+            for code in _HISTORICAL_V7_CODES
+            for rf in ([Encoder(encoder.catalog, encoder_version=7).metadata['rulesFingerprint']]
+                       + ([r for r in _HISTORICAL_V7_RULES] if encoder.catalog.get('coreFingerprint') == _LEGACY_CORE else []))
+        ]
+    encoder_codes = [metadata['encoderCode'], *_HISTORICAL_V5_CODES]
     rr_codes = [metadata['rootResourceCode'], *_HISTORICAL_ROOT_RESOURCE_CODES]
     rr_fps = [metadata['rootResourceFingerprint']]
     if metadata.get('rootResourceArm') == 'control':
@@ -127,6 +160,15 @@ def load_checkpoint(path,encoder,model=None,optimizer=None,restore_rng=False,*,e
     if not legacy and not compatible_v5 and (version!=5 or data.get('encoder')!=encoder.metadata):
         raise ValueError(f'Checkpoint incompatible with encoder schema v{encoder.metadata["encoderVersion"]}. '
                          'Use matching code and ablation arm, or start a separate run.')
+    ckpt_arch=(data.get('config') or {}).get('architecture','mlp')
+    expected_arch_fp=architecture_fingerprint(ckpt_arch)
+    if expected_arch_fp is not None and data.get('architectureFingerprint')!=expected_arch_fp:
+        raise ValueError(f'Checkpoint architectureFingerprint mismatch for architecture={ckpt_arch!r}. '
+                         'Use matching architecture code or start a separate run.')
+    if not evaluation_only and float((data.get('config') or {}).get('variant_ratio',0.0) or 0.0)>0.0:
+        expected_var_fp=variant_generator_fingerprint()
+        if data.get('variantGeneratorFingerprint')!=expected_var_fp:
+            raise ValueError('Checkpoint variantGeneratorFingerprint mismatch; deck_variants.py changed since checkpoint.')
     if model is not None:
         model.load_state_dict(data['model'],strict=True)
     if optimizer is not None:

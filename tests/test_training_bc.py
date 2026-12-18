@@ -10,10 +10,11 @@ from unittest.mock import patch
 import numpy as np
 import torch
 from test_training_ppo import catalog, packet
+from training.bc_ppo import main as bc_main
 from training.pokemon_env import ParallelPokemonEnv, PokemonEnv
 from training.rl.bc import (
     BCSample, bc_episode_seed, bc_lineup, collect_fallback_demos,
-    evaluate_bc_dataset, split_episodes, train_bc,
+    evaluate_bc_dataset, load_bc_dataset, save_bc_dataset, split_episodes, train_bc,
 )
 from training.rl.checkpoint import load_checkpoint, save_checkpoint
 from training.rl.choices import ChoiceController
@@ -177,6 +178,264 @@ class BCTests(unittest.TestCase):
                 for s in a['samples']:
                     self.assertTrue(bool(s.encoded.mask[s.action]))
                     self.assertTrue(np.isfinite(s.encoded.candidates).all())
+
+    def test_dataset_save_load_is_lossless_and_verifies_checksum_and_fingerprints(self):
+        cfg = load_config()
+        cfg.update(max_steps=300, max_turns=50)
+        with PokemonEnv(size=1, max_steps=300, max_turns=50) as env:
+            enc = Encoder(env.catalog())
+            episodes = collect_fallback_demos(env, enc, cfg, games=3, seed=202612, num_envs=1)
+        train_s, val_s = split_episodes(episodes, val_fraction=0.34)
+        self.assertGreater(len(train_s), 5)
+        self.assertGreater(len(val_s), 5)
+
+        with tempfile.TemporaryDirectory() as directory:
+            ds_path = Path(directory) / 'bc-demo.pt'
+            meta = save_bc_dataset(ds_path, train_s, val_s, {
+                'sourcePolicy': 'fallback',
+                'decks': ['preset-festival', 'preset-gholdengo'],
+                'seed': 202612,
+                'encoder': enc.metadata,
+            })
+            self.assertTrue(ds_path.exists())
+            sidecar = json.loads((Path(directory) / 'bc-demo.pt.json').read_text(encoding='utf8'))
+            self.assertEqual(sidecar['datasetSha256'], meta['datasetSha256'])
+
+            # Refuses to overwrite existing dataset
+            with self.assertRaises(ValueError):
+                save_bc_dataset(ds_path, train_s, val_s, {'encoder': enc.metadata})
+
+            # Exact lossless round-trip check on every single Encoded + BCSample field
+            rt_train, rt_val, rt_meta = load_bc_dataset(ds_path, enc)
+            self.assertEqual(rt_meta['datasetSha256'], meta['datasetSha256'])
+            for orig_list, loaded_list in ((train_s, rt_train), (val_s, rt_val)):
+                self.assertEqual(len(orig_list), len(loaded_list))
+                for a, b in zip(orig_list, loaded_list):
+                    self.assertEqual(a.action, b.action)
+                    self.assertAlmostEqual(a.value_target, b.value_target, places=6)
+                    self.assertEqual(a.is_root, b.is_root)
+                    self.assertEqual(a.has_value, b.has_value)
+                    self.assertEqual(a.transaction_id, b.transaction_id)
+                    self.assertEqual(a.encoded.context, b.encoded.context)
+                    for field in (
+                        'board_cards', 'board_tools', 'board_energy', 'board', 'bags',
+                        'global_features', 'candidate_cards', 'candidates', 'mask',
+                        'recent_cards', 'recent_features', 'pending_cards', 'pending_features',
+                        'candidate_modes',
+                    ):
+                        np.testing.assert_array_equal(getattr(a.encoded, field), getattr(b.encoded, field))
+
+            # Tampered checksum must fail load
+            import zipfile
+            bad_path = Path(directory) / 'tampered.pt'
+            with zipfile.ZipFile(ds_path, 'r') as zin:
+                with zin.open('payload.pt', 'r') as s:
+                    payload = torch.load(s, map_location='cpu', weights_only=False)
+            payload['metadata']['datasetSha256'] = '0' * 64
+            with zipfile.ZipFile(bad_path, 'w') as zout:
+                with zout.open('payload.pt', 'w') as s:
+                    torch.save(payload, s)
+            with self.assertRaises(ValueError):
+                load_bc_dataset(bad_path, enc)
+
+    def test_cli_collect_only_and_paired_zero_init_keeps_unseen_card_embeddings_exact_zero(self):
+        with tempfile.TemporaryDirectory() as directory:
+            ds_path = Path(directory) / 'frozen-demos.pt'
+            out_a = Path(directory) / 'arm-random'
+            out_b = Path(directory) / 'arm-zero'
+            # 1) --collect-only saves dataset with no model training
+            out_c = io.StringIO()
+            with contextlib.redirect_stdout(out_c):
+                rc = bc_main([
+                    '--collect-only', '--source', 'fallback', '--games', '4',
+                    '--seed', '777', '--val-fraction', '0.25',
+                    '--save-dataset', str(ds_path),
+                ])
+            self.assertEqual(rc, 0)
+            saved_info = json.loads(out_c.getvalue().strip().splitlines()[-1])
+            self.assertEqual(saved_info['mode'], 'bc_dataset_saved')
+            sha = saved_info['datasetSha256']
+
+            # 2) Train paired Group A (random) and Group B (zero) on the EXACT SAME dataset & train-seed
+            for out_dir, init_mode in ((out_a, 'random'), (out_b, 'zero')):
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    rc = bc_main([
+                        '--train', '--load-dataset', str(ds_path),
+                        '--card-embedding-init', init_mode, '--train-seed', '101',
+                        '--epochs', '2', '--batch-size', '32', '--output', str(out_dir),
+                    ])
+                self.assertEqual(rc, 0)
+                manifest = json.loads((out_dir / 'manifest.json').read_text(encoding='utf8'))
+                self.assertEqual(manifest['cardEmbeddingInit'], init_mode)
+                self.assertEqual(manifest['trainSeed'], 101)
+                self.assertEqual(manifest['datasetSha256'], sha)
+                self.assertEqual(manifest['encoder']['encoderVersion'], 8)
+                self.assertEqual(manifest['encoder']['candidateDim'], 720)
+
+            # 3) Verify unseen card embeddings in Group B remain EXACTLY 0.0 while seen cards moved from 0!
+            with PokemonEnv(size=1) as env:
+                enc = Encoder(env.catalog())
+            ckpt_a = load_checkpoint(out_a / 'best.pt', enc, evaluation_only=True)
+            ckpt_b = load_checkpoint(out_b / 'best.pt', enc, evaluation_only=True)
+            emb_a = ckpt_a['model']['card_embedding.weight']
+            emb_b = ckpt_b['model']['card_embedding.weight']
+            for unseen_key in ('gardevoir', 'ragingBolt', 'eeveeEx', 'sada'):
+                idx = enc.ids[unseen_key]
+                self.assertTrue(bool(torch.all(emb_b[idx] == 0.0)), f'Unseen card {unseen_key} must stay exactly 0.0 in zero-init')
+                self.assertFalse(bool(torch.all(emb_a[idx] == 0.0)), f'Unseen card {unseen_key} is non-zero noise in random-init')
+            # Seen card (e.g. grass or metal or dipplin or gholdengo) MUST have learned non-zero residual in Group B!
+            seen_norm = max(float(emb_b[enc.ids[k]].abs().max()) for k in ('grass', 'metal', 'dipplin', 'gholdengo'))
+            self.assertGreater(seen_norm, 0.0, 'Seen card embeddings must remain trainable in zero-init mode')
+
+    def test_load_dataset_rejects_missing_corrupt_or_conflicting_scope_flags_in_check_and_train(self):
+        with tempfile.TemporaryDirectory() as directory:
+            missing_path = Path(directory) / 'does-not-exist.pt'
+            # 1) --check --load-dataset must fail on missing dataset
+            with self.assertRaises(ValueError):
+                bc_main(['--check', '--load-dataset', str(missing_path)])
+
+            # Collect an all11/fallback dataset (contains heldout3 decks!)
+            ds_all11 = Path(directory) / 'all11-fallback.pt'
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = bc_main([
+                    '--collect-only', '--source', 'fallback', '--deck-split', 'all11',
+                    '--games', '2', '--seed', '888', '--val-fraction', '0.0',
+                    '--save-dataset', str(ds_all11),
+                ])
+            self.assertEqual(rc, 0)
+            saved_sha = json.loads(buf.getvalue().strip().splitlines()[-1])['datasetSha256']
+
+            # 2) --check --load-dataset with matching/omitted flags validates SHA-256 and never creates optimizer
+            out_ok = io.StringIO()
+            with patch('training.rl.bc.torch.optim.AdamW', side_effect=AssertionError('optimizer created in --check')), \
+                    contextlib.redirect_stdout(out_ok):
+                self.assertEqual(bc_main(['--check', '--load-dataset', str(ds_all11)]), 0)
+            check_info = json.loads(out_ok.getvalue())
+            self.assertTrue(check_info['datasetValidated'])
+            self.assertEqual(check_info['datasetSha256'], saved_sha)
+            self.assertEqual(check_info['deckSplit'], 'all11')
+            self.assertEqual(check_info['sourcePolicy'], 'fallback')
+
+            # 3) Explicit --deck-split train8 or --source teacher MUST fail in BOTH --check and --train!
+            for mode_flag in ('--check', '--train'):
+                out_dir = Path(directory) / f'conflict-{mode_flag.lstrip("-")}'
+                extra = ['--output', str(out_dir)] if mode_flag == '--train' else []
+                with self.assertRaises(ValueError, msg=f'{mode_flag} must reject train8 vs all11 dataset'):
+                    bc_main([mode_flag, '--load-dataset', str(ds_all11), '--deck-split', 'train8', *extra])
+                with self.assertRaises(ValueError, msg=f'{mode_flag} must reject teacher vs fallback dataset'):
+                    bc_main([mode_flag, '--load-dataset', str(ds_all11), '--source', 'teacher', *extra])
+                with self.assertRaises(ValueError, msg=f'{mode_flag} must reject conflicting variant-ratio'):
+                    bc_main([mode_flag, '--load-dataset', str(ds_all11), '--variant-ratio', '0.6', *extra])
+                with self.assertRaises(ValueError, msg=f'{mode_flag} must reject conflicting mirror-ratio'):
+                    bc_main([mode_flag, '--load-dataset', str(ds_all11), '--mirror-ratio', '0.2', *extra])
+                self.assertFalse(out_dir.exists(), 'Conflicting --train must fail before creating output directory')
+
+            # 4) Conflicting sample-semantic --config (allow_concede / merge_zero_cost_retreat / gamma) MUST fail!
+            base_cfg = load_config()
+            bad_cfg = dict(base_cfg, allow_concede=True, merge_zero_cost_retreat=False, gamma=0.99)
+            bad_cfg_path = Path(directory) / 'bad-config.json'
+            bad_cfg_path.write_text(json.dumps(bad_cfg), encoding='utf8')
+            for mode_flag in ('--check', '--train'):
+                out_dir = Path(directory) / f'badcfg-{mode_flag.lstrip("-")}'
+                extra = ['--output', str(out_dir)] if mode_flag == '--train' else []
+                with self.assertRaises(ValueError, msg=f'{mode_flag} must reject mismatched collectionConfig'):
+                    bc_main([mode_flag, '--load-dataset', str(ds_all11), '--config', str(bad_cfg_path), *extra])
+                self.assertFalse(out_dir.exists())
+
+            # 5) Changing model capacity (hidden/embedding) with matching semantic config MUST still succeed!
+            wide_cfg = dict(base_cfg, hidden=384, embedding=48)
+            wide_cfg_path = Path(directory) / 'wide-config.json'
+            wide_cfg_path.write_text(json.dumps(wide_cfg), encoding='utf8')
+            out_wide = io.StringIO()
+            with contextlib.redirect_stdout(out_wide):
+                self.assertEqual(bc_main(['--check', '--load-dataset', str(ds_all11), '--config', str(wide_cfg_path)]), 0)
+            self.assertTrue(json.loads(out_wide.getvalue())['datasetValidated'])
+
+    def test_collection_config_writes_defaults_and_rejects_missing_or_incomplete_metadata(self):
+        import zipfile
+        from training.bc_ppo import DATASET_SEMANTIC_CONFIG_KEYS
+
+        with tempfile.TemporaryDirectory() as directory:
+            # 1) Save dataset using a config that omits optional allow_concede & merge_zero_cost_retreat
+            base_cfg = load_config()
+            omitted_cfg = {k: v for k, v in base_cfg.items() if k not in ('allow_concede', 'merge_zero_cost_retreat')}
+            omitted_cfg_path = Path(directory) / 'omitted-optional.json'
+            omitted_cfg_path.write_text(json.dumps(omitted_cfg), encoding='utf8')
+
+            ds_path = Path(directory) / 'default-semantics.pt'
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = bc_main([
+                    '--collect-only', '--config', str(omitted_cfg_path),
+                    '--source', 'fallback', '--games', '2', '--seed', '901', '--val-fraction', '0.0',
+                    '--save-dataset', str(ds_path),
+                ])
+            self.assertEqual(rc, 0)
+            sidecar = json.loads(ds_path.with_suffix('.pt.json').read_text(encoding='utf8'))
+            col_cfg = sidecar['collectionConfig']
+            self.assertEqual(set(col_cfg.keys()), set(DATASET_SEMANTIC_CONFIG_KEYS))
+            self.assertIs(col_cfg['allow_concede'], True)
+            self.assertIs(col_cfg['merge_zero_cost_retreat'], False)
+
+            # Loading with default stage1.json (allow_concede=False, merge_zero_cost_retreat=True) MUST fail
+            with self.assertRaises(ValueError):
+                bc_main(['--check', '--load-dataset', str(ds_path)])
+            # Loading with the same omitted-optional config (or explicit effective defaults) MUST pass
+            out_ok = io.StringIO()
+            with contextlib.redirect_stdout(out_ok):
+                self.assertEqual(bc_main(['--check', '--load-dataset', str(ds_path), '--config', str(omitted_cfg_path)]), 0)
+            self.assertTrue(json.loads(out_ok.getvalue())['datasetValidated'])
+
+            # 2) Tamper archive metadata: (a) missing allow_concede key, (b) missing collectionConfig altogether
+            with zipfile.ZipFile(ds_path, 'r') as zf:
+                with zf.open('payload.pt', 'r') as stream:
+                    orig_payload = torch.load(stream, map_location='cpu', weights_only=False)
+
+            for case_name, mutator in (
+                ('missing_key', lambda m: m['collectionConfig'].pop('allow_concede', None)),
+                ('missing_block', lambda m: m.pop('collectionConfig', None)),
+            ):
+                bad_ds = Path(directory) / f'legacy-{case_name}.pt'
+                payload_copy = {
+                    'metadata': json.loads(json.dumps(orig_payload['metadata'])),
+                    'train': orig_payload['train'],
+                    'val': orig_payload['val'],
+                }
+                mutator(payload_copy['metadata'])
+                with zipfile.ZipFile(bad_ds, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=1) as zf:
+                    with zf.open('payload.pt', 'w') as stream:
+                        torch.save(payload_copy, stream)
+                for mode_flag in ('--check', '--train'):
+                    out_dir = Path(directory) / f'reject-{case_name}-{mode_flag.lstrip("-")}'
+                    extra = ['--output', str(out_dir)] if mode_flag == '--train' else []
+                    with self.assertRaises(ValueError, msg=f'{mode_flag} must reject {case_name}'):
+                        bc_main([mode_flag, '--load-dataset', str(bad_ds), '--config', str(omitted_cfg_path), *extra])
+                    self.assertFalse(out_dir.exists())
+
+    def test_bc_cosine_lr_end_anneals_smoothly_and_validates_bounds(self):
+        with self.assertRaises(SystemExit):
+            bc_main(['--check', '--lr', '0.001', '--lr-end', '0.002'])
+        with self.assertRaises(SystemExit):
+            bc_main(['--check', '--lr', '0.001', '--lr-end', '0'])
+        with tempfile.TemporaryDirectory() as directory:
+            out_dir = Path(directory) / 'bc-cosine'
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = bc_main([
+                    '--train', '--games', '2', '--epochs', '4', '--batch-size', '32',
+                    '--lr', '0.001', '--lr-end', '0.0001',
+                    '--seed', '1234', '--output', str(out_dir),
+                ])
+            self.assertEqual(rc, 0)
+            manifest = json.loads((out_dir / 'manifest.json').read_text(encoding='utf8'))
+            self.assertAlmostEqual(manifest['bcConfig']['lr'], 0.001, places=8)
+            self.assertAlmostEqual(manifest['bcConfig']['lr_end'], 0.0001, places=8)
+            rows = [json.loads(line) for line in (out_dir / 'metrics.jsonl').read_text(encoding='utf8').splitlines() if line.strip()]
+            self.assertEqual(len(rows), 4)
+            lrs = [r['lr'] for r in rows]
+            self.assertTrue(all(lrs[i] > lrs[i + 1] for i in range(len(lrs) - 1)), f'Expected monotonic LR decay, got {lrs}')
+            self.assertAlmostEqual(lrs[-1], 0.0001, places=6)
 
 
 if __name__ == '__main__':

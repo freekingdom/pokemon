@@ -11,7 +11,8 @@ import {numericChoiceValue} from './ai-policy.mjs';
 import {AIModelError,failureDiagnostics} from './ai-errors.mjs';
 
 const repoRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-export const DEFAULT_PPO_CHECKPOINT=path.resolve(repoRoot,'models/ppo-stage1-best.pt');
+export const DEFAULT_PPO_CHECKPOINT=path.resolve(repoRoot,'models/ppo-stage5-v8-u240-best.pt');
+export const LEGACY_STAGE1_PPO_CHECKPOINT=path.resolve(repoRoot,'models/ppo-stage1-best.pt');
 export const DEFAULT_PPO_PYTHON=path.resolve(repoRoot,'.runtime/ppo-venv/bin/python');
 
 export const PPO_DECK_IDS=['preset-festival','preset-gholdengo'];
@@ -92,6 +93,7 @@ export function buildPpoPacket(r,seat,ctx,{actions=null,pending=null}={}){
   const options=ordered.map((o,i)=>{
    if(spec.hidden)return {id:`o${i}`,card:{hidden:true}};
    const projections=facts?.options.filter(f=>{
+    if(facts.kind==='attack_choice')return f.optionId===o.id;
     if(o.mon)return f.targetId===o.mon.id;
     if(facts.kind==='switch')return f.mode===o.id;
     if(facts.kind==='recovery')return f.recoveryId===o.id;
@@ -159,6 +161,7 @@ export class PPOClient{
   checkpoint=process.env.PPO_CHECKPOINT||DEFAULT_PPO_CHECKPOINT,
   python=process.env.PPO_PYTHON||DEFAULT_PPO_PYTHON,
   deterministic=process.env.PPO_STOCHASTIC==='1'?false:true,
+  allowAllDecks=process.env.PPO_ALLOW_ALL_DECKS==='1'||(process.env.PPO_ALLOW_ALL_DECKS!=='0'&&path.resolve(checkpoint)===DEFAULT_PPO_CHECKPOINT),
   timeout=Number(process.env.PPO_TIMEOUT_MS||15000),
   initTimeout=Number(process.env.PPO_INIT_TIMEOUT_MS||20000),
   threads=Number(process.env.PPO_THREADS||1),
@@ -170,6 +173,7 @@ export class PPOClient{
   this.checkpoint=path.resolve(checkpoint);
   this.python=python;
   this.deterministic=Boolean(deterministic);
+  this.allowAllDecks=Boolean(allowAllDecks);
   this.timeout=timeout;
   this.initTimeout=initTimeout;
   this.threads=Math.max(1,Number.isFinite(threads)?Math.trunc(threads):1);
@@ -299,30 +303,51 @@ export class PPOClient{
   try{child.kill('SIGTERM');}catch{}
  }
 
+ supportsAllDecks(){
+  return Boolean(
+   this.allowAllDecks
+   ||this.meta?.allowAllDecks
+   ||this.meta?.multiDeck
+   ||(this.meta?.architecture&&this.meta.architecture!=='mlp')
+  );
+ }
+
  async status({refresh=false}={}){
-  if(this.closed)return {available:false,model:this.model,label:'PPO 模型',supportedDecks:PPO_DECK_IDS,message:'PPO 推理服务已关闭。'};
+  const allDecksInit=this.supportsAllDecks();
+  if(this.closed)return {available:false,model:this.model,label:'PPO 模型',allowAllDecks:allDecksInit,supportedDecks:allDecksInit?null:PPO_DECK_IDS,message:'PPO 推理服务已关闭。'};
   if(refresh&&!this.proc)this.meta=null;
   try{
    const meta=await this.ensureReady();
+   const allDecks=this.supportsAllDecks();
+   const arch=meta.architecture||'mlp';
+   const name=meta.checkpointName||checkpointLabel(this.checkpoint);
+   const stepsText=Number(meta.steps||0)>0?`，已训练 ${Number(meta.steps).toLocaleString('en-US')} 步`:'';
+   const archText=arch!=='mlp'?` · ${arch}`:'';
    return {
     available:true,
     model:meta.model||this.model,
     label:'PPO 模型',
-    checkpointName:meta.checkpointName||checkpointLabel(this.checkpoint),
+    checkpointName:name,
+    architecture:arch,
     steps:meta.steps??0,
     deterministic:meta.deterministic??this.deterministic,
     allowConcede:Boolean(meta.allowConcede),
     mergeZeroCostRetreat:Boolean(meta.mergeZeroCostRetreat),
-    supportedDecks:PPO_DECK_IDS,
-    message:`PPO 模型已就绪（${meta.checkpointName||checkpointLabel(this.checkpoint)}，已训练 ${Number(meta.steps||0).toLocaleString('en-US')} 步，限定祭典乐舞／赛富豪）。`,
+    allowAllDecks:allDecks,
+    supportedDecks:allDecks?null:PPO_DECK_IDS,
+    message:allDecks
+     ?`PPO 模型已就绪（${name}${archText}${stepsText}，支持全部合法卡组）。`
+     :`PPO 模型已就绪（${name}${stepsText}，限定祭典乐舞／赛富豪）。`,
    };
   }catch(error){
    const diag=failureDiagnostics(error,{stage:'status'});
+   const allDecks=this.supportsAllDecks();
    return {
     available:false,
     model:this.model,
     label:'PPO 模型',
-    supportedDecks:PPO_DECK_IDS,
+    allowAllDecks:allDecks,
+    supportedDecks:allDecks?null:PPO_DECK_IDS,
     errorCode:diag.errorCode,
     message:`${diag.errorMessage}；可切换千问模型或规则策略进行对战。`,
    };

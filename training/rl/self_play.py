@@ -14,9 +14,10 @@ import tempfile
 import torch
 from .behavior import summarize_behavior
 from .checkpoint import atomic_json
+from .deck_variants import resolve_match_decks
 from .encoding import DECK_IDS
 from .evaluation import summarize
-from .network import PolicyNetwork
+from .architectures import build_policy_network
 from .ppo import Transition, finish_trajectory
 from .retreat_ablation import summarize_retreats
 from .rollout import episode_seed, lineup
@@ -276,7 +277,7 @@ class OpponentPool:
         self._snapshot_seq = 0
 
     def _clone_model(self, state_dict):
-        net = PolicyNetwork(self.encoder, self.config['hidden'], self.config['embedding']).to(self.device)
+        net = build_policy_network(self.encoder, self.config).to(self.device)
         net.load_state_dict(copy.deepcopy(state_dict), strict=True)
         net.eval()
         for param in net.parameters():
@@ -491,17 +492,28 @@ class SelfPlayCollector:
         self.mirror_ratio = resolve_mirror_ratio(config.get('include_mirrors', False), config.get('mirror_ratio'))
         self.include_mirrors = self.mirror_ratio > 0.0
         self.mix = parse_opponent_mix(config.get('opponent_mix') or DEFAULT_SELF_PLAY_MIX)
+        self.variant_ratio = float(config.get('variant_ratio', 0.0) or 0.0)
+        self.variant_edits = int(config.get('variant_edits', 6) or 6)
         if self.mix.get('teacher', 0.0) > 0 and self.teacher is None:
             raise ValueError('teacher client is required when opponent_mix includes teacher')
         self.rng = random.Random(int(config['seed']) ^ 0x5F3759DF ^ int(episode_index))
 
     def new_slot(self, env_id):
+        ep_idx = self.episode_index
         spec = mixed_lineup(
-            self.episode_index, self.config['seed'], self.mix,
+            ep_idx, self.config['seed'], self.mix,
             mirror_ratio=self.mirror_ratio, decks=self.decks, learner_decks=self.learner_decks,
         )
         self.episode_index += 1
-        packet = self.env.reset(seed=spec['seed'], decks=spec['decks'], first=spec['first'], env_id=env_id)
+        env_decks, var_meta = resolve_match_decks(
+            spec['decks'],
+            self.encoder.catalog,
+            seed=self.config['seed'],
+            episode_index=ep_idx,
+            variant_ratio=self.variant_ratio,
+            max_edits=self.variant_edits,
+        )
+        packet = self.env.reset(seed=spec['seed'], decks=env_decks, first=spec['first'], env_id=env_id)
         opp_model, opp_label, opp_session = None, spec['opponent'], None
         if spec['opponent'] == 'self_play':
             opp_deck = spec['decks'][1 - spec['learner']]
@@ -516,6 +528,7 @@ class SelfPlayCollector:
         return {
             'packet': packet,
             'spec': spec,
+            'variant_meta': var_meta,
             'session': self.session_factory(self.encoder, self.config),
             'opponent_model': opp_model,
             'opponent_label': opp_label,
@@ -731,9 +744,14 @@ class SelfPlayCollector:
                     policy_loop=loop,
                     cancel_credit=self.config.get('cancel_credit_mode', 'joint'),
                 ))
+                var_meta = slot.get('variant_meta') or {'variantsUsed': [False, False], 'fingerprints': [None, None]}
                 episodes.append({
                     'learnerDeck': spec['decks'][learner],
                     'opponentDeck': spec['decks'][1 - learner],
+                    'learnerVariant': bool(var_meta['variantsUsed'][learner]),
+                    'opponentVariant': bool(var_meta['variantsUsed'][1 - learner]),
+                    'learnerDeckFingerprint': var_meta['fingerprints'][learner],
+                    'opponentDeckFingerprint': var_meta['fingerprints'][1 - learner],
                     'isMirror': bool(spec.get('isMirror', spec['decks'][0] == spec['decks'][1])),
                     'learnerSeat': learner,
                     'first': spec['first'],

@@ -28,6 +28,13 @@ export class MeasuredGame extends Game{
   }
   return damage;
  }
+ async phantomCounters(choose,total=6,name='幻影潜袭'){
+  const opp=this.opp(),before=new Set(opp.bench.filter(m=>m.damage<this.maxHP(m)).map(m=>m.id));
+  await super.phantomCounters(choose,total,name);
+  if(this.attackResult){
+   for(const m of opp.bench)if(before.has(m.id)&&m.damage>=this.maxHP(m))this.attackResult.counterKOs++;
+  }
+ }
 }
 
 // One step is exactly one engine action or one engine-requested effect choice.
@@ -43,7 +50,7 @@ export class TrainingEnv{
  #run(action,seat){
   this.#context={seat,action,selections:[],decisionIndex:this.#index,cardId:action.type==='play'?action.id:null,cardKey:this.#game.p(seat).hand.find(c=>c.id===action.id)?.key||[this.#game.p(seat).active,...this.#game.p(seat).bench].find(m=>m?.id===action.id)?.stack.at(-1).key};
   const context=this.#context;
-  this.#game.attackResult=action.type==='attack'?{hpLoss:0,knockOuts:0,activeKO:false}:null;
+  this.#game.attackResult=action.type==='attack'?{hpLoss:0,knockOuts:0,activeKO:false,counterKOs:0}:null;
   const result=status=>{
    this.#lastResult={id:`${this.#episode}:${context.decisionIndex}`,seat,status,type:action.type};
    if(status==='completed'&&this.#game.attackResult)this.#lastResult.attack={...this.#game.attackResult};
@@ -66,6 +73,7 @@ export class TrainingEnv{
    const options=ordered.map((o,i)=>{
     if(spec.hidden)return {id:`o${i}`,card:{hidden:true}};
     const projections=facts?.options.filter(f=>{
+     if(facts.kind==='attack_choice')return f.optionId===o.id;
      if(o.mon)return f.targetId===o.mon.id;
      if(facts.kind==='switch')return f.mode===o.id;
      if(facts.kind==='recovery')return f.recoveryId===o.id;
@@ -118,7 +126,7 @@ export class TrainingEnv{
     if(operation!=='select'&&ids.length)throw new RuleError('Cancel/back requires empty ids');
     if(operation==='select'&&!spec.hidden&&this.#context?.seat===spec.owner){
      const selected=d.ordered.filter(o=>answer.includes(o.id));
-     this.#context.selections.push({title:spec.title,cards:selected.filter(o=>o.card&&!o.card.hidden).map(o=>o.card.key),targets:selected.filter(o=>o.mon).map(o=>({id:o.mon.id,cardKey:o.mon.stack.at(-1).key}))});
+     this.#context.selections.push({title:spec.title,optionIds:answer,cards:selected.filter(o=>o.card&&!o.card.hidden).map(o=>o.card.key),targets:selected.filter(o=>o.mon).map(o=>({id:o.mon.id,cardKey:o.mon.stack.at(-1).key}))});
      this.#context.selections=this.#context.selections.slice(-12);
     }
     const p=this.#pending;this.#pending=null;p.resolve(answer);

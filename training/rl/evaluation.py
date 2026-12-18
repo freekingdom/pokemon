@@ -5,6 +5,7 @@ import torch
 from .session import PolicySession,policy_decisions
 from .traces import TraceWriter,public_snapshot
 from .checkpoint import atomic_json
+from .deck_variants import resolve_match_decks
 from .encoding import DECK_IDS
 from .rollout import episode_seed,lineup
 from .behavior import summarize_behavior
@@ -91,9 +92,11 @@ def _eval_spec(index,seed,opponent,include_mirrors=False,decks=None,learner_deck
 
 def evaluate(env,encoder,model,config,games_per_case=10,seed=2026,device='cpu',deterministic=False,trace_sink=None,
              *,session_factory=PolicySession,opponents=('random','fallback'),teacher=None,include_mirrors=False,
-             decks=None,learner_decks=None):
+             decks=None,learner_decks=None,variant_ratio=0.0,variant_edits=6):
     if games_per_case<1:
         raise ValueError('games_per_case must be positive')
+    if not 0.0<=float(variant_ratio)<=1.0:
+        raise ValueError(f'variant_ratio must be in [0, 1]; got {variant_ratio}')
     opponents=tuple(opponents)
     if not opponents or len(set(opponents))!=len(opponents) or set(opponents)-set(EVAL_OPPONENT_KINDS):
         raise ValueError(f'Invalid evaluation opponents: {opponents}; expected non-empty unique subset of {EVAL_OPPONENT_KINDS}')
@@ -119,9 +122,14 @@ def evaluate(env,encoder,model,config,games_per_case=10,seed=2026,device='cpu',d
             for kind in opponents:
                 for case in range(num_cases):
                     for repeat in range(games_per_case):
-                        spec=_eval_spec(case+repeat*num_cases,seed,kind,include_mirrors=include_mirrors,
+                        ep_idx=case+repeat*num_cases
+                        spec=_eval_spec(ep_idx,seed,kind,include_mirrors=include_mirrors,
                                         decks=deck_ids,learner_decks=learner_deck_ids)
-                        p=env.reset(seed=spec['seed'],decks=spec['decks'],first=spec['first'])
+                        env_decks,var_meta=resolve_match_decks(
+                            spec['decks'],encoder.catalog,seed=seed,episode_index=ep_idx,
+                            variant_ratio=float(variant_ratio),max_edits=int(variant_edits),
+                        )
+                        p=env.reset(seed=spec['seed'],decks=env_decks,first=spec['first'])
                         session=session_factory(encoder,config);conceded=False;trace_steps=0;seen_results=set()
                         episode_id=f'{kind}:{case}:{repeat}'
                         def episode_event(event):
@@ -210,13 +218,17 @@ def evaluate(env,encoder,model,config,games_per_case=10,seed=2026,device='cpu',d
         }
     if 'teacher' in opponents:
         report['teacherFingerprint']=getattr(teacher,'fingerprint',None)
+    if float(variant_ratio)>0.0:
+        report['variantRatio']=float(variant_ratio)
+        report['variantEdits']=int(variant_edits)
     emit({'event':'evaluation_end','summary':report['summary']})
     return report
 
 
 def evaluate_modes(env,encoder,model,config,games_per_case,*,output,trace_path,seed=2026,
                    device='cpu',modes=('sampled','deterministic'),metadata=None,session_factory=PolicySession,
-                   opponents=('random','fallback'),teacher=None,include_mirrors=False,decks=None,learner_decks=None):
+                   opponents=('random','fallback'),teacher=None,include_mirrors=False,decks=None,learner_decks=None,
+                   variant_ratio=0.0,variant_edits=6):
     """Use paired lineups and frozen weights. Check every destination up front."""
     if not modes or len(set(modes))!=len(modes) or set(modes)-{'sampled','deterministic'}:
         raise ValueError('Invalid evaluation modes')
@@ -241,7 +253,8 @@ def evaluate_modes(env,encoder,model,config,games_per_case,*,output,trace_path,s
         with (TraceWriter(trace_file) if trace_file is not None else contextlib.nullcontext(None)) as trace:
             report=evaluate(env,encoder,model,config,games_per_case,seed,device,mode=='deterministic',
                             trace_sink=trace,session_factory=session_factory,opponents=opponents,teacher=teacher,
-                            include_mirrors=include_mirrors,decks=decks,learner_decks=learner_decks)
+                            include_mirrors=include_mirrors,decks=decks,learner_decks=learner_decks,
+                            variant_ratio=variant_ratio,variant_edits=variant_edits)
         report.update(metadata or {})
         report['selectionMode']=mode
         report['traceFile']=(None if trace_file is None else

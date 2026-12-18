@@ -14,7 +14,7 @@ import torch
 from .rl.checkpoint import load_checkpoint
 from .rl.choices import ChoiceController
 from .rl.encoding import Encoder
-from .rl.network import PolicyNetwork
+from .rl.architectures import build_policy_network
 from .rl.root_resources import RootResourceEncoder, RootResourceSession
 from .rl.session import PolicySession
 
@@ -32,6 +32,8 @@ def _build_encoder(catalog, raw_encoder_meta):
     arm = (raw_encoder_meta or {}).get('rootResourceArm')
     if arm:
         return RootResourceEncoder(catalog, arm), True
+    if (raw_encoder_meta or {}).get('encoderVersion') in (5, 7):
+        return Encoder(catalog, encoder_version=raw_encoder_meta['encoderVersion']), False
     return Encoder(catalog), False
 
 
@@ -88,7 +90,7 @@ class PPOInferenceService:
         loaded = load_checkpoint(self.checkpoint_path, encoder, evaluation_only=True)
         cfg = dict(loaded.get('config') or {})
         torch.set_num_threads(self.threads)
-        model = PolicyNetwork(encoder, cfg.get('hidden', 256), cfg.get('embedding', 32)).to(self.device)
+        model = build_policy_network(encoder, cfg).to(self.device)
         model.load_state_dict(loaded['model'], strict=True)
         model.eval()
         self.encoder = encoder
@@ -101,6 +103,9 @@ class PPOInferenceService:
             'available': True,
             'model': f'ppo:{_checkpoint_label(self.checkpoint_path)}',
             'checkpointName': _checkpoint_label(self.checkpoint_path),
+            'architecture': cfg.get('architecture', 'mlp'),
+            'multiDeck': bool(cfg.get('multi_deck', False)),
+            'allowAllDecks': bool(cfg.get('multi_deck', False) or cfg.get('architecture', 'mlp') != 'mlp'),
             'formatVersion': loaded.get('formatVersion'),
             'steps': int(self.progress.get('steps', 0) or 0),
             'update': int(self.progress.get('update', 0) or 0),

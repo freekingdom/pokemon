@@ -9,7 +9,101 @@ function ownView(g,seat){
  return new Game({...g.s,current:seat,logs:[],players:g.s.players.map((p,i)=>i===seat?own:p)},()=>{throw Error('Training facts cannot use randomness');});
 }
 
-export function trainingMonProfile(g,seat,m){
+const UTILITY_ATTACK_EFFECTS=new Set([
+ 'tm','turbo','devo','family','friend','flare','stadium','draw1',
+ 'messenger','charmVoice','joltCharge','reviveDuskull','millOne','discardDraw6',
+]);
+const RESOURCE_COST_EFFECTS=new Set(['makeRain','bellowingThunder','discard3','fireCannon','torrentialPump']);
+const MULTI_TARGET_EFFECTS=new Set(['phantom','hexHurl','fireCannon','shadowbullet','torrentialPump']);
+
+function attackVariantIllegal(projected,seat,resolved){
+ if(!resolved)return true;
+ const p=projected.p(seat);
+ if(resolved.effect==='unifiedBeatdown'&&p.turns===1&&projected.s.current!==projected.s.first)return true;
+ if(resolved.effect==='turbo'&&!p.bench.length)return true;
+ if(resolved.effect==='devo'&&!inPlay(projected.p(1-seat)).some(m=>m.stack.length>1))return true;
+ return false;
+}
+
+function resolveAttackVariants(projected,seat,index,filter=null){
+ const raw=projected.attackFor(index);
+ if(!raw)return [];
+ const out=[];
+ const pushResolved=(copyIndex,nightId,resolved)=>{
+  if(!resolved||attackVariantIllegal(projected,seat,resolved))return;
+  out.push({copyIndex,nightId,resolved});
+ };
+ const hasCopy=filter&&filter.copyIndex!==undefined&&filter.copyIndex!==null;
+ const hasNight=filter&&filter.nightId!==undefined&&filter.nightId!==null;
+ if(raw.effect==='copy'){
+  if(!projected.opp().active)return [];
+  const copyOpts=hasCopy?projected.copyOptions().filter(opt=>opt.index===Number(filter.copyIndex)):projected.copyOptions();
+  for(const opt of copyOpts){
+   if(opt.effect==='nightJoker'){
+    const nOpts=hasNight?projected.nightOptions().filter(nOpt=>nOpt.id===filter.nightId):projected.nightOptions();
+    for(const nOpt of nOpts){
+     pushResolved(opt.index,nOpt.id,projected.attackFor(index,opt.index,nOpt.id));
+    }
+   }else{
+    pushResolved(opt.index,null,projected.attackFor(index,opt.index,null));
+   }
+  }
+  return out;
+ }
+ if(raw.effect==='nightJoker'){
+  const nOpts=hasNight?projected.nightOptions().filter(nOpt=>nOpt.id===filter.nightId):projected.nightOptions();
+  for(const nOpt of nOpts){
+   pushResolved(null,nOpt.id,projected.attackFor(index,null,nOpt.id));
+  }
+  return out;
+ }
+ pushResolved(null,null,raw);
+ return out;
+}
+
+function summarizeAttackPreview(projected,seat,index,copyIndex,nightId,resolved){
+ const opp=projected.p(1-seat),oppActive=opp?.active||null;
+ const preview=oppActive?projected.previewAttack(index,null,copyIndex,nightId):null;
+ const targets=preview?.targets||[];
+ const activeTarget=targets.find(t=>!t.bench)||null;
+ const benchTargets=targets.filter(t=>t.bench);
+ const damage=targets.length?Math.max(...targets.map(t=>t.damage)):0;
+ const hpLoss=targets.length?Math.max(...targets.map(t=>t.hpLoss)):0;
+ const activeDamage=activeTarget?.damage??0;
+ const activeHpLoss=activeTarget?.hpLoss??0;
+ const activeKnockOut=Boolean(activeTarget?.knockOut);
+ const benchDamage=benchTargets.length?Math.max(...benchTargets.map(t=>t.damage)):0;
+ const benchHpLoss=benchTargets.length?Math.max(...benchTargets.map(t=>t.hpLoss)):0;
+ const benchKnockOut=benchTargets.some(t=>t.knockOut);
+ const counterBudget=oppActive?(resolved?.effect==='phantom'?60:resolved?.effect==='hexHurl'?20:0):0;
+ const unprotectedBench=counterBudget>0&&opp
+  ?(opp.bench||[]).filter(b=>!projected.protectedEffect(b))
+  :[];
+ const totalUnprotectedRem=unprotectedBench.reduce((acc,b)=>acc+Math.max(0,projected.maxHP(b)-b.damage),0);
+ const counterHpLoss=counterBudget>0?Math.min(counterBudget,totalUnprotectedRem):0;
+ const counterKnockOut=counterBudget>0&&unprotectedBench.some(b=>{
+  const rem=Math.max(0,projected.maxHP(b)-b.damage);
+  return rem>0&&rem<=counterBudget;
+ });
+ const knockOut=Boolean(targets.some(t=>t.knockOut)||counterKnockOut);
+ const prevented=Boolean(targets.length&&targets.every(t=>t.prevented)&&counterHpLoss===0);
+ const noDamage=Boolean(preview?.noDamage||UTILITY_ATTACK_EFFECTS.has(resolved?.effect));
+ const utility=UTILITY_ATTACK_EFFECTS.has(resolved?.effect);
+ const resourceCost=RESOURCE_COST_EFFECTS.has(resolved?.effect);
+ const multiTarget=MULTI_TARGET_EFFECTS.has(resolved?.effect);
+ const spikesDmg=oppActive&&projected.abilityEffect(oppActive)==='spikes'&&activeTarget&&activeTarget.hpLoss>0&&activeTarget.knockOut?60:0;
+ const selfDamage=(resolved?.effect==='burnSelf'?90:resolved?.effect==='tackleSelf'?10:0)+spikesDmg;
+ return {
+  damageKnown:Boolean(targets.length||counterBudget>0),
+  damage,hpLoss,knockOut,
+  activeDamage,activeHpLoss,activeKnockOut,
+  benchDamage,benchHpLoss,benchKnockOut,
+  counterHpLoss,counterKnockOut,
+  prevented,noDamage,utility,resourceCost,multiTarget,selfDamage,
+ };
+}
+
+export function trainingMonProfile(g,seat,m,attackFilter=null){
  const hp=g.maxHP(m),ability=g.abilityEffect(m),active=g.p(seat).active===m,abilityUsable=!!ability&&allowed(g,{type:'ability',id:m.id});
  const projected=active?g:ownView(g,seat);
  if(!active)projected.switchTo(projected.p(seat),m.id);
@@ -21,15 +115,24 @@ export function trainingMonProfile(g,seat,m){
   attacks:[...top(m).attacks.map((a,index)=>({a,index})),...(g.toolAttack(m)?[{a:g.toolAttack(m),index:99}]:[])].map(({a,index})=>{
    // Bench damage is conditional on switching this exact Pokemon in. The
    // projection neither pays for a switch nor claims it is available now.
-   const attack=projected.attackFor(index),unknownCopy=['copy','nightJoker'].includes(a.effect);
-   const preview=projected.opp().active&&!unknownCopy?projected.previewAttack(index):null;
-   const target=preview?.targets.find(t=>t.targetId===projected.opp().active?.id);
+   const filter=attackFilter&&attackFilter.index===index?attackFilter:null;
+   const variantFields=filter?{...(filter.copyIndex!==undefined&&filter.copyIndex!==null?{copyIndex:filter.copyIndex}:{}),...(filter.nightId!==undefined&&filter.nightId!==null?{nightId:filter.nightId}:{})}:{};
+   const variants=resolveAttackVariants(projected,seat,index,filter);
+   let damageKnown=false,damageUpperBound=0,hpLossUpperBound=0,knockOutPossible=false,resourceUpperBound=false,handEnergyForDamage=0;
+   for(const v of variants){
+    const sum=summarizeAttackPreview(projected,seat,index,v.copyIndex,v.nightId,v.resolved);
+    damageKnown=damageKnown||sum.damageKnown;
+    if(sum.damage>damageUpperBound)damageUpperBound=sum.damage;
+    if(sum.hpLoss>hpLossUpperBound)hpLossUpperBound=sum.hpLoss;
+    knockOutPossible=knockOutPossible||sum.knockOut;
+    if(['makeRain','bellowingThunder','tripleStab'].includes(v.resolved?.effect))resourceUpperBound=true;
+    if(v.resolved?.effect==='makeRain')handEnergyForDamage=g.p(seat).hand.filter(c=>def(c).kind==='energy'&&def(c).basic).length;
+   }
    return {index,costs:attackEnergyCosts(g,m,a).map(({cost,missing})=>({cost,missing:missing.join('')})),
-    usable:active&&allowed(g,{type:'attack',id:m.id,index}),requiresSwitch:!active,
-    usableIfActive:allowed(projected,{type:'attack',id:next.id,index}),damageKnown:!!target,
-    damageUpperBound:target?.damage??0,hpLossUpperBound:target?.hpLoss??0,knockOutPossible:target?.knockOut??false,
-    resourceUpperBound:['makeRain','bellowingThunder','tripleStab'].includes(attack?.effect),
-    handEnergyForDamage:a.effect==='makeRain'?g.p(seat).hand.filter(c=>def(c).kind==='energy'&&def(c).basic).length:0};
+    usable:active&&allowed(g,{type:'attack',id:m.id,index,...variantFields}),requiresSwitch:!active,
+    usableIfActive:allowed(projected,{type:'attack',id:next.id,index,...variantFields}),damageKnown,
+    damageUpperBound,hpLossUpperBound,knockOutPossible,
+    resourceUpperBound,handEnergyForDamage};
   })};
 }
 
@@ -108,9 +211,13 @@ function damagePlans(g,action){
 export function trainingResourceFacts(g,seat,spec,context){
  if(!context||context.seat!==seat||spec.hidden||g.s.current!==seat)return null;
  if(context.action.type==='attack'){
-  if(context.selections.length||spec.min!==0||spec.max!==spec.options.length||
+  const onlyCopyPrefix=context.selections.every(s=>s.title==='基因侵入：选择对方战斗宝可梦的1个招式'||s.title==='暗夜王牌：选择自己备战N的宝可梦的招式');
+  if(!onlyCopyPrefix||spec.min!==0||spec.max!==spec.options.length||
      !spec.options.every(o=>o.card&&def(o.card).basic))return null;
-  const resource=damagePlans(g,context.action);
+  const copyIndex=resolvePendingCopyIndex(g,context);
+  const nightSel=(context.selections||[]).findLast(s=>s.title==='暗夜王牌：选择自己备战N的宝可梦的招式');
+  const nightId=context.action.nightId??(nightSel?.optionIds?.[0]??null);
+  const resource=damagePlans(g,{...context.action,...(copyIndex!==null?{copyIndex}:{}),...(nightId!==null?{nightId}:{})});
   return resource?.plans.length===spec.max+1?resource:null;
  }
  const key=context.cardKey;
@@ -142,8 +249,9 @@ export function trainingActionFacts(g,seat,action){
  if(g.s.phase!=='play'||g.s.current!==seat)return null;
  if(action.type==='attack'){
   const resource=damagePlans(g,action);
-  return {kind:'attack',options:[{targetId:g.p(seat).active.id,before:trainingMonProfile(g,seat,g.p(seat).active),after:null}],
-   ...(resource?{resource}:{}),conditional:g.p().active.status==='confused'||g.attackFor(action.index)?.effect==='tripleStab'};
+  const resolved=g.attackFor(action.index,action.copyIndex??null,action.nightId??null);
+  return {kind:'attack',options:[{targetId:g.p(seat).active.id,before:trainingMonProfile(g,seat,g.p(seat).active,action),after:null}],
+   ...(resource?{resource}:{}),conditional:g.p().active.status==='confused'||resolved?.effect==='tripleStab'};
  }
  if(action.type==='retreat')return switchFacts(g,seat,'retreat');
  if(action.type!=='play')return null;
@@ -154,8 +262,83 @@ export function trainingActionFacts(g,seat,action){
  return cardFacts(g,seat,card);
 }
 
+function resolvePendingCopyIndex(g,context){
+ if(context?.action?.copyIndex!==undefined&&context.action.copyIndex!==null)return Number(context.action.copyIndex);
+ const raw=g.attackFor(context?.action?.index);
+ if(raw?.effect!=='copy')return null;
+ const copySel=(context?.selections||[]).findLast(s=>s.title==='基因侵入：选择对方战斗宝可梦的1个招式');
+ if(copySel?.optionIds?.length){
+  const idx=Number(copySel.optionIds[0]);
+  if(Number.isInteger(idx))return idx;
+ }
+ const nj=g.opp().active?g.copyOptions().find(opt=>opt.effect==='nightJoker'):null;
+ return nj?nj.index:null;
+}
+
+function attackChoiceFacts(g,seat,spec,context){
+ const index=context?.action?.index;
+ if(index===undefined||index===null||!g.p(seat)?.active)return null;
+ const isCopy=spec.title==='基因侵入：选择对方战斗宝可梦的1个招式';
+ const isNight=spec.title==='暗夜王牌：选择自己备战N的宝可梦的招式';
+ if(!isCopy&&!isNight)return null;
+ if(isCopy){
+  return {
+   kind:'attack_choice',
+   options:spec.options.map(o=>{
+    const copyIndex=Number(o.id);
+    const resolved=g.attackFor(index,copyIndex,null);
+    if(resolved?.effect==='nightJoker'){
+     const subs=g.nightOptions().map(nOpt=>summarizeAttackPreview(g,seat,index,copyIndex,nOpt.id,g.attackFor(index,copyIndex,nOpt.id)));
+     const nonEmpty=subs.length>0;
+     return {
+      optionId:o.id,attackIndex:copyIndex,
+      damageKnown:subs.some(s=>s.damageKnown),
+      damage:nonEmpty?Math.max(...subs.map(s=>s.damage)):0,
+      hpLoss:nonEmpty?Math.max(...subs.map(s=>s.hpLoss)):0,
+      knockOut:subs.some(s=>s.knockOut),
+      activeDamage:nonEmpty?Math.max(...subs.map(s=>s.activeDamage)):0,
+      activeHpLoss:nonEmpty?Math.max(...subs.map(s=>s.activeHpLoss)):0,
+      activeKnockOut:subs.some(s=>s.activeKnockOut),
+      benchDamage:nonEmpty?Math.max(...subs.map(s=>s.benchDamage)):0,
+      benchHpLoss:nonEmpty?Math.max(...subs.map(s=>s.benchHpLoss)):0,
+      benchKnockOut:subs.some(s=>s.benchKnockOut),
+      counterHpLoss:nonEmpty?Math.max(...subs.map(s=>s.counterHpLoss)):0,
+      counterKnockOut:subs.some(s=>s.counterKnockOut),
+      prevented:nonEmpty&&subs.every(s=>s.prevented),
+      noDamage:!nonEmpty||subs.every(s=>s.noDamage),
+      utility:nonEmpty&&subs.every(s=>s.utility),
+      resourceCost:subs.some(s=>s.resourceCost),
+      multiTarget:subs.some(s=>s.multiTarget),
+      selfDamage:nonEmpty?Math.min(...subs.map(s=>s.selfDamage)):0,
+     };
+    }
+    const illegal=attackVariantIllegal(g,seat,resolved);
+    const sum=illegal
+     ?{damageKnown:false,damage:0,hpLoss:0,knockOut:false,activeDamage:0,activeHpLoss:0,activeKnockOut:false,benchDamage:0,benchHpLoss:0,benchKnockOut:false,counterHpLoss:0,counterKnockOut:false,prevented:false,noDamage:true,utility:false,resourceCost:false,multiTarget:false,selfDamage:0}
+     :summarizeAttackPreview(g,seat,index,copyIndex,null,resolved);
+    return {optionId:o.id,attackIndex:copyIndex,...sum};
+   }),
+  };
+ }
+ const copyIndex=resolvePendingCopyIndex(g,context);
+ return {
+  kind:'attack_choice',
+  options:spec.options.map(o=>{
+   const parts=String(o.id).split('/');
+   const attackIndex=Number(parts[1]??0);
+   const resolved=g.attackFor(index,copyIndex,o.id);
+   const illegal=attackVariantIllegal(g,seat,resolved);
+   const sum=illegal
+    ?{damageKnown:false,damage:0,hpLoss:0,knockOut:false,activeDamage:0,activeHpLoss:0,activeKnockOut:false,benchDamage:0,benchHpLoss:0,benchKnockOut:false,counterHpLoss:0,counterKnockOut:false,prevented:false,noDamage:true,utility:false,resourceCost:false,multiTarget:false,selfDamage:0}
+    :summarizeAttackPreview(g,seat,index,copyIndex,o.id,resolved);
+   return {optionId:o.id,attackIndex:Number.isInteger(attackIndex)?attackIndex:0,...sum};
+  }),
+ };
+}
+
 export function trainingChoiceFacts(g,seat,spec,context){
  if(context?.seat!==seat||spec.hidden)return null;
+ if(context.action?.type==='attack')return attackChoiceFacts(g,seat,spec,context);
  if(context.action?.type==='retreat'&&spec.options.some(o=>o.mon))return switchFacts(g,seat,'retreat');
  if(context.action?.type!=='play')return null;
  if(context.cardKey==='turo')return context.selections.length===0?returnFacts(g,seat):null;
