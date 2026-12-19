@@ -7,6 +7,8 @@ import {
   sanitizeStateForSearch,
   isDeterministicAction,
   searchWithinTurn,
+  searchPromotionChoice,
+  assessPublicOpponentThreat,
   stateSignature,
 } from '../training/search.mjs';
 
@@ -1333,4 +1335,301 @@ test('roomId and knownDeckTop are propagated read-only across all scoreBatch and
   assert.ok(seenKnownTops.some(cards => cards.length === 1 && cards[0].key === 'boss'), 'Expected knownDeckTop boss to propagate');
   assert.ok(seenKnownTops.some(cards => cards.length === 0), 'Expected shuffling action (rod) to clear knownDeckTop');
 });
+
+test('verifiedWin prefers shortest-depth lethal over extra preparatory plays (Froslass T15 Shadow Bullet)', async () => {
+  const deckFroslass = DECKS.find(d => d.id === 'preset-froslass');
+  const deckGard = DECKS.find(d => d.id === 'preset-gardevoir');
+  const state = {
+    version: 1,
+    phase: 'play',
+    turn: 15,
+    first: 1,
+    current: 1,
+    setupDone: [true, true],
+    stadium: null,
+    winner: null,
+    reason: '',
+    logs: [],
+    players: [
+      {
+        name: '沙奈朵',
+        deckList: structuredClone(deckGard.list),
+        deckId: deckGard.id,
+        deck: Array.from({length: 12}, (_, i) => ({id: `0-dk-${i}`, key: 'psychic'})),
+        hand: Array.from({length: 4}, (_, i) => ({id: `0-hd-${i}`, key: 'psychic'})),
+        discard: [],
+        prizes: Array.from({length: 4}, (_, i) => ({id: `0-pr-${i}`, key: 'psychic'})),
+        active: makeMon('0-clefairy', ['lillieClefairy'], {damage: 10, born: 2}), // 190 HP -> 180 left (1-shot by Shadow Bullet 180)
+        bench: [
+          makeMon('0-fez', ['fezCSV8'], {damage: 180, born: 2}), // 210 HP -> 30 left (sniped by Shadow Bullet 30)
+          makeMon('0-gard', ['ralts', 'kirlia', 'gardevoir'], {damage: 0, born: 1, evolved: 5}),
+        ],
+        turns: 7,
+        mulligans: 0,
+        flags: {},
+        lastKO: false,
+        lastDamageKO: false,
+      },
+      {
+        name: 'AI · 雪妖女',
+        deckList: structuredClone(deckFroslass.list),
+        deckId: deckFroslass.id,
+        deck: Array.from({length: 12}, (_, i) => ({id: `1-dk-${i}`, key: 'dark'})),
+        hand: [{id: '1-dark-extra', key: 'dark'}], // Extra energy that PPO strongly prefers playing first!
+        discard: [],
+        prizes: Array.from({length: 4}, (_, i) => ({id: `1-pr-${i}`, key: 'dark'})),
+        active: makeMon('1-grimm', ['marnieImpidimp', 'marnieMorgrem', 'marnieGrimmsnarl'], {energies: ['dark', 'dark'], born: 1, evolved: 15}),
+        bench: [
+          makeMon('1-fros', ['snorunt', 'froslass'], {born: 1, evolved: 3}),
+        ],
+        turns: 8,
+        mulligans: 0,
+        flags: {},
+        lastKO: false,
+        lastDamageKO: false,
+      },
+    ],
+  };
+
+  // PPO strongly prefers playing the extra Dark energy (prob=0.95) before attacking,
+  // making `play:dark -> attack:暗影子弹` (depth=2) have higher prior score than `attack:暗影子弹` (depth=1).
+  const stub = makeStubPpoClient({
+    preferActionMatcher: a => a.type === 'play' && a.id === '1-dark-extra',
+    value: 0.4,
+  });
+  const res = await searchWithinTurn(state, 1, stub);
+  assert.equal(res.overridden, true);
+  assert.equal(res.reason, 'deterministic_forced_win');
+  assert.equal(res.chosenLabel, 'attack:暗影子弹', 'Must pick 1-step lethal directly instead of extra play:dark');
+  assert.deepEqual(res.plannedChoices, [['0-fez']]);
+});
+
+test('searchPromotionChoice survives Festival Lead 2nd attack (Munkidori 110HP over Snorunt/Impidimp 60HP)', async () => {
+  const deckFest = DECKS.find(d => d.id === 'preset-festival');
+  const deckFroslass = DECKS.find(d => d.id === 'preset-froslass');
+  const state = {
+    version: 1,
+    phase: 'play',
+    turn: 4,
+    first: 1,
+    current: 0, // Opponent (Festival) just KO'd our active with 1st Friend Ring; 2nd attack pending!
+    setupDone: [true, true],
+    stadium: {card: {id: '0-grounds', key: 'grounds'}, owner: 0, usedTurn: -1},
+    winner: null,
+    reason: '',
+    logs: [],
+    players: [
+      {
+        name: '祭典乐舞',
+        deckList: structuredClone(deckFest.list),
+        deckId: deckFest.id,
+        deck: Array.from({length: 20}, (_, i) => ({id: `0-dk-${i}`, key: 'grass'})),
+        hand: Array.from({length: 5}, (_, i) => ({id: `0-hd-${i}`, key: 'grass'})),
+        discard: [],
+        prizes: Array.from({length: 5}, (_, i) => ({id: `0-pr-${i}`, key: 'grass'})),
+        active: makeMon('0-dipplin', ['applinGrass', 'dipplin'], {energies: ['grass'], born: 1, evolved: 4}),
+        bench: [
+          makeMon('0-thwack', ['grookey', 'thwackey'], {born: 1, evolved: 4}),
+          makeMon('0-goldeen', ['goldeen'], {born: 2}),
+          makeMon('0-psyduck', ['psyduck'], {born: 2}),
+          makeMon('0-applin', ['applinGrass'], {born: 2}),
+          makeMon('0-grookey', ['grookey'], {born: 2}),
+        ], // 5 bench mons => Friend Ring does 100 damage (200 vs Dark weakness!)
+        turns: 2,
+        mulligans: 0,
+        flags: {}, // combo not yet set because promote runs inside resolveKOs before flags.combo=true!
+        lastKO: false,
+        lastDamageKO: false,
+      },
+      {
+        name: 'AI · 雪妖女',
+        deckList: structuredClone(deckFroslass.list),
+        deckId: deckFroslass.id,
+        deck: Array.from({length: 20}, (_, i) => ({id: `1-dk-${i}`, key: 'dark'})),
+        hand: [],
+        discard: [],
+        prizes: Array.from({length: 5}, (_, i) => ({id: `1-pr-${i}`, key: 'dark'})),
+        active: null,
+        bench: [
+          makeMon('1-snorunt', ['snorunt'], {born: 1}), // 60 HP -> dies to 100
+          makeMon('1-imp', ['marnieImpidimp'], {born: 1}), // 60 HP weak Grass -> dies to 200
+          makeMon('1-munki', ['munkidoriCSV8'], {born: 1}), // 110 HP Psychic -> survives 100!
+        ],
+        turns: 2,
+        mulligans: 0,
+        flags: {},
+        lastKO: false,
+        lastDamageKO: false,
+      },
+    ],
+  };
+  const pendingSpec = {
+    owner: 1,
+    title: 'AI · 雪妖女：请选择新的战斗宝可梦',
+    min: 1,
+    max: 1,
+    options: state.players[1].bench.map(m => ({id: m.id, mon: m, label: m.stack.at(-1).key})),
+  };
+  const stub = makeStubPpoClient({value: -0.5});
+  const res = await searchPromotionChoice(state, 1, pendingSpec, stub, {
+    policyOptionId: '1-snorunt',
+    activeAction: {type: 'attack'},
+  });
+  assert.equal(res.immediateOppAttack, true);
+  assert.equal(res.overridden, true);
+  assert.equal(res.reason, 'promotion_survive_immediate_attack');
+  assert.equal(res.chosenOptionId, '1-munki');
+});
+
+test('searchPromotionChoice protects crippled unready 2-prize ex (Gholdengo T8) without overriding ready attacker or 1-prize pivot', async () => {
+  const deckDrag = DECKS.find(d => d.id === 'preset-dragapult');
+  const deckGho = DECKS.find(d => d.id === 'preset-gholdengo');
+  const makeBoard = ({fezEnergies = [], extraBench = []} = {}) => ({
+    version: 1,
+    phase: 'play',
+    turn: 8,
+    first: 1,
+    current: 0,
+    setupDone: [true, true],
+    stadium: null,
+    winner: null,
+    reason: '',
+    logs: [],
+    players: [
+      {
+        name: '多龙巴鲁托',
+        deckList: structuredClone(deckDrag.list),
+        deckId: deckDrag.id,
+        deck: Array.from({length: 18}, (_, i) => ({id: `0-dk-${i}`, key: 'fire'})),
+        hand: Array.from({length: 4}, (_, i) => ({id: `0-hd-${i}`, key: 'fire'})),
+        discard: [],
+        prizes: Array.from({length: 5}, (_, i) => ({id: `0-pr-${i}`, key: 'fire'})),
+        active: makeMon('0-drag', ['dreepyM2b', 'drakloakM2b', 'dragapult'], {energies: ['fire', 'psychic'], born: 1, evolved: 6}),
+        bench: [makeMon('0-drak', ['dreepyM2b', 'drakloakM2b'], {born: 2, evolved: 4})],
+        turns: 4,
+        mulligans: 0,
+        flags: {},
+        lastKO: false,
+        lastDamageKO: false,
+      },
+      {
+        name: 'AI · 赛富豪',
+        deckList: structuredClone(deckGho.list),
+        deckId: deckGho.id,
+        deck: Array.from({length: 18}, (_, i) => ({id: `1-dk-${i}`, key: 'metal'})),
+        hand: [],
+        discard: [],
+        prizes: Array.from({length: 5}, (_, i) => ({id: `1-pr-${i}`, key: 'metal'})),
+        active: null,
+        bench: [
+          makeMon('1-fez', ['fezCSV8'], {damage: 60, energies: fezEnergies, born: 1}), // 210 - 60 = 150 HP left (OHKO'd by 200!)
+          makeMon('1-gene', ['genesect'], {damage: 0, born: 1}), // 220 HP -> survives 200!
+          ...extraBench,
+        ],
+        turns: 4,
+        mulligans: 0,
+        flags: {},
+        lastKO: false,
+        lastDamageKO: false,
+      },
+    ],
+  });
+  const stub = makeStubPpoClient({value: -0.4});
+
+  // A. Crippled 0-energy Fezandipiti ex -> overridden to full-HP Genesect ex.
+  const sA = makeBoard();
+  const specA = {owner: 1, title: 'AI · 赛富豪：请选择新的战斗宝可梦', min: 1, max: 1, options: sA.players[1].bench.map(m => ({id: m.id, mon: m, label: m.stack.at(-1).key}))};
+  const resA = await searchPromotionChoice(sA, 1, specA, stub, {policyOptionId: '1-fez', activeAction: {type: 'attack'}});
+  assert.equal(resA.immediateOppAttack, false);
+  assert.equal(resA.overridden, true);
+  assert.equal(resA.reason, 'promotion_avoid_exposed_ex');
+  assert.equal(resA.chosenOptionId, '1-gene');
+
+  // B. Loaded Fezandipiti ex (3 energies, ready to attack on our upcoming turn) -> NOT overridden.
+  const sB = makeBoard({fezEnergies: ['metal', 'metal', 'metal']});
+  const specB = {owner: 1, title: 'AI · 赛富豪：请选择新的战斗宝可梦', min: 1, max: 1, options: sB.players[1].bench.map(m => ({id: m.id, mon: m, label: m.stack.at(-1).key}))};
+  const resB = await searchPromotionChoice(sB, 1, specB, stub, {policyOptionId: '1-fez', activeAction: {type: 'attack'}});
+  assert.equal(resB.overridden, false);
+  assert.equal(resB.chosenOptionId, '1-fez');
+
+  // C. 1-prize pivot (Gimmighoul) chosen by PPO -> NOT overridden.
+  const sC = makeBoard({extraBench: [makeMon('1-gimmi', ['gimmighoul'], {born: 2})]});
+  const specC = {owner: 1, title: 'AI · 赛富豪：请选择新的战斗宝可梦', min: 1, max: 1, options: sC.players[1].bench.map(m => ({id: m.id, mon: m, label: m.stack.at(-1).key}))};
+  const resC = await searchPromotionChoice(sC, 1, specC, stub, {policyOptionId: '1-gimmi', activeAction: {type: 'attack'}});
+  assert.equal(resC.overridden, false);
+  assert.equal(resC.chosenOptionId, '1-gimmi');
+});
+
+test('1-ply public opponent reply guard avoids opponent visible lethal (avoid_public_opp_lethal) and blocks lethal-exposing overrides', async () => {
+  const deckDrag = DECKS.find(d => d.id === 'preset-dragapult');
+  const deckGho = DECKS.find(d => d.id === 'preset-gholdengo');
+  const state = {
+    version: 1,
+    phase: 'play',
+    turn: 9,
+    first: 1,
+    current: 1,
+    setupDone: [true, true],
+    stadium: null,
+    winner: null,
+    reason: '',
+    logs: [],
+    players: [
+      {
+        name: '多龙巴鲁托',
+        deckList: structuredClone(deckDrag.list),
+        deckId: deckDrag.id,
+        deck: Array.from({length: 14}, (_, i) => ({id: `0-dk-${i}`, key: 'fire'})),
+        hand: Array.from({length: 4}, (_, i) => ({id: `0-hd-${i}`, key: 'fire'})),
+        discard: [],
+        prizes: Array.from({length: 2}, (_, i) => ({id: `0-pr-${i}`, key: 'fire'})), // 2 prizes left -> KO'ing Fez ex WINS!
+        active: makeMon('0-drag', ['dreepyM2b', 'drakloakM2b', 'dragapult'], {energies: ['fire', 'psychic'], born: 1, evolved: 5}),
+        bench: [makeMon('0-drak', ['dreepyM2b', 'drakloakM2b'], {born: 2, evolved: 4})],
+        turns: 4,
+        mulligans: 0,
+        flags: {},
+        lastKO: false,
+        lastDamageKO: false,
+      },
+      {
+        name: 'AI · 赛富豪',
+        deckList: structuredClone(deckGho.list),
+        deckId: deckGho.id,
+        deck: Array.from({length: 14}, (_, i) => ({id: `1-dk-${i}`, key: 'metal'})),
+        hand: [],
+        discard: [],
+        prizes: Array.from({length: 4}, (_, i) => ({id: `1-pr-${i}`, key: 'metal'})),
+        active: makeMon('1-fez', ['fezCSV8'], {damage: 60, tool: 'balloon', born: 1}), // 150 HP left, free retreat via Balloon!
+        bench: [
+          makeMon('1-gene', ['genesect'], {damage: 0, born: 1}), // 220 HP -> survives Dragapult 200 (and 60 counters on Fez leaves 90 HP -> 0 KOs!)
+        ],
+        turns: 5,
+        mulligans: 0,
+        flags: {},
+        lastKO: false,
+        lastDamageKO: false,
+      },
+    ],
+  };
+
+  // Sanity-check assessPublicOpponentThreat directly on opponent's turn after `end`.
+  const endState = structuredClone(state);
+  endState.current = 0;
+  endState.turn = 10;
+  const directThreat = await assessPublicOpponentThreat(endState, 1);
+  assert.equal(directThreat.oppPublicWin, true);
+  assert.equal(directThreat.oppPublicPrizes, 2);
+
+  // Policy prefers `end` (which loses next turn to Dragapult's visible Phantom Dive!).
+  // Retreating free via Balloon into full-HP Genesect ex survives with 0 KOs -> `avoid_public_opp_lethal`!
+  const stub = makeStubPpoClient({
+    preferActionMatcher: a => a.type === 'end',
+    value: -0.3,
+  });
+  const res = await searchWithinTurn(state, 1, stub);
+  assert.equal(res.overridden, true);
+  assert.equal(res.reason, 'avoid_public_opp_lethal');
+  assert.equal(res.chosenLabel, 'retreat');
+});
+
 

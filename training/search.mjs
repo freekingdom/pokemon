@@ -41,6 +41,17 @@ const STOCHASTIC_ATTACK_EFFECTS = new Set([
   'discardDraw6',
 ]);
 
+// Effects whose damage/KO cannot be determined from opponent's public board alone
+// (hand-dependent damage or zero-damage deck search).
+const UNPREDICTABLE_OPP_ATTACK_EFFECTS = new Set([
+  'tm', 'turbo', 'family', 'joltCharge', 'friend', 'messenger',
+  'burningCharge', 'makeRain', 'bellowingThunder', 'whirlpool',
+]);
+
+const COUNTER_OR_BENCH_ATTACK_EFFECTS = new Set([
+  'phantom', 'hexHurl', 'shadowbullet', 'torrentialPump', 'fireCannon', 'bench30',
+]);
+
 const BRANCHING_CHOICE_ACTIONS = new Set([
   'retreat', 'switch', 'boss', 'catcher', 'prime', 'kieran', 'turo',
   'cursedBlast', 'adrena', 'energy', 'energySwitch', 'nPP', 'glassTrumpet',
@@ -1128,7 +1139,419 @@ function leafTier(leaf) {
 function compareLeaf(a, b) {
   const tierDiff = leafTier(b) - leafTier(a);
   if (tierDiff !== 0) return tierDiff;
+  // Among verified forced wins, always prefer the shortest action sequence (cleanest lethal).
+  if (leafTier(a) === 2 && a.depth !== b.depth) {
+    return a.depth - b.depth;
+  }
   return b.score - a.score;
+}
+
+function chooseDefensivePromotionForSeat(sim, seat, spec) {
+  const mons = spec.options.filter(o => o.mon);
+  if (!mons.length) return fallbackAnswer(sim, seat, spec, null);
+  const scored = mons.map(o => {
+    const m = o.mon;
+    const remHp = Math.max(0, sim.maxHP(m) - (m.damage || 0));
+    // Prefer higher remaining HP, preferring non-ex slightly on close HP ties to limit prize risk.
+    const score = remHp - (top(m).ex ? 30 : 0);
+    return {id: o.id, score};
+  }).sort((a, b) => b.score - a.score);
+  return [scored[0].id];
+}
+
+function previewMaxDamage(preview) {
+  if (!preview) return 0;
+  let maxDmg = preview.base?.damage ?? 0;
+  if (Array.isArray(preview.targets)) {
+    for (const t of preview.targets) {
+      if ((t?.damage ?? 0) > maxDmg) maxDmg = t.damage;
+    }
+  }
+  return maxDmg;
+}
+
+/**
+ * Pure-engine 1-ply opponent public threat assessment (ZERO hidden information).
+ * Evaluates only attacks `opp = 1 - seat` can legally declare with its currently visible
+ * active Pokemon, attached energies, tool, and stadium (with opponent hand stripped).
+ * Handles multi-attack abilities like Festival Lead natively through the engine.
+ */
+export async function assessPublicOpponentThreat(postTurnState, seat, {
+  maxAttacks = 2,
+  stats = null,
+  maxSimulations = Infinity,
+} = {}) {
+  const opp = 1 - seat;
+  if (!postTurnState || postTurnState.phase !== 'play' || postTurnState.current !== opp) {
+    return {oppPublicWin: false, oppPublicPrizes: 0, evaluated: true, worstState: postTurnState};
+  }
+  const cleanState = structuredClone(postTurnState);
+  cleanState.players[opp].hand = [];
+  const checkSim = makeSim(cleanState);
+  if (!checkSim.p(opp).active || checkSim.p(opp).active.status === 'confused') {
+    return {oppPublicWin: false, oppPublicPrizes: 0, evaluated: true, worstState: cleanState};
+  }
+  const rawAttacks = legalSearchActions(checkSim, opp).filter(a => {
+    if (a.type !== 'attack') return false;
+    const atk = checkSim.attackFor(a.index, a.copyIndex ?? null, a.nightId ?? null);
+    if (!atk) return false;
+    if (UNPREDICTABLE_OPP_ATTACK_EFFECTS.has(atk.effect)) return false;
+    const preview = checkSim.previewAttack(a.index, null, a.copyIndex ?? null, a.nightId ?? null);
+    return previewMaxDamage(preview) > 0 || COUNTER_OR_BENCH_ATTACK_EFFECTS.has(atk.effect);
+  });
+  if (!rawAttacks.length) {
+    return {oppPublicWin: false, oppPublicPrizes: 0, evaluated: true, worstState: cleanState};
+  }
+
+  const rankedAttacks = rawAttacks.map(a => {
+    const atk = checkSim.attackFor(a.index, a.copyIndex ?? null, a.nightId ?? null);
+    const preview = checkSim.previewAttack(a.index, null, a.copyIndex ?? null, a.nightId ?? null);
+    const est = previewMaxDamage(preview) + (COUNTER_OR_BENCH_ATTACK_EFFECTS.has(atk?.effect) ? 60 : 0);
+    return {action: a, est};
+  }).sort((a, b) => b.est - a.est).slice(0, maxAttacks);
+
+  const baseOppPrizes = cleanState.players[opp].prizes.length;
+  let oppPublicWin = false;
+  let oppPublicPrizes = 0;
+  let worstState = cleanState;
+  let evaluated = true;
+
+  for (const {action: atk} of rankedAttacks) {
+    if (stats && stats.simulations >= maxSimulations) {
+      evaluated = false;
+      break;
+    }
+    const sim = makeSim(cleanState);
+    const choose = async spec => {
+      if (spec.hidden) return spec.options.slice(0, spec.min).map(o => o.id);
+      if (spec.owner === seat) {
+        if (!sim.p(seat).active && spec.min === 1 && spec.max === 1 && spec.options.every(o => o.mon)) {
+          return chooseDefensivePromotionForSeat(sim, seat, spec);
+        }
+        return fallbackAnswer(sim, seat, spec, null);
+      }
+      return fallbackAnswer(sim, opp, spec, null);
+    };
+    try {
+      if (stats) {
+        stats.simulations++;
+        stats.verifySimulations++;
+      }
+      await sim.act(atk, choose);
+      // If opponent's ability granted a follow-up combo attack (e.g. Festival Lead), simulate it too.
+      if (sim.s.phase === 'play' && sim.s.current === opp && sim.p(opp).flags?.combo) {
+        const comboAttacks = legalSearchActions(sim, opp).filter(a => {
+          if (a.type !== 'attack') return false;
+          const aDef = sim.attackFor(a.index, a.copyIndex ?? null, a.nightId ?? null);
+          return aDef && !UNPREDICTABLE_OPP_ATTACK_EFFECTS.has(aDef.effect);
+        });
+        if (comboAttacks.length > 0) {
+          if (!stats || stats.simulations < maxSimulations) {
+            if (stats) {
+              stats.simulations++;
+              stats.verifySimulations++;
+            }
+            const bestCombo = comboAttacks.map(a => ({
+              action: a,
+              est: previewMaxDamage(sim.previewAttack(a.index, null, a.copyIndex ?? null, a.nightId ?? null)),
+            })).sort((a, b) => b.est - a.est)[0].action;
+            await sim.act(bestCombo, choose);
+          } else {
+            evaluated = false;
+          }
+        }
+      }
+      const won = sim.s.phase === 'finished' && sim.s.winner === opp;
+      const taken = baseOppPrizes - sim.s.players[opp].prizes.length;
+      if ((won && !oppPublicWin) || (won === oppPublicWin && taken > oppPublicPrizes)) {
+        oppPublicWin = oppPublicWin || won;
+        oppPublicPrizes = Math.max(oppPublicPrizes, taken);
+        worstState = sim.s;
+      } else {
+        oppPublicWin = oppPublicWin || won;
+        oppPublicPrizes = Math.max(oppPublicPrizes, taken);
+      }
+    } catch {
+      // Ignore illegal or cancelled simulated opponent attack.
+    }
+  }
+  return {oppPublicWin, oppPublicPrizes, evaluated, worstState};
+}
+
+/**
+ * Detect whether `spec` is a post-KO active promotion choice for `seat`.
+ */
+export function isPromotionChoice(game, seat, spec) {
+  if (!game || !spec || game.s.phase !== 'play') return false;
+  const own = game.p(seat);
+  if (!own || own.active || !own.bench.length) return false;
+  if (spec.owner !== seat || spec.hidden || spec.min !== 1 || spec.max !== 1) return false;
+  if (!Array.isArray(spec.options) || spec.options.length < 2) return false;
+  return spec.options.every(o => o.mon && own.bench.some(b => b.id === o.mon.id));
+}
+
+/**
+ * Pure-engine 1-ply promotion lookahead (ZERO card-specific rules, ZERO hidden info).
+ * Evaluates every legal bench promotion candidate against:
+ * 1) Immediate opponent attack (e.g. Festival Lead 2nd attack, mid-turn ability KO, or own recoil KO),
+ * 2) Between-turn checkup survival (poison / burn / Freezing Shroud),
+ * 3) Next-turn visible opponent OHKO risk on an unready 2-prize ex.
+ */
+export async function searchPromotionChoice(rawState, seat, pendingSpec, ppoClient, options = {}) {
+  const {
+    policyOptionId = null,
+    activeAction = null,
+    roomId = null,
+    knownDeckTop = null,
+    signal = null,
+    maxSimulations = 24,
+  } = options;
+  const started = performance.now();
+  const stats = {simulations: 0, searchSimulations: 0, verifySimulations: 0, closeSimulations: 0, batchesCalled: 0, errors: 0};
+  const rootState = sanitizeStateForSearch(rawState, seat);
+  const rootSim = makeSim(rootState, null, {knownDeckTop, seat});
+  const own = rootState.players[seat];
+  const oppIdx = 1 - seat;
+  const opp = rootState.players[oppIdx];
+
+  if (!pendingSpec?.options?.length || own.active || pendingSpec.options.length < 2) {
+    return {
+      chosenOptionId: policyOptionId || pendingSpec?.options?.[0]?.id || null,
+      policyOptionId,
+      overridden: false,
+      reason: 'not_applicable',
+      immediateOppAttack: false,
+      elapsedMs: Number((performance.now() - started).toFixed(2)),
+      stats,
+      candidates: [],
+    };
+  }
+
+  // Determine via pure engine rules whether opponent will attack BEFORE `seat`'s next turn:
+  // - Opponent's turn & KO happened via non-attack (ability/trainer) => opponent still attacks this turn.
+  // - Opponent's turn & attack KO with Festival Lead active + Festival Grounds & combo not yet used => 2nd attack!
+  // - Own turn & KO happened during own attack (recoil / checkup) => opponent's turn is immediately next.
+  const festivalComboPending = (
+    rootState.current === oppIdx
+    && activeAction?.type === 'attack'
+    && activeAction.index !== 99
+    && Boolean(opp.active)
+    && rootSim.abilityEffect(opp.active) === 'festival'
+    && rootState.stadium?.card?.key === 'grounds'
+    && !opp.flags?.combo
+  );
+  const oppMidTurnNonAttackKO = rootState.current === oppIdx && activeAction && activeAction.type !== 'attack';
+  const ownTurnEndKO = rootState.current === seat && (activeAction?.type === 'attack' || activeAction?.type === 'end');
+  const immediateOppAttack = Boolean(festivalComboPending || oppMidTurnNonAttackKO || ownTurnEndKO);
+
+  const baseOppPrizes = opp.prizes.length;
+  const evaluated = [];
+  const valuePackets = [];
+
+  for (const opt of pendingSpec.options) {
+    const monId = opt.mon?.id || opt.id;
+    const candState = structuredClone(rootState);
+    const pOwn = candState.players[seat];
+    const bIdx = pOwn.bench.findIndex(m => m.id === monId);
+    if (bIdx < 0) continue;
+    const [promoted] = pOwn.bench.splice(bIdx, 1);
+    pOwn.active = promoted;
+    const isEx = Boolean(top(promoted).ex);
+    const remHp = Math.max(0, rootSim.maxHP(promoted) - (promoted.damage || 0));
+
+    let immediateWinLoss = false;
+    let immediatePrizesLost = 0;
+    let checkupLoss = false;
+    let checkupPrizesLost = 0;
+    let canAttackOwnTurn = false;
+    let nextTurnOppWin = false;
+    let nextTurnOppPrizes = 0;
+    let evalState = candState;
+
+    if (immediateOppAttack) {
+      const oppAttackState = structuredClone(candState);
+      oppAttackState.current = oppIdx;
+      if (ownTurnEndKO) {
+        oppAttackState.turn = candState.turn + 1;
+        oppAttackState.players[oppIdx].flags = {};
+      } else if (festivalComboPending) {
+        oppAttackState.players[oppIdx].flags = {...(oppAttackState.players[oppIdx].flags || {}), combo: true};
+      }
+      const threat = await assessPublicOpponentThreat(oppAttackState, seat, {maxAttacks: 2, stats, maxSimulations});
+      immediateWinLoss = threat.oppPublicWin;
+      immediatePrizesLost = threat.oppPublicPrizes;
+      evalState = threat.worstState || oppAttackState;
+    } else {
+      // Opponent's attack finished: run between-turn checkup first (poison/burn/Freezing Shroud)
+      // ONLY when opponent's turn is actually ending (not during a mid-turn own self-KO like Dusknoir).
+      const postCheckupSim = makeSim(candState);
+      if (rootState.current === oppIdx) {
+        try {
+          await postCheckupSim.checkup(async spec => {
+            if (spec.hidden) return spec.options.slice(0, spec.min).map(o => o.id);
+            if (spec.owner === seat && !postCheckupSim.p(seat).active && spec.options.every(o => o.mon)) {
+              return chooseDefensivePromotionForSeat(postCheckupSim, seat, spec);
+            }
+            return fallbackAnswer(postCheckupSim, spec.owner, spec, null);
+          });
+        } catch {
+          // Ignore unexpected checkup errors.
+        }
+      }
+      checkupLoss = postCheckupSim.s.phase === 'finished' && postCheckupSim.s.winner === oppIdx;
+      checkupPrizesLost = baseOppPrizes - postCheckupSim.s.players[oppIdx].prizes.length;
+
+      // Prepare upcoming (or continuing) own-turn state to check immediate attack readiness and Critic value.
+      const ownTurnState = structuredClone(postCheckupSim.s);
+      if (ownTurnState.phase === 'play') {
+        ownTurnState.current = seat;
+        if (rootState.current === oppIdx) {
+          ownTurnState.turn = candState.turn + 1;
+          ownTurnState.players[seat].flags = {};
+        }
+        const ownSim = makeSim(ownTurnState, null, {knownDeckTop, seat});
+        canAttackOwnTurn = legalSearchActions(ownSim, seat).some(a => {
+          if (a.type !== 'attack') return false;
+          const preview = ownSim.previewAttack(a.index, null, a.copyIndex ?? null, a.nightId ?? null);
+          const atk = ownSim.attackFor(a.index, a.copyIndex ?? null, a.nightId ?? null);
+          return previewMaxDamage(preview) > 0 || COUNTER_OR_BENCH_ATTACK_EFFECTS.has(atk?.effect);
+        });
+        evalState = ownTurnState;
+
+        // Also assess opponent's visible next-turn active attack threat if this mon stays active.
+        const nextOppState = structuredClone(postCheckupSim.s);
+        nextOppState.current = oppIdx;
+        nextOppState.turn = candState.turn + 2;
+        nextOppState.players[oppIdx].flags = {};
+        const threat = await assessPublicOpponentThreat(nextOppState, seat, {maxAttacks: 2, stats, maxSimulations});
+        nextTurnOppWin = threat.oppPublicWin;
+        nextTurnOppPrizes = threat.oppPublicPrizes;
+      } else {
+        evalState = postCheckupSim.s;
+      }
+    }
+
+    const entry = {
+      optionId: opt.id,
+      monId,
+      label: opt.label || top(promoted).name,
+      isEx,
+      remHp,
+      immediateWinLoss,
+      immediatePrizesLost,
+      checkupLoss,
+      checkupPrizesLost,
+      canAttackOwnTurn,
+      nextTurnOppWin,
+      nextTurnOppPrizes,
+      value: 0,
+      evalState,
+    };
+    evaluated.push(entry);
+    if (evalState.phase === 'play') {
+      const simForVal = makeSim(evalState, null, {knownDeckTop, seat});
+      valuePackets.push({idx: evaluated.length - 1, packet: buildSearchPacket(simForVal, seat, {valueOnly: true}).packet});
+    } else if (evalState.phase === 'finished') {
+      entry.value = evalState.winner === seat ? 1 : evalState.winner === oppIdx ? -1 : 0;
+    }
+  }
+
+  if (valuePackets.length > 0 && typeof ppoClient?.valueBatch === 'function') {
+    stats.batchesCalled++;
+    const res = await ppoClient.valueBatch(valuePackets.map(x => x.packet), {
+      roomId,
+      ...(signal ? {signal} : {}),
+    });
+    for (let i = 0; i < valuePackets.length; i++) {
+      evaluated[valuePackets[i].idx].value = res.values[i];
+    }
+  }
+
+  const polEntry = evaluated.find(c => c.optionId === policyOptionId || c.monId === policyOptionId) || evaluated[0];
+  let chosen = polEntry;
+  let overridden = false;
+  let reason = 'keep_policy_top';
+
+  if (polEntry && evaluated.length >= 2) {
+    if (immediateOppAttack) {
+      const sorted = [...evaluated].sort((a, b) => {
+        if (a.immediateWinLoss !== b.immediateWinLoss) return a.immediateWinLoss ? 1 : -1;
+        if (a.immediatePrizesLost !== b.immediatePrizesLost) return a.immediatePrizesLost - b.immediatePrizesLost;
+        if (Math.abs(b.value - a.value) > 1e-4) return b.value - a.value;
+        return b.remHp - a.remHp;
+      });
+      const best = sorted[0];
+      const strictlySafer = (
+        (polEntry.immediateWinLoss && !best.immediateWinLoss)
+        || (best.immediateWinLoss === polEntry.immediateWinLoss && best.immediatePrizesLost < polEntry.immediatePrizesLost)
+      );
+      if (strictlySafer && best.optionId !== polEntry.optionId) {
+        chosen = best;
+        overridden = true;
+        reason = 'promotion_survive_immediate_attack';
+      }
+    } else {
+      // 1) Avoid immediate checkup loss or checkup KO.
+      if (polEntry.checkupLoss || polEntry.checkupPrizesLost > 0) {
+        const safer = evaluated
+          .filter(c => (
+            (polEntry.checkupLoss && !c.checkupLoss)
+            || (!polEntry.checkupLoss && !c.checkupLoss && c.checkupPrizesLost < polEntry.checkupPrizesLost)
+          ))
+          .sort((a, b) => {
+            if (a.checkupPrizesLost !== b.checkupPrizesLost) return a.checkupPrizesLost - b.checkupPrizesLost;
+            return b.value - a.value;
+          });
+        if (safer.length > 0 && safer[0].optionId !== polEntry.optionId) {
+          chosen = safer[0];
+          overridden = true;
+          reason = polEntry.checkupLoss ? 'promotion_avoid_checkup_loss' : 'promotion_avoid_checkup_ko';
+        }
+      }
+      // 2) Guard against exposing an unready 2-prize ex to an immediate visible 2-prize OHKO (e.g. crippled Fezandipiti ex vs Dragapult).
+      if (
+        !overridden
+        && polEntry.isEx
+        && !polEntry.canAttackOwnTurn
+        && (polEntry.nextTurnOppWin || polEntry.nextTurnOppPrizes >= 2)
+      ) {
+        const safer = evaluated
+          .filter(c => (
+            c.optionId !== polEntry.optionId
+            && !c.checkupLoss
+            && c.checkupPrizesLost === 0
+            && (
+              (polEntry.nextTurnOppWin && !c.nextTurnOppWin)
+              || (!c.nextTurnOppWin && c.nextTurnOppPrizes < polEntry.nextTurnOppPrizes)
+            )
+            && c.value >= polEntry.value - 0.08
+          ))
+          .sort((a, b) => {
+            if (a.nextTurnOppWin !== b.nextTurnOppWin) return a.nextTurnOppWin ? 1 : -1;
+            if (a.nextTurnOppPrizes !== b.nextTurnOppPrizes) return a.nextTurnOppPrizes - b.nextTurnOppPrizes;
+            if (Math.abs(b.value - a.value) > 1e-4) return b.value - a.value;
+            return b.remHp - a.remHp;
+          });
+        if (safer.length > 0) {
+          chosen = safer[0];
+          overridden = true;
+          reason = 'promotion_avoid_exposed_ex';
+        }
+      }
+    }
+  }
+
+  return {
+    chosenOptionId: chosen?.optionId ?? policyOptionId,
+    chosenLabel: chosen?.label ?? '',
+    policyOptionId,
+    overridden,
+    reason,
+    immediateOppAttack,
+    elapsedMs: Number((performance.now() - started).toFixed(2)),
+    stats,
+    candidates: evaluated.map(({evalState: _ignored, ...rest}) => rest),
+  };
 }
 
 export function stateSignature(state, seat) {
@@ -1664,6 +2087,30 @@ export async function searchWithinTurn(rawState, seat, ppoClient, options = {}) 
   const endLine = actionableByRoot.get(JSON.stringify({type: 'end'})) || null;
   const baselineEndV = endLine ? endLine.value : rootValue;
 
+  // Lazy memoized 1-ply public opponent threat check (strictly within `maxSimulations`).
+  const ensureOppThreat = async leaf => {
+    if (!leaf) return {oppPublicWin: false, oppPublicPrizes: 0, evaluated: true};
+    if (leaf.oppThreatChecked) {
+      return {
+        oppPublicWin: Boolean(leaf.oppPublicWin),
+        oppPublicPrizes: leaf.oppPublicPrizes ?? 0,
+        evaluated: Boolean(leaf.oppThreatEvaluated),
+      };
+    }
+    leaf.oppThreatChecked = true;
+    if (leaf.terminal !== null || leaf.winStatus === 'verifiedWin' || leaf.winStatus === 'unverified' || leaf.state?.phase !== 'play' || leaf.state?.current !== 1 - seat) {
+      leaf.oppPublicWin = false;
+      leaf.oppPublicPrizes = 0;
+      leaf.oppThreatEvaluated = true;
+      return {oppPublicWin: false, oppPublicPrizes: 0, evaluated: true};
+    }
+    const threat = await assessPublicOpponentThreat(leaf.state, seat, {maxAttacks: 2, stats, maxSimulations});
+    leaf.oppPublicWin = Boolean(threat.oppPublicWin);
+    leaf.oppPublicPrizes = threat.oppPublicPrizes ?? 0;
+    leaf.oppThreatEvaluated = Boolean(threat.evaluated);
+    return threat;
+  };
+
   // Step 4: Decision arbitration between Policy top action and Best Deterministic Line.
   let chosenAction = policyTopAction;
   let overridden = false;
@@ -1683,24 +2130,21 @@ export async function searchWithinTurn(rawState, seat, ppoClient, options = {}) 
         const policyUnlocksDraw = unlocksDrawEngine(rootSim, seat, policyTopAction);
         const polNetPrizes = policyLine.prizesTaken - policyLine.prizesGiven;
         const passiveAllowed = !strictGuardrail || policyTopAction.type === 'retreat';
-        for (const cand of actionableLines.slice(0, 3)) {
-          if (actionEqual(cand.rootAction, policyTopAction)) break;
-          const candNetPrizes = cand.prizesTaken - cand.prizesGiven;
-          const strictPrizeImprovement = candNetPrizes > polNetPrizes;
-          const policyIsSuicide = policyLine.terminal === -1 && cand.terminal !== -1;
-          const allowed = policyIsSuicide || !policyUnlocksDraw || strictPrizeImprovement;
-          const requiredMargin = (strictPrizeImprovement || policyIsSuicide) ? detOverrideMargin : passiveOverrideMargin;
-          if (
-            allowed
-            && (policyIsSuicide || strictPrizeImprovement || passiveAllowed)
-            && (policyIsSuicide || (cand.score > policyLine.score + requiredMargin && cand.value > policyLine.value + requiredMargin * 0.85))
-          ) {
+        const polThreat = await ensureOppThreat(policyLine);
+
+        // 4a. Hard lethal-defense guard: if PolicyTop leaves an unconditional public-board lethal
+        //     for opponent next turn, prefer any verified non-losing alternative that prevents it.
+        if (polThreat.oppPublicWin && policyLine.terminal !== -1) {
+          for (const cand of actionableLines.slice(0, 5)) {
+            if (actionEqual(cand.rootAction, policyTopAction)) continue;
+            if (cand.terminal === -1) continue;
+            const candThreat = await ensureOppThreat(cand);
+            if (!candThreat.evaluated || candThreat.oppPublicWin) continue;
             let riskOk = true;
-            if (!policyIsSuicide && strictPrizeImprovement && (cand.hadCoinFlip || cand.hadNonTrivialOppChoice)) {
+            if (cand.hadCoinFlip || cand.hadNonTrivialOppChoice) {
               const safety = await verifyPrizeOverrideSafety(rootState, seat, cand.actionPath, {
                 baseOwnPrizes,
                 baseOppPrizes,
-                requiredMinNetPrizes: polNetPrizes + 1,
                 stats,
                 maxSimulations,
               });
@@ -1709,7 +2153,89 @@ export async function searchWithinTurn(rawState, seat, ppoClient, options = {}) 
             if (riskOk) {
               chosenAction = cand.rootAction;
               overridden = true;
-              reason = policyIsSuicide ? 'avoid_terminal_loss' : strictPrizeImprovement ? 'deterministic_prize_gain' : 'retreat_blunder_guard';
+              reason = 'avoid_public_opp_lethal';
+              break;
+            }
+          }
+        }
+
+        // 4b. Standard suicide-rescue / deterministic prize-gain / retreat blunder guard,
+        //     now gated against opening opponent public lethal or bad 2-ply prize trades.
+        if (!overridden) {
+          for (const cand of actionableLines.slice(0, 3)) {
+            if (actionEqual(cand.rootAction, policyTopAction)) break;
+            const candNetPrizes = cand.prizesTaken - cand.prizesGiven;
+            const strictPrizeImprovement = candNetPrizes > polNetPrizes;
+            const policyIsSuicide = policyLine.terminal === -1 && cand.terminal !== -1;
+            const allowed = policyIsSuicide || !policyUnlocksDraw || strictPrizeImprovement;
+            const requiredMargin = (strictPrizeImprovement || policyIsSuicide) ? detOverrideMargin : passiveOverrideMargin;
+            if (
+              allowed
+              && (policyIsSuicide || strictPrizeImprovement || passiveAllowed)
+              && (policyIsSuicide || (cand.score > policyLine.score + requiredMargin && cand.value > policyLine.value + requiredMargin * 0.85))
+            ) {
+              if (!policyIsSuicide) {
+                const candThreat = await ensureOppThreat(cand);
+                // Never override into an unconditional public-board loss when PolicyTop survives.
+                if (candThreat.oppPublicWin && !polThreat.oppPublicWin) continue;
+                // Never override for +1 prize if opponent immediately takes back strictly more visible prizes.
+                if (
+                  strictPrizeImprovement
+                  && candThreat.evaluated
+                  && polThreat.evaluated
+                  && candThreat.oppPublicPrizes > polThreat.oppPublicPrizes
+                  && (candNetPrizes - candThreat.oppPublicPrizes) <= (polNetPrizes - polThreat.oppPublicPrizes)
+                ) {
+                  continue;
+                }
+              }
+              let riskOk = true;
+              if (!policyIsSuicide && strictPrizeImprovement && (cand.hadCoinFlip || cand.hadNonTrivialOppChoice)) {
+                const safety = await verifyPrizeOverrideSafety(rootState, seat, cand.actionPath, {
+                  baseOwnPrizes,
+                  baseOppPrizes,
+                  requiredMinNetPrizes: polNetPrizes + 1,
+                  stats,
+                  maxSimulations,
+                });
+                riskOk = safety.safe;
+              }
+              if (riskOk) {
+                chosenAction = cand.rootAction;
+                overridden = true;
+                reason = policyIsSuicide ? 'avoid_terminal_loss' : strictPrizeImprovement ? 'deterministic_prize_gain' : 'retreat_blunder_guard';
+                break;
+              }
+            }
+          }
+        }
+
+        // 4c. Free 2-prize exposure guard: if a passive/non-scoring PolicyTop exposes >=2 guaranteed
+        //     visible prizes next turn and an alternative saves >=2 prizes without sacrificing value.
+        if (!overridden && !policyUnlocksDraw && polNetPrizes <= 0 && polThreat.evaluated && polThreat.oppPublicPrizes >= 2) {
+          for (const cand of actionableLines.slice(0, 5)) {
+            if (actionEqual(cand.rootAction, policyTopAction)) continue;
+            if (cand.terminal === -1) continue;
+            const candNetPrizes = cand.prizesTaken - cand.prizesGiven;
+            if (candNetPrizes < polNetPrizes) continue;
+            if (cand.value < policyLine.value - 0.05) continue;
+            const candThreat = await ensureOppThreat(cand);
+            if (!candThreat.evaluated || candThreat.oppPublicWin) continue;
+            if (candThreat.oppPublicPrizes > polThreat.oppPublicPrizes - 2) continue;
+            let riskOk = true;
+            if (cand.hadCoinFlip || cand.hadNonTrivialOppChoice) {
+              const safety = await verifyPrizeOverrideSafety(rootState, seat, cand.actionPath, {
+                baseOwnPrizes,
+                baseOppPrizes,
+                stats,
+                maxSimulations,
+              });
+              riskOk = safety.safe;
+            }
+            if (riskOk) {
+              chosenAction = cand.rootAction;
+              overridden = true;
+              reason = 'avoid_public_opp_ko';
               break;
             }
           }
@@ -1722,8 +2248,10 @@ export async function searchWithinTurn(rawState, seat, ppoClient, options = {}) 
       const conflicts = stochasticConflictsWithLine(rootSim, seat, policyTopAction, bestDet);
       const requirePrize = strictGuardrail ? bestDet.prizesTaken > 0 : bestHasCombat;
       if (conflicts && requirePrize && bestDet.value > baselineEndV + stochasticOverrideMargin) {
-        let riskOk = true;
-        if (bestDet.hadCoinFlip || bestDet.hadNonTrivialOppChoice) {
+        const bestThreat = await ensureOppThreat(bestDet);
+        const endThreat = endLine ? await ensureOppThreat(endLine) : {oppPublicWin: false};
+        let riskOk = !(bestThreat.oppPublicWin && !endThreat.oppPublicWin);
+        if (riskOk && (bestDet.hadCoinFlip || bestDet.hadNonTrivialOppChoice)) {
           const safety = await verifyPrizeOverrideSafety(rootState, seat, bestDet.actionPath, {
             baseOwnPrizes,
             baseOppPrizes,
@@ -1750,8 +2278,8 @@ export async function searchWithinTurn(rawState, seat, ppoClient, options = {}) 
   const chosenLine = actionableByRoot.get(chosenKey) || null;
   const chosenPolicyChoiceLine = actionablePolicyChoiceByRoot.get(chosenKey) || null;
   // Only emit plannedChoices if (a) action was overridden, (b) forced terminal win,
-  // (c) avoids terminal suicide, (d) strictly more net prizes with clear Value gain (and risk-verified!),
-  // or (only when !strictGuardrail) soft choiceOverrideMargin.
+  // (c) avoids terminal suicide or public opponent lethal, (d) strictly more net prizes with clear
+  // Value gain (risk-verified and not opening opponent lethal), or (only when !strictGuardrail) soft choiceOverrideMargin.
   let emitPlannedChoices = false;
   if (chosenLine && chosenLine.rootChoiceIds?.length) {
     if (overridden || chosenLine.winStatus === 'verifiedWin') {
@@ -1763,19 +2291,39 @@ export async function searchWithinTurn(rawState, seat, ppoClient, options = {}) 
       const softChoiceOk = !strictGuardrail && chosenLine.value > chosenPolicyChoiceLine.value + choiceOverrideMargin;
       if (polSuicide || softChoiceOk) {
         emitPlannedChoices = true;
-      } else if (altNet > polNet && chosenLine.value > chosenPolicyChoiceLine.value + detOverrideMargin) {
-        let riskOk = true;
-        if (chosenLine.hadCoinFlip || chosenLine.hadNonTrivialOppChoice) {
-          const safety = await verifyPrizeOverrideSafety(rootState, seat, chosenLine.actionPath, {
-            baseOwnPrizes,
-            baseOppPrizes,
-            requiredMinNetPrizes: polNet + 1,
-            stats,
-            maxSimulations,
-          });
-          riskOk = safety.safe;
+      } else {
+        const polChoiceThreat = await ensureOppThreat(chosenPolicyChoiceLine);
+        const altChoiceThreat = await ensureOppThreat(chosenLine);
+        if (polChoiceThreat.oppPublicWin && altChoiceThreat.evaluated && !altChoiceThreat.oppPublicWin && chosenLine.terminal !== -1) {
+          let riskOk = true;
+          if (chosenLine.hadCoinFlip || chosenLine.hadNonTrivialOppChoice) {
+            const safety = await verifyPrizeOverrideSafety(rootState, seat, chosenLine.actionPath, {
+              baseOwnPrizes,
+              baseOppPrizes,
+              stats,
+              maxSimulations,
+            });
+            riskOk = safety.safe;
+          }
+          if (riskOk) emitPlannedChoices = true;
+        } else if (
+          altNet > polNet
+          && chosenLine.value > chosenPolicyChoiceLine.value + detOverrideMargin
+          && !(altChoiceThreat.oppPublicWin && !polChoiceThreat.oppPublicWin)
+        ) {
+          let riskOk = true;
+          if (chosenLine.hadCoinFlip || chosenLine.hadNonTrivialOppChoice) {
+            const safety = await verifyPrizeOverrideSafety(rootState, seat, chosenLine.actionPath, {
+              baseOwnPrizes,
+              baseOppPrizes,
+              requiredMinNetPrizes: polNet + 1,
+              stats,
+              maxSimulations,
+            });
+            riskOk = safety.safe;
+          }
+          if (riskOk) emitPlannedChoices = true;
         }
-        if (riskOk) emitPlannedChoices = true;
       }
     }
   }
@@ -1810,6 +2358,8 @@ export async function searchWithinTurn(rawState, seat, ppoClient, options = {}) 
       score: Number(l.score.toFixed(4)),
       prizesTaken: l.prizesTaken,
       prizesGiven: l.prizesGiven,
+      oppPublicWin: Boolean(l.oppPublicWin),
+      oppPublicPrizes: l.oppPublicPrizes ?? 0,
     })),
   };
 }

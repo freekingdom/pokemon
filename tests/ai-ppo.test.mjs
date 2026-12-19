@@ -618,3 +618,74 @@ test('web PPO guardrail search overrides action, executes plannedChoices, syncs 
   rooms.cancel(r,0);
  }
 });
+
+test('web PPO promotion search overrides suicidal Festival Lead 2nd-attack promotion and syncs recordExternal',async t=>{
+ const froslass=DECKS.find(d=>d.id==='preset-froslass');
+ const externals=[],commits=[];
+ const mockPpo={
+  model:'ppo:promo-search-mock',
+  supportsAllDecks:()=>true,
+  commit(roomId,proposalId){commits.push(proposalId);},
+  rollback(){},
+  recordExternal(roomId,packet,selection,proposalId){externals.push({kind:packet.decision?.kind,selection,proposalId});},
+  notify(){},
+  closeRoom(){},
+  close(){},
+  async scoreBatch(){return {results:[],elapsedMs:0.1};},
+  async valueBatch(packets){return {values:packets.map(()=>-0.4),elapsedMs:0.1};},
+  async decide(roomId,packet,signal,{onMetrics}={}){
+   const d=packet.decision;
+   onMetrics?.({callId:'ppo-promo-1',engine:'ppo',model:'ppo:promo-search-mock',decisionKind:d.kind,decisionId:d.id,status:'ok',chosenProbability:0.95,value:-0.4,elapsedMs:1});
+   if(d.kind==='choice'){
+    // Deliberately pick Snorunt (60 HP -> dies immediately to Dipplin's 2nd Friend Ring!).
+    const snoruntOpt=d.choice.options.find(o=>o.mon?.stack?.at(-1)?.key==='snorunt')||d.choice.options[0];
+    return {proposalId:'p-promo',selection:{decisionId:d.id,operation:'select',ids:[snoruntOpt.id]},automatic:false,loopStop:false,modelSteps:1,chosenProbability:0.95,value:-0.4,elapsedMs:1};
+   }
+   return {proposalId:'p-act',selection:{decisionId:d.id,actionId:d.candidates[0].id},automatic:false,loopStop:false,modelSteps:1,chosenProbability:0.9,value:-0.4,elapsedMs:1};
+  },
+ };
+ const rooms=new Rooms();
+ const ai=new AIPlayers(rooms,{client:dummyQwen,ppoClient:mockPpo,ppoSearch:true,report:()=>{}});
+ t.after(()=>ai.close());
+ const seat=ai.create('u-promo-fest',festival,froslass,{engine:'ppo'});
+ const r=rooms.get(seat.code);
+ r.coin=0;r.phase='battle';
+ const g=new Game(null,()=>0.25);
+ g.newGame(0,[festival,froslass]);
+ Object.assign(g.s,{phase:'play',turn:4,current:0,logs:[],stadium:{card:{id:'h-grounds',key:'grounds'},owner:0,usedTurn:-1}});
+ const mk=(key,id)=>({key,id});
+ const dipplin=g.makeMon(mk('dipplin','h-dip'));dipplin.energies=[mk('grass','h-e1')];
+ g.p(0).active=dipplin;
+ g.p(0).bench=[
+  g.makeMon(mk('thwackey','h-b1')),g.makeMon(mk('goldeen','h-b2')),
+  g.makeMon(mk('psyduck','h-b3')),g.makeMon(mk('applinGrass','h-b4')),
+  g.makeMon(mk('grookey','h-b5')),
+ ];
+ g.p(0).turns=2;g.p(0).prizes=Array.from({length:6},(_,i)=>mk('grass',`hp-${i}`));
+ const morgrem=g.makeMon(mk('marnieMorgrem','a-morg'));
+ g.p(1).active=morgrem;
+ g.p(1).bench=[
+  g.makeMon(mk('snorunt','a-snorunt')),
+  g.makeMon(mk('marnieImpidimp','a-imp')),
+  g.makeMon(mk('munkidoriCSV8','a-munki')),
+ ];
+ g.p(1).turns=2;g.p(1).prizes=Array.from({length:6},(_,i)=>mk('dark',`ap-${i}`));
+ r.game=g;
+ rooms.bump(r);
+
+ // Human attacks with Dipplin's Friend Ring -> KOs Morgrem, triggers Festival Lead 2nd attack!
+ rooms.action(r,0,{type:'attack',index:0,id:dipplin.id},r.revision);
+ await until(()=>r.pending?.spec.owner===0||!r.busy);
+ while(r.pending?.spec.owner===0){
+  const wire=r.pending.wire;
+  rooms.answer(r,0,wire.id,fallbackAnswer(r.game,0,wire));
+  await new Promise(resolve=>setTimeout(resolve,5));
+ }
+ await until(()=>!r.busy,5000);
+ assert.equal(r.game.p(1).active.id,'a-munki','Promotion search must override Snorunt -> Munkidori (110 HP survives 2nd Friend Ring)');
+ assert.equal(r.game.p(0).flags.combo,true,'Festival Lead 2nd attack must be active');
+ assert.ok(externals.some(x=>x.kind==='choice'&&x.proposalId==='p-promo'),'Overridden promotion choice must sync via recordExternal');
+ assert.equal(commits.includes('p-promo'),false,'Overridden promotion proposal must NOT be committed');
+ assert.ok(r.game.s.logs.some(l=>l.text.includes('补位抗连击防即死')));
+ rooms.cancel(r,0);
+});

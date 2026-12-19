@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {actionKey} from './rooms.mjs';
 import {OllamaClient,AI_PLAN_LIMIT} from './ai-client.mjs';
 import {PPOClient,isPpoSupportedDeck,buildPpoPacket} from './ai-ppo.mjs';
-import {searchWithinTurn,actionEqual} from '../training/search.mjs';
+import {searchWithinTurn,searchPromotionChoice,isPromotionChoice,actionEqual} from '../training/search.mjs';
 import {observation,legalActions,rankActions,actionDescription,validAnswer,fallbackAnswer} from './ai-policy.mjs';
 import {attackPlan} from './ai-tactics.mjs';
 import {ownDeckInfo,phaseRules} from './ai-observation.mjs';
@@ -24,10 +24,16 @@ const ACTION_LABELS={play:'出牌',ability:'发动特性',attack:'使用招式',
 const SEARCH_REASON_LABELS={
  deterministic_forced_win:'确定斩杀',
  avoid_terminal_loss:'避开自爆败局',
+ avoid_public_opp_lethal:'防对手下回合公开斩杀',
+ avoid_public_opp_ko:'避开白送多奖',
  deterministic_prize_gain:'更优拿奖路线',
  retreat_blunder_guard:'避开无效撤退',
  beat_conflicting_stochastic:'优先确定拿奖',
  keep_policy_top:'优化目标选择',
+ promotion_survive_immediate_attack:'补位抗连击防即死',
+ promotion_avoid_checkup_loss:'补位防检查判负',
+ promotion_avoid_checkup_ko:'补位防检查昏厥',
+ promotion_avoid_exposed_ex:'避开送出残血ex',
 };
 
 function publicActionNotice(g,action,seat){
@@ -52,9 +58,9 @@ function ppoContextFor(g,seat,action,decisionIndex,txId){
 }
 
 export class AIPlayers{
- constructor(rooms,{client=new OllamaClient(),ppoClient=new PPOClient(),defaultSpeed='fast',ppoSearch=process.env.PPO_SEARCH!=='0',ppoSearchOptions=null,searchFn=searchWithinTurn,report=metrics=>console.info('[AI调用]',JSON.stringify(metrics)),reportDiscard=event=>console.info('[AI结果丢弃]',JSON.stringify(event)),now=Date.now}={}){
+ constructor(rooms,{client=new OllamaClient(),ppoClient=new PPOClient(),defaultSpeed='fast',ppoSearch=process.env.PPO_SEARCH!=='0',ppoSearchOptions=null,searchFn=searchWithinTurn,promotionSearchFn=searchPromotionChoice,report=metrics=>console.info('[AI调用]',JSON.stringify(metrics)),reportDiscard=event=>console.info('[AI结果丢弃]',JSON.stringify(event)),now=Date.now}={}){
   if(!AI_SPEEDS.includes(defaultSpeed))throw new RuleError('不支持的 AI 速度档位，请选择慢速、适中或极速。');
-  this.rooms=rooms;this.client=client;this.ppoClient=ppoClient;this.defaultSpeed=defaultSpeed;this.ppoSearch=Boolean(ppoSearch);this.ppoSearchOptions=ppoSearchOptions;this.searchFn=searchFn;this.report=report;this.reportDiscard=reportDiscard;this.now=now;this.entries=new Map();this.closed=false;this.ppoEpisodeSeq=0;
+  this.rooms=rooms;this.client=client;this.ppoClient=ppoClient;this.defaultSpeed=defaultSpeed;this.ppoSearch=Boolean(ppoSearch);this.ppoSearchOptions=ppoSearchOptions;this.searchFn=searchFn;this.promotionSearchFn=promotionSearchFn;this.report=report;this.reportDiscard=reportDiscard;this.now=now;this.entries=new Map();this.closed=false;this.ppoEpisodeSeq=0;
  }
  engineModel(engine){return engine==='ppo'?(this.ppoClient?.model||'ppo'):engine==='fallback'?'rule-fallback':this.client.model;}
  async health({refresh=false}={}){
@@ -344,6 +350,47 @@ export class AIPlayers{
       if(decision.proposalId)this.ppoClient?.rollback?.(r.code,decision.proposalId);
       this.discarded(decision,'choice','pending_changed');
       return;
+     }
+     if(!usedSearchPlan&&decision.source==='PPO模型'&&this.ppoSearch&&typeof this.ppoClient?.valueBatch==='function'&&isPromotionChoice(r.game,seat,pending.spec)){
+      try{
+       const polAlias=decision.value?.ids?.[0];
+       const polRaw=polAlias?rawAliases.get(polAlias):null;
+       const promoRes=await this.promotionSearchFn(r.game.s,seat,pending.spec,this.ppoClient,{
+        policyOptionId:polRaw?.id??null,
+        activeAction:r.activeAction,
+        roomId:r.code,
+        knownDeckTop:r.game.deckKnowledge.facts(seat),
+        signal:e.controller.signal,
+       });
+       if(this.terminal(e)||r.pending!==pending){
+        if(decision.proposalId)this.ppoClient?.rollback?.(r.code,decision.proposalId);
+        this.discarded(decision,'choice','pending_changed');
+        return;
+       }
+       if(promoRes?.overridden&&promoRes.chosenOptionId){
+        const idx=built.ordered.findIndex(o=>o.id===promoRes.chosenOptionId);
+        if(idx>=0){
+         const altSelection={decisionId,operation:'select',ids:[`o${idx}`]};
+         if(validate(altSelection)&&altSelection.ids[0]!==polAlias){
+          decision.value=altSelection;
+          usedSearchPlan=true;
+          const tag=SEARCH_REASON_LABELS[promoRes.reason]||promoRes.reason;
+          decision.reason=decision.reason?`${decision.reason}；战术护栏搜索修正（${tag}）`:`战术护栏搜索修正（${tag}）`;
+          if(decision.metrics){
+           decision.metrics.searchOverride=true;
+           decision.metrics.searchReason=promoRes.reason;
+           decision.metrics.searchElapsedMs=promoRes.elapsedMs;
+          }
+         }
+        }
+       }
+      }catch(err){
+       if(e.controller.signal.aborted){
+        if(decision.proposalId)this.ppoClient?.rollback?.(r.code,decision.proposalId);
+        throw err;
+       }
+       console.warn('[PPO补位搜索回退]',err?.message||err);
+      }
      }
      const result=decision.value,op=result.operation??'select';
      const executedSelection={decisionId,operation:op,ids:op==='select'?[...result.ids]:[]};
