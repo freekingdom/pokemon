@@ -334,6 +334,7 @@ test('real Stage-1 PPO checkpoint plays live web room turns read-only without mo
  const st=await ai.health();
  assert.equal(st.engines.ppo.available,true,st.engines.ppo.message);
  assert.equal(st.engines.ppo.allowAllDecks,true,st.engines.ppo.message);
+ assert.equal(st.engines.ppo.searchEnabled,true,st.engines.ppo.message);
  assert.ok(st.engines.ppo.steps>0);
 
  const dragapult=DECKS.find(d=>d.id==='preset-dragapult');
@@ -487,4 +488,133 @@ test('buildPpoPacket attaches per-option attack_choice ruleFacts matching Traini
  assert.equal(opts[0].ruleFacts.options[0].damage,0);
  assert.equal(opts[1].ruleFacts.options[0].damage,170);
  assert.equal(opts[1].ruleFacts.options[0].knockOut,true);
+});
+
+test('web PPO guardrail search overrides action, executes plannedChoices, syncs recordExternal, and falls back safely on errors/stale state',async t=>{
+ const commits=[],rollbacks=[],externals=[],decideKinds=[],searchCalls=[];
+ let mode='override_with_plan';
+ let releaseStaleSearch=null;
+ const mockPpo={
+  model:'ppo:search-web-mock',
+  supportsAllDecks:()=>true,
+  status:async()=>({available:true,model:'ppo:search-web-mock',allowAllDecks:true,message:'mock ready'}),
+  commit(roomId,proposalId){commits.push(proposalId);},
+  rollback(roomId,proposalId){rollbacks.push(proposalId);},
+  recordExternal(roomId,packet,selection,proposalId){externals.push({kind:packet.decision?.kind,selection,proposalId});},
+  notify(){},
+  closeRoom(){},
+  close(){},
+  async scoreBatch(){return {results:[],elapsedMs:0.1};},
+  async valueBatch(){return {values:[],elapsedMs:0.1};},
+  async decide(roomId,packet,signal,{onMetrics}={}){
+   const d=packet.decision;
+   decideKinds.push(d.kind);
+   onMetrics?.({callId:`ppo-s-${decideKinds.length}`,engine:'ppo',model:'ppo:search-web-mock',decisionKind:d.kind,decisionId:d.id,status:'ok',chosenProbability:0.8,value:0.1,elapsedMs:1});
+   if(d.kind==='action'){
+    const endCand=d.candidates.find(c=>c.action.type==='end')||d.candidates[0];
+    return {proposalId:`p-${decideKinds.length}`,selection:{decisionId:d.id,actionId:endCand.id},automatic:false,loopStop:false,modelSteps:1,chosenProbability:0.8,value:0.1,elapsedMs:1};
+   }
+   return {proposalId:`p-${decideKinds.length}`,selection:{decisionId:d.id,operation:'select',ids:['o0']},automatic:false,loopStop:false,modelSteps:1,chosenProbability:0.8,value:0.1,elapsedMs:1};
+  },
+ };
+
+ const searchStub=async(state,seat,client,opts)=>{
+  searchCalls.push({seat,roomId:opts.roomId,strictGuardrail:opts.strictGuardrail,hasKnownDeckTop:Boolean(opts.knownDeckTop),hasSignal:Boolean(opts.signal)});
+  if(mode==='override_with_plan'){
+   const bossCard=state.players[seat].hand.find(c=>c.key==='boss');
+   if(bossCard){
+    return {
+     overridden:true,
+     reason:'deterministic_prize_gain',
+     chosenAction:{type:'play',id:bossCard.id},
+     plannedChoices:[['h-b2']],
+     plannedChoiceLabels:['啃果虫'],
+     elapsedMs:12.5,
+     stats:{simulations:18},
+    };
+   }
+   return {overridden:false,reason:'keep_policy_top',chosenAction:{type:'end'},plannedChoices:[],elapsedMs:4.0,stats:{simulations:4}};
+  }
+  if(mode==='throw_error'){
+   throw new Error('simulated search crash');
+  }
+  if(mode==='stale_during_search'){
+   await new Promise(resolve=>{releaseStaleSearch=resolve;});
+   return {overridden:false,reason:'keep_policy_top',chosenAction:{type:'end'},plannedChoices:[],elapsedMs:2.0,stats:{simulations:1}};
+  }
+  return {overridden:false,reason:'keep_policy_top',chosenAction:{type:'end'},plannedChoices:[],elapsedMs:1.0,stats:{simulations:1}};
+ };
+
+ const rooms=new Rooms();
+ const ai=new AIPlayers(rooms,{client:dummyQwen,ppoClient:mockPpo,ppoSearch:true,searchFn:searchStub,report:()=>{}});
+ t.after(()=>ai.close());
+
+ const health=await ai.health();
+ assert.equal(health.engines.ppo.searchEnabled,true);
+
+ const aiNoSearch=new AIPlayers(rooms,{client:dummyQwen,ppoClient:mockPpo,ppoSearch:false,report:()=>{}});
+ t.after(()=>aiNoSearch.close());
+ assert.equal((await aiNoSearch.health()).engines.ppo.searchEnabled,false);
+
+ function setupAiTurnRoom(userId){
+  const seat=ai.create(userId,festival,gholdengo,{engine:'ppo'});
+  const r=rooms.get(seat.code);
+  r.coin=1;r.phase='battle';
+  const g=new Game(null,()=>0.25);
+  g.newGame(1,[festival,gholdengo]);
+  Object.assign(g.s,{phase:'play',turn:4,current:1,logs:[]});
+  const mk=(key,id)=>({key,id});
+  g.p(0).active=g.makeMon(mk('dipplin','h-act'));
+  g.p(0).bench=[g.makeMon(mk('grookey','h-b1')),g.makeMon(mk('applinGrass','h-b2'))];
+  g.p(0).turns=2;g.p(0).prizes=Array.from({length:6},(_,i)=>mk('grass',`hp-${i}`));
+  g.p(1).active=g.makeMon(mk('gholdengo','a-act'));
+  g.p(1).bench=[g.makeMon(mk('gimmighoul','a-b1'))];
+  g.p(1).hand=[mk('boss','a-boss')];
+  g.p(1).turns=2;g.p(1).prizes=Array.from({length:6},(_,i)=>mk('metal',`ap-${i}`));
+  r.game=g;
+  rooms.bump(r);
+  return r;
+ }
+
+ // 1. Action override (end -> play:boss) + plannedChoices (['h-b2']) + recordExternal sync.
+ {
+  const r=setupAiTurnRoom('u-search-1');
+  await until(()=>!r.busy&&r.game.s.current===0,5000);
+  assert.equal(r.game.p(0).active.id,'h-b2','Boss plannedChoices must pull h-b2 into active');
+  assert.equal(r.game.p(1).hand.some(c=>c.id==='a-boss'),false,'Boss card must have been played');
+  assert.ok(searchCalls.length>=1&&searchCalls[0].strictGuardrail===true&&searchCalls[0].roomId===r.code&&searchCalls[0].hasKnownDeckTop&&searchCalls[0].hasSignal);
+  assert.equal(decideKinds.includes('choice'),false,'plannedChoices should satisfy Boss target without calling ppoClient.decide for choice');
+  assert.ok(externals.some(x=>x.kind==='action'&&x.proposalId==='p-1'),'overridden action must sync via recordExternal replacing proposal p-1');
+  assert.ok(externals.some(x=>x.kind==='choice'&&x.proposalId===null),'search-planned choice must sync via recordExternal');
+  assert.equal(commits.includes('p-1'),false,'overridden proposal p-1 must NOT be committed');
+  assert.ok(r.game.s.logs.some(l=>l.text.includes('战术护栏搜索修正（更优拿奖路线）')));
+  assert.ok(r.game.s.logs.some(l=>l.text.includes('战术护栏搜索计划目标')));
+  rooms.cancel(r,0);
+ }
+
+ // 2. Search throws an error -> seamlessly falls back to raw PPO decision (commits proposal, no crash/cooldown).
+ {
+  mode='throw_error';
+  const prevCommits=commits.length;
+  const r=setupAiTurnRoom('u-search-2');
+  await until(()=>!r.busy&&r.game.s.current===0,5000);
+  assert.ok(commits.length>prevCommits,'raw PPO decision must still commit cleanly after search error');
+  assert.equal(r.errors[1],null);
+  assert.equal(r.game.p(1).hand.some(c=>c.id==='a-boss'),true,'raw PPO chose end without playing Boss');
+  rooms.cancel(r,0);
+ }
+
+ // 3. Room revision changes while search is in flight -> discards & rolls back proposal cleanly.
+ {
+  mode='stale_during_search';
+  const prevRollbacks=rollbacks.length;
+  const r=setupAiTurnRoom('u-search-3');
+  await until(()=>releaseStaleSearch!==null,5000);
+  r.revision++;
+  mode='noop';
+  releaseStaleSearch();
+  await until(()=>rollbacks.length>prevRollbacks,5000);
+  assert.ok(rollbacks.length>prevRollbacks,'stale state during search must roll back proposal');
+  rooms.cancel(r,0);
+ }
 });

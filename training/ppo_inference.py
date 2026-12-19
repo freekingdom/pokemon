@@ -410,6 +410,153 @@ class PPOInferenceService:
             entry.pending = None
             raise
 
+    def _readonly_history(self, room_id):
+        if room_id is None:
+            return None
+        entry = self.rooms.get(str(room_id))
+        if entry is None:
+            return None
+        # If a decide() proposal is currently uncommitted, read the pre-proposal committed
+        # history snapshot so stateless search RPCs see the exact same history as decide().
+        if entry.pending is not None and entry.pending.get('snapshot') is not None:
+            return entry.pending['snapshot']['history'].snapshot()
+        return entry.session.history.snapshot()
+
+    @torch.no_grad()
+    def value_batch(self, packets, room_id=None):
+        """Stateless batched critic evaluation; never mutates room state."""
+        self._require_ready()
+        started = time.perf_counter()
+        if not isinstance(packets, list):
+            raise ValueError('packets must be a list')
+        if not packets:
+            return {'values': [], 'elapsedMs': 0.0}
+        base_history = self._readonly_history(room_id)
+        encoded = [
+            self.encoder.encode(
+                pkt,
+                controller=None,
+                history=base_history.snapshot() if base_history is not None else None,
+            )
+            for pkt in packets
+        ]
+        vals = [float(v) for v in self.model.values(encoded, self.device)]
+        return {
+            'values': vals,
+            'elapsedMs': round((time.perf_counter() - started) * 1000, 2),
+        }
+
+    @torch.no_grad()
+    def score_batch(self, packets, room_id=None, deterministic=None, top_k=0, resolve=False):
+        """Stateless batched policy+value scoring (and optional multi-step choice resolution).
+
+        Never mutates room sessions or history.
+        """
+        self._require_ready()
+        started = time.perf_counter()
+        if not isinstance(packets, list):
+            raise ValueError('packets must be a list')
+        if not packets:
+            return {'results': [], 'elapsedMs': 0.0}
+
+        det = self.deterministic if deterministic is None else bool(deterministic)
+        allow_concede = bool(self.config.get('allow_concede', True))
+        base_history = self._readonly_history(room_id)
+        plan_resources = not self.encoder.legacy
+
+        def _describe_token(packet, controller, token):
+            d = packet['decision']
+            if token.kind == 'action':
+                cand = d['candidates'][token.index]
+                return {'kind': 'action', 'id': cand['id'], 'action': cand['action']}
+            if token.kind == 'option':
+                opt = d['choice']['options'][token.index]
+                return {'kind': 'option', 'id': opt['id'], 'label': opt.get('label', '')}
+            if token.kind == 'amount':
+                plan = controller.plans[token.index]
+                return {'kind': 'amount', 'index': token.index, 'count': plan.get('count'), 'units': plan.get('units')}
+            return {'kind': token.kind}
+
+        controllers = []
+        histories = []
+        results = [None] * len(packets)
+        active_indices = []
+
+        for idx, pkt in enumerate(packets):
+            d = pkt.get('decision')
+            if d is None:
+                controllers.append(None)
+                histories.append(None)
+                continue
+            ctrl = ChoiceController(pkt, plan_resources=plan_resources, allow_concede=allow_concede)
+            hist = base_history.snapshot() if base_history is not None else None
+            controllers.append(ctrl)
+            histories.append(hist)
+            active_indices.append(idx)
+
+        # Value-only fallback for any packet without an active decision.
+        value_only_indices = [i for i, pkt in enumerate(packets) if pkt.get('decision') is None]
+        if value_only_indices:
+            enc_v = [
+                self.encoder.encode(
+                    packets[i],
+                    controller=None,
+                    history=base_history.snapshot() if base_history is not None else None,
+                )
+                for i in value_only_indices
+            ]
+            vals = self.model.values(enc_v, self.device)
+            for i, v in zip(value_only_indices, vals):
+                results[i] = {'value': float(v), 'selection': None, 'candidates': []}
+
+        substep = 0
+        pending = list(active_indices)
+        while pending and substep < MAX_SUBSTEPS:
+            substep += 1
+            encoded = [
+                self.encoder.encode(packets[i], controllers[i], histories[i])
+                for i in pending
+            ]
+            actions, _logps, values, details = self.model.analyze(
+                encoded, self.device, deterministic=det, top_k=int(top_k)
+            )
+            next_pending = []
+            for i, action_idx, val, diag in zip(pending, actions, values, details):
+                pkt = packets[i]
+                ctrl = controllers[i]
+                tokens, _mask = ctrl.menu()
+                token = tokens[int(action_idx)]
+                candidates = []
+                if substep == 1:
+                    for item in diag.get('topCandidates', []):
+                        t = tokens[item['index']]
+                        info = _describe_token(pkt, ctrl, t)
+                        info['index'] = int(item['index'])
+                        info['probability'] = float(item['probability'])
+                        candidates.append(info)
+                selection = ctrl.advance(int(action_idx))
+                if substep == 1:
+                    results[i] = {
+                        'value': float(val),
+                        'chosenIndex': int(action_idx),
+                        'chosenProbability': float(diag.get('chosenProbability', 0.0)),
+                        'entropy': float(diag.get('entropy', 0.0)) if diag.get('entropy') is not None else None,
+                        'selection': selection,
+                        'candidates': candidates,
+                        'substeps': 1,
+                    }
+                else:
+                    results[i]['selection'] = selection
+                    results[i]['substeps'] = substep
+                if resolve and selection is None:
+                    next_pending.append(i)
+            pending = next_pending
+
+        return {
+            'results': results,
+            'elapsedMs': round((time.perf_counter() - started) * 1000, 2),
+        }
+
 
 def _error_code(exc):
     if isinstance(exc, FileNotFoundError):
@@ -468,6 +615,19 @@ def serve(service, stdin=None, stdout=None):
                     req['roomId'],
                     req['packet'],
                     deterministic=req.get('deterministic'),
+                )
+            elif cmd == 'value_batch':
+                result = service.value_batch(
+                    req['packets'],
+                    room_id=req.get('roomId'),
+                )
+            elif cmd == 'score_batch':
+                result = service.score_batch(
+                    req['packets'],
+                    room_id=req.get('roomId'),
+                    deterministic=req.get('deterministic'),
+                    top_k=req.get('topK', 0),
+                    resolve=bool(req.get('resolve', False)),
                 )
             elif cmd == 'shutdown':
                 stream_out.write(json.dumps({'id': req_id, 'ok': True, 'result': {'shutdown': True}}, ensure_ascii=False) + '\n')

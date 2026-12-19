@@ -179,6 +179,24 @@ class TestPPOInferenceWorker(unittest.TestCase):
                 if other_cand['features'].get('cardKey') != suggested_cand['features'].get('cardKey'):
                     self.assertEqual(synced['events'][0]['sourceCardKey'], other_cand['features'].get('cardKey'))
 
+                # 2b. Verify stateless score_batch / value_batch read pre-proposal committed history
+                #     while a decide() proposal is uncommitted, without mutating pending or history!
+                res_pending = service.decide('sync-room', packet)
+                self.assertIsNotNone(res_pending['proposalId'])
+                pending_before = service.inspect_room('sync-room')
+                self.assertTrue(pending_before['hasPendingProposal'])
+                self.assertEqual(len(pending_before['events']), 2)
+                hist_ro = service._readonly_history('sync-room')
+                self.assertEqual(len(hist_ro.events), 1)
+                sb = service.score_batch([packet], room_id='sync-room', deterministic=True)
+                vb = service.value_batch([packet], room_id='sync-room')
+                self.assertEqual(len(sb['results']), 1)
+                self.assertEqual(len(vb['values']), 1)
+                pending_after = service.inspect_room('sync-room')
+                self.assertEqual(pending_after['events'], pending_before['events'])
+                self.assertEqual(pending_after['pendingProposalId'], pending_before['pendingProposalId'])
+                self.assertTrue(service.rollback('sync-room', res_pending['proposalId'])['rolledBack'])
+
                 # 3. Opponent action triggers an AI choice (e.g. human KO -> AI promotes bench mon):
                 #    choice carries opponent's engineActionId, no actionContext, and transitions submitted -> completed.
                 bench_choice_packet = {

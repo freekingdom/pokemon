@@ -1,0 +1,1815 @@
+/**
+ * Standalone read-only within-turn deterministic lightweight search + Value Network evaluation.
+ *
+ * Design invariants:
+ * 1. Zero hidden-information cheating: every simulated Game is initialized strictly from
+ *    visibleBattleState(state, seat) — opponent hand, both decks, and face-down prizes
+ *    never retain real card keys inside search rollouts.
+ * 2. Zero production engine / checkpoint mutation: uses dist/engine.js read-only copies
+ *    and PPOClient's stateless scoreBatch / valueBatch RPCs.
+ * 3. Deterministic coin-flip conservatism: sim.rng returns 0.99 (tails) so search never
+ *    gambles on lucky coin flips and stays 100% reproducible.
+ */
+import {Game, def, top, inPlay, ActionCancelled} from '../dist/engine.js';
+import {visibleBattleState, legalBattleActions} from '../dist/battle-records.js';
+import {fallbackAnswer, numericChoiceValue} from '../server/ai-policy.mjs';
+import {trainingFieldFacts} from './features.mjs';
+import {trainingActionFacts, trainingChoiceFacts, trainingResourceFacts} from './decision-facts.mjs';
+
+const HIDDEN_PREFIX = '__h_';
+// Non-basic, non-energy, non-pokemon placeholder purely so engine.js def(card).name
+// never crashes when moving hidden deck/prize stubs during simulation.
+// Stripped back to {hidden: true} before every neural-network encoding.
+const HIDDEN_STUB_KEY = 'pokegear';
+
+const DETERMINISTIC_TRAINERS = new Set([
+  'briar', 'glassTrumpet', 'energySwitch', 'switch', 'energyRetrieval',
+  'palPad', 'nPP', 'superretrieval', 'enhancedHammer', 'candy',
+  'boss', 'catcher', 'prime', 'rod', 'lana', 'stretcher',
+  'picnic', 'blackbelt', 'kieran', 'turo',
+]);
+
+const DECK_SEARCH_EVOLVE_ABILITIES = new Set(['infernal', 'punk', 'jewelSearch']);
+
+const DETERMINISTIC_ABILITIES = new Set([
+  'cursedBlast', 'adrena', 'psychicEmbrace', 'subjugatingChains', 'hyperBlower',
+]);
+
+const STOCHASTIC_ATTACK_EFFECTS = new Set([
+  'tm', 'turbo', 'family', 'joltCharge', 'friend', 'messenger',
+  'burningCharge', 'charmVoice', 'millOne', 'tripleStab', 'whirlpool',
+  'discardDraw6',
+]);
+
+const BRANCHING_CHOICE_ACTIONS = new Set([
+  'retreat', 'switch', 'boss', 'catcher', 'prime', 'kieran', 'turo',
+  'cursedBlast', 'adrena', 'energy', 'energySwitch', 'nPP', 'glassTrumpet',
+  'stretcher', 'energyRetrieval', 'enhancedHammer',
+]);
+
+export function sanitizeStateForSearch(rawState, seat) {
+  const s = visibleBattleState({...rawState, logs: []}, seat);
+  for (let i = 0; i < s.players.length; i++) {
+    const p = s.players[i];
+    p.deck = p.deck.map((_, k) => ({id: `${HIDDEN_PREFIX}d_${i}_${k}`, key: HIDDEN_STUB_KEY, hidden: true}));
+    p.prizes = p.prizes.map((_, k) => ({id: `${HIDDEN_PREFIX}p_${i}_${k}`, key: HIDDEN_STUB_KEY, hidden: true}));
+    if (i !== seat) {
+      p.hand = p.hand.map((_, k) => ({id: `${HIDDEN_PREFIX}h_${i}_${k}`, key: HIDDEN_STUB_KEY, hidden: true}));
+    } else {
+      // Preserve any already-hidden card stub in own hand without leaking a fake key.
+      p.hand = p.hand.map((c, k) => (c?.hidden || !c?.key)
+        ? {id: c?.id || `${HIDDEN_PREFIX}oh_${i}_${k}`, key: HIDDEN_STUB_KEY, hidden: true}
+        : c);
+    }
+  }
+  return s;
+}
+
+class TrackedGame extends Game {
+  constructor(state, coinOutcomes = null) {
+    let coinIdx = 0;
+    let inShuffle = false;
+    let coinFlips = 0;
+    super(state, () => {
+      if (inShuffle) return 0.99;
+      coinFlips++;
+      const idx = coinIdx++;
+      return coinOutcomes && idx < coinOutcomes.length ? coinOutcomes[idx] : 0.99;
+    });
+    this._getCoinFlips = () => coinFlips;
+    this._setInShuffle = v => { inShuffle = v; };
+  }
+
+  shuffle(a) {
+    this._setInShuffle(true);
+    try {
+      return super.shuffle(a);
+    } finally {
+      this._setInShuffle(false);
+    }
+  }
+
+  getCoinFlips() {
+    return this._getCoinFlips();
+  }
+}
+
+function seedDeckKnowledge(sim, seat, knownDeckTop) {
+  if (!knownDeckTop) return;
+  // Support raw DeckKnowledge.seats array (internal propagation) OR public DeckKnowledge.facts(seat) object/array.
+  if (Array.isArray(knownDeckTop) && knownDeckTop.length === 2 && knownDeckTop[0]?.cards && knownDeckTop[1]?.cards) {
+    sim.deckKnowledge.seats = structuredClone(knownDeckTop);
+    return;
+  }
+  const cards = Array.isArray(knownDeckTop)
+    ? knownDeckTop
+    : Array.isArray(knownDeckTop.cards)
+      ? knownDeckTop.cards
+      : [];
+  const ordered = [...cards]
+    .filter(c => c && c.key)
+    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+  sim.deckKnowledge.seats[seat] = {
+    cards: ordered.map((c, i) => ({id: c.id || `__known_top_${seat}_${i}`, key: c.key})),
+    lastChange: knownDeckTop.lastChange ? {...knownDeckTop.lastChange} : null,
+  };
+}
+
+function makeSim(sanitizedState, coinOutcomes = null, {knownDeckTop = null, seat = 0} = {}) {
+  // Deterministic conservative RNG (0.99 => tails on coin flips by default),
+  // while separately tracking non-shuffle coin-flip RNG calls.
+  const sim = new TrackedGame(structuredClone(sanitizedState), coinOutcomes);
+  if (knownDeckTop) seedDeckKnowledge(sim, seat, knownDeckTop);
+  return sim;
+}
+
+function cleanStateForPacket(rawState, seat) {
+  const s = visibleBattleState({...rawState, logs: []}, seat);
+  for (const p of s.players) {
+    p.hand = p.hand.map(c => (c?.hidden || c?.id?.startsWith?.(HIDDEN_PREFIX))
+      ? {id: c.id || `${HIDDEN_PREFIX}card`, hidden: true}
+      : c);
+    p.discard = p.discard.map(c => (c?.hidden || c?.id?.startsWith?.(HIDDEN_PREFIX))
+      ? {id: c.id || `${HIDDEN_PREFIX}card`, hidden: true}
+      : c);
+  }
+  return s;
+}
+
+function actionFeature(g, seat, a) {
+  const c = g.p(seat).hand.find(x => x.id === a.id);
+  const m = [g.p(seat).active, ...g.p(seat).bench].filter(Boolean).find(x => x.id === a.id);
+  return {
+    type: a.type,
+    ...(a.id ? {sourceId: a.id} : {}),
+    ...(c ? {cardKey: c.key} : m ? {cardKey: m.stack.at(-1).key} : {}),
+    ...Object.fromEntries(['index', 'copyIndex', 'nightId'].filter(k => a[k] !== undefined).map(k => [k, a[k]])),
+  };
+}
+
+export function legalSearchActions(g, seat) {
+  return legalBattleActions(g, seat).filter(a => {
+    if (a.type === 'concede') return false;
+    if (a.id && String(a.id).startsWith(HIDDEN_PREFIX)) return false;
+    return true;
+  });
+}
+
+export function buildSearchPacket(g, seat, {
+  actions = null,
+  pendingSpec = null,
+  context = null,
+  episode = 0,
+  steps = 0,
+  decisionIndex = 0,
+  valueOnly = false,
+} = {}) {
+  const s = g.s;
+  const terminated = s.phase === 'finished';
+  const state = cleanStateForPacket(s, seat);
+  const rewards = terminated ? [0, 1].map(i => (s.winner === 'tie' ? 0 : s.winner === i ? 1 : -1)) : [0, 0];
+  const base = {
+    episode,
+    steps,
+    player: seat,
+    observation: {
+      state,
+      knownDeckTop: g.deckKnowledge.facts(seat),
+      fieldFacts: trainingFieldFacts(g, seat),
+    },
+    rewards,
+    terminated,
+    truncated: false,
+    info: {
+      seed: 0,
+      first: s.first,
+      reason: terminated ? (s.reason || '') : '',
+      winner: terminated ? s.winner : null,
+      ...(context?.seat === seat ? {actionContext: structuredClone(context)} : {}),
+    },
+  };
+  if (valueOnly || terminated) {
+    return {packet: {...base, decision: null}};
+  }
+  const decisionId = `${episode}:${decisionIndex}`;
+  if (pendingSpec) {
+    const spec = pendingSpec;
+    const ordered = [...spec.options];
+    if (!spec.view && !spec.hidden && ordered.every(o => o.card?.key && !o.mon)) {
+      ordered.sort((a, b) => a.card.key.localeCompare(b.card.key) || a.id.localeCompare(b.id));
+    }
+    const facts = trainingChoiceFacts(g, seat, spec, context);
+    const resource = trainingResourceFacts(g, seat, spec, context);
+    const options = ordered.map((o, i) => {
+      if (spec.hidden) return {id: `o${i}`, card: {hidden: true}};
+      const projections = facts?.options.filter(f => {
+        if (facts.kind === 'attack_choice') return f.optionId === o.id;
+        if (o.mon) return f.targetId === o.mon.id;
+        if (facts.kind === 'switch') return f.mode === o.id;
+        if (facts.kind === 'recovery') return f.recoveryId === o.id;
+        return f.evolutionCardKey && f.evolutionCardKey === o.card?.key;
+      });
+      return {
+        ...structuredClone(o),
+        id: `o${i}`,
+        ...(numericChoiceValue(o) !== null ? {value: numericChoiceValue(o)} : {}),
+        ...(projections?.length ? {ruleFacts: {kind: facts.kind, options: projections}} : {}),
+      };
+    });
+    const choice = {
+      title: spec.title,
+      ...(resource ? {resource} : {}),
+      min: spec.min,
+      max: spec.max,
+      ...(spec.energyCost !== undefined ? {energyCost: spec.energyCost} : {}),
+      ...(spec.view ? {view: structuredClone(spec.view)} : {}),
+      options,
+    };
+    const allowedOperations = ['select', ...(spec.canCancel ? ['cancel'] : []), ...(spec.backLabel ? ['back'] : [])];
+    return {
+      packet: {...base, decision: {id: decisionId, kind: 'choice', choice, allowedOperations}},
+      ordered,
+    };
+  }
+  const list = actions ?? legalSearchActions(g, seat);
+  const cache = new Map();
+  const candidates = list.map((a, i) => {
+    const features = actionFeature(g, seat, a);
+    const key = a.type === 'play' ? `play:${features.cardKey}` : JSON.stringify(a);
+    if (!cache.has(key)) cache.set(key, trainingActionFacts(g, seat, a));
+    const facts = cache.get(key);
+    return {id: `a${i}`, action: structuredClone(a), features: {...features, ...(facts ? {ruleFacts: facts} : {})}};
+  });
+  return {
+    packet: {...base, decision: {id: decisionId, kind: 'action', candidates}},
+    candidates,
+  };
+}
+
+export function isDeterministicAction(g, seat, action) {
+  if (!action) return false;
+  if (action.type === 'end' || action.type === 'retreat') return true;
+  if (action.type === 'concede' || action.type === 'ready' || action.type === 'setupReturn') return false;
+  const p = g.p(seat);
+  if (action.type === 'stadium') {
+    return g.s.stadium?.card.key === 'levincia';
+  }
+  if (action.type === 'ability') {
+    const m = inPlay(p).find(x => x.id === action.id);
+    if (!m) return false;
+    return DETERMINISTIC_ABILITIES.has(g.abilityEffect(m));
+  }
+  if (action.type === 'attack') {
+    if (!p.active || p.active.status === 'confused') return false;
+    const atk = g.attackFor(action.index, action.copyIndex ?? null, action.nightId ?? null);
+    if (!atk) return false;
+    if (STOCHASTIC_ATTACK_EFFECTS.has(atk.effect)) return false;
+    return true;
+  }
+  if (action.type === 'play') {
+    const card = p.hand.find(c => c.id === action.id);
+    if (!card || card.hidden) return false;
+    const c = def(card);
+    if (c.kind === 'energy' || c.kind === 'tool' || c.kind === 'stadium') return true;
+    if (c.kind === 'pokemon') {
+      if (!c.stage) return true;
+      return !DECK_SEARCH_EVOLVE_ABILITIES.has(c.ability?.effect);
+    }
+    if (card.key === 'candy') {
+      // Candy is deterministic unless evolving a deck-search Stage 2 (charizard / grimmsnarl).
+      const evos = p.hand.filter(h => !h.hidden && inPlay(p).some(m => g.canCandy(m, h)));
+      return evos.length > 0 && evos.every(h => !DECK_SEARCH_EVOLVE_ABILITIES.has(def(h).ability?.effect));
+    }
+    return DETERMINISTIC_TRAINERS.has(card.key);
+  }
+  return false;
+}
+
+export function describeActionShort(g, seat, action) {
+  if (!action) return 'none';
+  const p = g.p(seat);
+  if (action.type === 'end') return 'end';
+  if (action.type === 'retreat') return 'retreat';
+  if (action.type === 'stadium') return `stadium:${g.s.stadium?.card.key || '?'}`;
+  if (action.type === 'play') {
+    const c = p.hand.find(x => x.id === action.id);
+    return `play:${c?.key || action.id}`;
+  }
+  if (action.type === 'ability') {
+    const m = inPlay(p).find(x => x.id === action.id);
+    return `ability:${m ? top(m).key : action.id}(${m ? g.abilityEffect(m) : '?'})`;
+  }
+  if (action.type === 'attack') {
+    const atk = g.attackFor(action.index, action.copyIndex ?? null, action.nightId ?? null);
+    const suffix = action.copyIndex !== undefined ? `[copy:${action.copyIndex}]` : action.nightId ? `[night:${action.nightId}]` : '';
+    return `attack:${atk?.name || action.index}${suffix}`;
+  }
+  return action.type;
+}
+
+function actionChoiceKind(g, seat, action) {
+  if (action.type === 'retreat') return 'retreat';
+  if (action.type === 'ability') {
+    const m = inPlay(g.p(seat)).find(x => x.id === action.id);
+    return m ? g.abilityEffect(m) : null;
+  }
+  if (action.type === 'play') {
+    const c = g.p(seat).hand.find(x => x.id === action.id);
+    if (!c) return null;
+    const d = def(c);
+    if (d.kind === 'energy') return 'energy';
+    return c.key;
+  }
+  return null;
+}
+
+function canMonAttackNow(g, seat, m) {
+  if (!m) return false;
+  const p = g.p(seat);
+  if (p.turns === 1 && g.s.current === g.s.first) return false;
+  if (m.attackBlockedTurn === g.s.turn) return false;
+  const attacks = [...top(m).attacks];
+  const ta = g.toolAttack(m);
+  if (ta) attacks.push(ta);
+  return attacks.some(a => g.energyOK(m, g.attackCost(m, a)));
+}
+
+function tacticalChoiceOptionIds(g, seat, action, spec) {
+  const kind = actionChoiceKind(g, seat, action);
+  const extra = [];
+  if (kind === 'retreat' || kind === 'switch') {
+    // Always consider bench Pokemon that can attack right now (e.g. 0-energy Bloodmoon).
+    for (const o of spec.options) {
+      if (o.mon && canMonAttackNow(g, seat, o.mon)) extra.push(o.id);
+    }
+  } else if (kind === 'cursedBlast') {
+    // Always consider opponent's active Pokemon (primary combo target with active attack!)
+    // plus lowest-HP KO bench target and highest-HP damaged/ex target.
+    const opp = g.p(1 - seat);
+    if (opp.active && spec.options.some(o => o.id === opp.active.id)) {
+      extra.push(opp.active.id);
+    }
+    const koBench = spec.options
+      .filter(o => o.mon && o.mon.id !== opp.active?.id && g.maxHP(o.mon) - o.mon.damage <= 130)
+      .sort((a, b) => (top(b.mon).ex ? 1 : 0) - (top(a.mon).ex ? 1 : 0) || (g.maxHP(a.mon) - a.mon.damage) - (g.maxHP(b.mon) - b.mon.damage));
+    if (koBench.length) extra.push(koBench[0].id);
+  } else if (kind === 'boss' || kind === 'catcher' || kind === 'prime') {
+    // Consider lowest remaining HP and highest prize (ex) bench targets.
+    const oppBench = spec.options.filter(o => o.mon && g.owner(o.mon) === 1 - seat);
+    if (oppBench.length) {
+      const sorted = [...oppBench].sort((a, b) => (g.maxHP(a.mon) - a.mon.damage) - (g.maxHP(b.mon) - b.mon.damage));
+      extra.push(sorted[0].id);
+      const exTarget = sorted.find(o => top(o.mon).ex);
+      if (exTarget) extra.push(exTarget.id);
+    }
+  } else if (kind === 'energy') {
+    // Consider active and any bench Pokemon that becomes attack-ready with this energy.
+    const p = g.p(seat);
+    for (const o of spec.options) {
+      if (!o.mon) continue;
+      if (o.mon.id === p.active?.id) extra.push(o.id);
+    }
+  }
+  return extra;
+}
+
+function tacticalRootAnchors(g, seat, actions) {
+  const p = g.p(seat);
+  const benchFullNext = p.bench.length >= g.benchLimit(p) - 1;
+  const anchors = [];
+  for (const a of actions) {
+    if (!isDeterministicAction(g, seat, a)) continue;
+    if (a.type === 'end' || a.type === 'attack' || a.type === 'retreat') {
+      anchors.push(a);
+      continue;
+    }
+    if (a.type === 'ability') {
+      const m = inPlay(p).find(x => x.id === a.id);
+      const eff = m ? g.abilityEffect(m) : null;
+      if (eff === 'cursedBlast' || eff === 'adrena' || eff === 'subjugatingChains') anchors.push(a);
+      continue;
+    }
+    if (a.type === 'play') {
+      const card = p.hand.find(c => c.id === a.id);
+      if (!card) continue;
+      const d = def(card);
+      if (d.kind === 'energy') {
+        anchors.push(a);
+      } else if (d.kind === 'pokemon' && !d.stage) {
+        // Basic Pokemon that can immediately attack (e.g. Bloodmoon) or when bench has 1 slot left.
+        const mockMon = g.makeMon(card);
+        const instantAtk = d.attacks.some(atk => g.energyOK(mockMon, g.attackCost(mockMon, atk)));
+        if (instantAtk || benchFullNext) anchors.push(a);
+      } else if (['boss', 'catcher', 'prime', 'switch', 'kieran', 'blackbelt', 'briar'].includes(card.key)) {
+        anchors.push(a);
+      }
+    }
+  }
+  return anchors;
+}
+
+export function actionEqual(a, b) {
+  if (!a || !b) return false;
+  return a.type === b.type
+    && (a.id ?? null) === (b.id ?? null)
+    && (a.index ?? null) === (b.index ?? null)
+    && (a.copyIndex ?? null) === (b.copyIndex ?? null)
+    && (a.nightId ?? null) === (b.nightId ?? null);
+}
+
+function dedupeActions(actions) {
+  const out = [];
+  const seen = new Set();
+  for (const a of actions) {
+    const k = JSON.stringify([a.type, a.id ?? null, a.index ?? null, a.copyIndex ?? null, a.nightId ?? null]);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(a);
+  }
+  return out;
+}
+
+function dedupePlaySameCard(g, seat, actions) {
+  // Multiple copies of the identical card in hand (e.g. 2x psychic energy) produce identical transitions.
+  const p = g.p(seat);
+  const seenCardKey = new Set();
+  return actions.filter(a => {
+    if (a.type !== 'play') return true;
+    const c = p.hand.find(x => x.id === a.id);
+    if (!c) return true;
+    if (seenCardKey.has(c.key)) return false;
+    seenCardKey.add(c.key);
+    return true;
+  });
+}
+
+function selectActionsToExpand(g, seat, candidates, policyScores, {limit, includeAnchors = true}) {
+  const probById = new Map();
+  for (const item of policyScores?.candidates || []) {
+    if (item.kind === 'action') probById.set(item.id, item.probability);
+  }
+  const detCandidates = candidates
+    .map(c => ({action: c.action, id: c.id, prob: probById.get(c.id) ?? 0}))
+    .filter(x => isDeterministicAction(g, seat, x.action))
+    .sort((a, b) => b.prob - a.prob);
+
+  const picked = [];
+  const pickedActions = [];
+  const addItem = item => {
+    if (pickedActions.some(a => actionEqual(a, item.action))) return;
+    picked.push(item);
+    pickedActions.push(item.action);
+  };
+
+  // Dedupe identical card keys among play actions while preserving highest-prob copy.
+  const dedupedDet = [];
+  const seenPlayKey = new Set();
+  const hand = g.p(seat).hand;
+  for (const item of detCandidates) {
+    if (item.action.type === 'play') {
+      const c = hand.find(x => x.id === item.action.id);
+      if (c) {
+        if (seenPlayKey.has(c.key)) continue;
+        seenPlayKey.add(c.key);
+      }
+    }
+    dedupedDet.push(item);
+  }
+
+  for (const item of dedupedDet.slice(0, limit)) addItem(item);
+
+  if (includeAnchors) {
+    const anchors = dedupePlaySameCard(g, seat, tacticalRootAnchors(g, seat, dedupedDet.map(x => x.action)));
+    for (const anc of anchors) {
+      const found = dedupedDet.find(x => actionEqual(x.action, anc));
+      if (found) addItem(found);
+    }
+  }
+  return picked;
+}
+
+/**
+ * Expand one deterministic action from `baseState`, optionally branching on single-target
+ * choice prompts (e.g. retreat target, cursedBlast target, boss target, energy target).
+ * Returns an array of `{state, choiceLabels, choiceIds, hadNonTrivialOppChoice}` outcomes.
+ */
+async function expandAction(baseState, seat, action, ppoClient, {
+  choiceBranchWidth = 3,
+  maxChoiceBranches = 4,
+  maxSimulations = Infinity,
+  knownDeckTop = null,
+  roomId = null,
+  signal = null,
+  stats,
+}) {
+  const outcomes = [];
+  const queue = [{prefix: [], labels: []}];
+  const baseSim = makeSim(baseState, null, {knownDeckTop, seat});
+  const choiceKind = actionChoiceKind(baseSim, seat, action);
+  const allowBranch = BRANCHING_CHOICE_ACTIONS.has(choiceKind);
+  let decisionSeq = 0;
+
+  while (queue.length && outcomes.length < maxChoiceBranches && stats.simulations < maxSimulations) {
+    const job = queue.shift();
+    const sim = makeSim(baseState, null, {knownDeckTop, seat});
+    const context = {
+      seat,
+      action,
+      selections: [],
+      decisionIndex: 0,
+      cardId: action.type === 'play' ? action.id : null,
+      cardKey: sim.p(seat).hand.find(c => c.id === action.id)?.key
+        || inPlay(sim.p(seat)).find(m => m.id === action.id)?.stack.at(-1).key,
+    };
+    const labels = [...job.labels];
+    const rawChoicePath = [];
+    // Complete history of non-mandatory, non-hidden choice steps for accurate multi-stage prefix replay
+    // (e.g. Glass Trumpet: step 1 multi-select bench -> step 2 single-select energy).
+    const prefixHistory = [];
+    let stepIdx = 0;
+    let branchedHere = false;
+    let hadNonTrivialOppChoice = false;
+
+    const choose = async spec => {
+      // Opponent choices (e.g. promotion after KO, expShare, hyperBlower): deterministic fallback.
+      // Track whenever opponent had >=2 legal choices so forced-win claims can be adversarially verified.
+      if (spec.owner !== seat) {
+        if (!spec.hidden && (spec.options.length > spec.min || spec.min !== spec.max)) {
+          hadNonTrivialOppChoice = true;
+        }
+        return fallbackAnswer(sim, spec.owner, spec, null);
+      }
+      // Hidden prize picks are symmetric; pick first N directly.
+      if (spec.hidden) {
+        return spec.options.slice(0, spec.min).map(o => o.id);
+      }
+      // Unique mandatory choice (or 0-cost retreat payment).
+      if (spec.energyCost === 0 && spec.min === 0) {
+        rawChoicePath.push([]);
+        return [];
+      }
+      if (spec.min === spec.max && spec.options.length === spec.min) {
+        const chosenIds = spec.options.map(o => o.id);
+        rawChoicePath.push(chosenIds);
+        recordSelection(context, spec, chosenIds);
+        return chosenIds;
+      }
+
+      // Replay prefix if this job is an enqueued branch.
+      if (stepIdx < job.prefix.length) {
+        const chosenIds = job.prefix[stepIdx++];
+        prefixHistory.push(chosenIds);
+        rawChoicePath.push(chosenIds);
+        recordSelection(context, spec, chosenIds);
+        return chosenIds;
+      }
+
+      // Query PPO policy for this choice prompt.
+      const built = buildSearchPacket(sim, seat, {
+        pendingSpec: spec,
+        context,
+        decisionIndex: ++decisionSeq,
+      });
+      stats.batchesCalled++;
+      const res = await ppoClient.scoreBatch([built.packet], {
+        roomId,
+        deterministic: true,
+        topK: 0,
+        resolve: true,
+        ...(signal ? {signal} : {}),
+      });
+      const item = res.results[0];
+
+      // Decide whether to branch on single-target choices (first branching prompt per job).
+      if (
+        allowBranch
+        && !branchedHere
+        && spec.min === 1
+        && spec.max === 1
+        && !spec.view
+        && spec.options.length > 1
+        && queue.length + outcomes.length + 1 < maxChoiceBranches
+      ) {
+        branchedHere = true;
+        const optCands = (item.candidates || [])
+          .filter(c => c.kind === 'option')
+          .sort((a, b) => b.probability - a.probability);
+
+        const candidateRawIds = [];
+        // Keep Policy top-1 first, then inject tactical choice anchors, then remaining Policy top-K.
+        if (optCands.length > 0) {
+          const oi0 = Number(String(optCands[0].id).slice(1));
+          const raw0 = built.ordered[oi0];
+          if (raw0) candidateRawIds.push(raw0.id);
+        }
+        for (const tid of tacticalChoiceOptionIds(sim, seat, action, spec)) {
+          if (!candidateRawIds.includes(tid)) candidateRawIds.push(tid);
+        }
+        for (const c of optCands.slice(1, choiceBranchWidth)) {
+          const oi = Number(String(c.id).slice(1));
+          const rawOpt = built.ordered[oi];
+          if (rawOpt && !candidateRawIds.includes(rawOpt.id)) candidateRawIds.push(rawOpt.id);
+        }
+        const limitedIds = candidateRawIds.slice(0, maxChoiceBranches);
+        if (limitedIds.length > 0) {
+          const firstId = limitedIds[0];
+          const firstOpt = spec.options.find(o => o.id === firstId);
+          for (const altId of limitedIds.slice(1)) {
+            if (queue.length + outcomes.length + 1 >= maxChoiceBranches) break;
+            const altOpt = spec.options.find(o => o.id === altId);
+            queue.push({
+              prefix: [...prefixHistory, [altId]],
+              labels: [...labels, altOpt?.label || altId],
+            });
+          }
+          labels.push(firstOpt?.label || firstId);
+          stepIdx++;
+          prefixHistory.push([firstId]);
+          rawChoicePath.push([firstId]);
+          recordSelection(context, spec, [firstId]);
+          return [firstId];
+        }
+      }
+
+      // Convert policy selection (`o0`, `o1`, ...) back to raw engine option IDs.
+      const sel = item.selection;
+      let rawIds = null;
+      if (sel?.operation === 'select' && Array.isArray(sel.ids)) {
+        rawIds = sel.ids.map(oid => {
+          const oi = Number(String(oid).slice(1));
+          return built.ordered[oi]?.id;
+        }).filter(Boolean);
+      }
+      if (!rawIds || rawIds.length < spec.min || rawIds.length > spec.max) {
+        rawIds = fallbackAnswer(sim, seat, spec, context);
+      }
+      const chosenLabels = rawIds.map(id => spec.options.find(o => o.id === id)?.label || id);
+      labels.push(chosenLabels.join('+'));
+      stepIdx++;
+      prefixHistory.push(rawIds);
+      rawChoicePath.push(rawIds);
+      recordSelection(context, spec, rawIds);
+      return rawIds;
+    };
+
+    try {
+      stats.simulations++;
+      stats.searchSimulations++;
+      await sim.act(action, choose);
+      outcomes.push({
+        state: sim.s,
+        deckKnowledge: structuredClone(sim.deckKnowledge.seats),
+        choiceLabels: labels,
+        choiceIds: rawChoicePath,
+        hadNonTrivialOppChoice,
+        hadCoinFlip: sim.getCoinFlips() > 0,
+      });
+    } catch (err) {
+      if (!(err instanceof ActionCancelled)) {
+        stats.errors++;
+      }
+    }
+  }
+  return outcomes;
+}
+
+function recordSelection(context, spec, ids) {
+  const chosen = ids.map(id => spec.options.find(o => o.id === id)).filter(Boolean);
+  context.selections.push({
+    title: spec.title,
+    cards: chosen.filter(o => o.card?.key && !o.mon).map(o => o.card.key),
+    targets: chosen.filter(o => o.mon).map(o => ({id: o.mon.id, cardKey: top(o.mon).key})),
+  });
+}
+
+const HAND_WIPE_STOCHASTIC = new Set(['research', 'lillie', 'iono', 'judge', 'stamp']);
+const BENCH_FILLING_STOCHASTIC = new Set(['nest', 'poffin']);
+const DRAW_ENGINE_ABILITIES = new Set([
+  'coinBonus', 'recon', 'flip', 'restart', 'tandem', 'metalSignal', 'quick', 'groove',
+  'trade', 'tealDance', 'fanCall', 'squawk', 'attract', 'jewelSearch', 'infernal', 'punk',
+]);
+
+function unlocksDrawEngine(g, seat, action) {
+  if (!action || action.type !== 'play') return false;
+  const c = g.p(seat).hand.find(x => x.id === action.id);
+  if (!c) return false;
+  const d = def(c);
+  if (d.kind === 'pokemon' && DRAW_ENGINE_ABILITIES.has(d.ability?.effect)) return true;
+  if (c.key === 'stretcher' || c.key === 'superretrieval' || c.key === 'energyRetrieval') return true;
+  return false;
+}
+
+function stochasticConflictsWithLine(g, seat, policyAction, bestLine) {
+  if (!policyAction || !bestLine) return false;
+  const p = g.p(seat);
+  const lastBenchSlot = p.bench.length >= g.benchLimit(p) - 1;
+  const linePlaysBasicToBench = bestLine.rootAction?.type === 'play'
+    && (() => {
+      const c = p.hand.find(x => x.id === bestLine.rootAction.id);
+      return Boolean(c && def(c).kind === 'pokemon' && !def(c).stage);
+    })();
+  const lineUsesHandCard = bestLine.rootAction?.type === 'play';
+
+  // Case 1: Bench-filling search on the LAST bench slot blocks playing a Basic from hand (e.g. Joltik T8 Bloodmoon).
+  if (lastBenchSlot && linePlaysBasicToBench) {
+    if (policyAction.type === 'stadium' && g.s.stadium?.card.key === 'artazon') return true;
+    if (policyAction.type === 'ability') {
+      const m = inPlay(p).find(x => x.id === policyAction.id);
+      if (m && g.abilityEffect(m) === 'tandem') return true;
+    }
+    if (policyAction.type === 'play') {
+      const c = p.hand.find(x => x.id === policyAction.id);
+      if (c && BENCH_FILLING_STOCHASTIC.has(c.key)) return true;
+    }
+  }
+
+  // Case 2: Hand-wiping draw (Research/Lillie/Iono/Judge/Stamp/Squawk) destroys a hand-card combo
+  // that already yields a prize KO this turn.
+  if (lineUsesHandCard && bestLine.prizesTaken > 0) {
+    if (policyAction.type === 'ability') {
+      const m = inPlay(p).find(x => x.id === policyAction.id);
+      if (m && g.abilityEffect(m) === 'squawk') return true;
+    }
+    if (policyAction.type === 'play') {
+      const c = p.hand.find(x => x.id === policyAction.id);
+      if (c && HAND_WIPE_STOCHASTIC.has(c.key)) return true;
+    }
+  }
+  return false;
+}
+
+async function closeLeafToEndTurn(leaf, seat, {
+  stats = null,
+  maxSimulations = Infinity,
+  baseOwnPrizes = null,
+  baseOppPrizes = null,
+} = {}) {
+  if (leaf.state.phase === 'finished' || leaf.state.current !== seat) return true;
+  if (stats && stats.simulations >= maxSimulations) return false;
+  const sim = makeSim(leaf.state, null, {knownDeckTop: leaf.deckKnowledge, seat});
+  try {
+    if (stats) {
+      stats.simulations++;
+      stats.closeSimulations++;
+    }
+    await sim.act({type: 'end'}, async spec => {
+      if (spec.owner !== seat) {
+        if (!spec.hidden && (spec.options.length > spec.min || spec.min !== spec.max)) {
+          leaf.hadNonTrivialOppChoice = true;
+        }
+        return fallbackAnswer(sim, spec.owner, spec, null);
+      }
+      if (spec.hidden) return spec.options.slice(0, spec.min).map(o => o.id);
+      return fallbackAnswer(sim, seat, spec, null);
+    });
+    leaf.state = sim.s;
+    leaf.deckKnowledge = structuredClone(sim.deckKnowledge.seats);
+    leaf.endedTurn = true;
+    if (baseOwnPrizes !== null) {
+      leaf.prizesTaken = baseOwnPrizes - leaf.state.players[seat].prizes.length;
+    }
+    if (baseOppPrizes !== null) {
+      leaf.prizesGiven = baseOppPrizes - leaf.state.players[1 - seat].prizes.length;
+    }
+    if (Array.isArray(leaf.actionPath)) {
+      leaf.actionPath = [...leaf.actionPath, {action: {type: 'end'}, ownChoiceIds: []}];
+    }
+    if (sim.getCoinFlips() > 0) leaf.hadCoinFlip = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function enumerateOpponentAnswers(spec, maxAnswers = 12) {
+  if (spec.hidden) return {answers: [spec.options.slice(0, spec.min).map(o => o.id)], truncated: false};
+  const max = Math.min(spec.max, spec.options.length);
+  const answers = [];
+  let truncated = false;
+  if (spec.min === 0) answers.push([]);
+  if (spec.min <= 1 && max >= 1) {
+    for (const o of spec.options) {
+      if (answers.length >= maxAnswers) {
+        truncated = true;
+        break;
+      }
+      answers.push([o.id]);
+    }
+  }
+  if (spec.min > 1) {
+    // Enumerate up to maxAnswers combinations for multi-pick opponent prompts (e.g. Area Zero discard).
+    const combo = [];
+    const build = start => {
+      if (truncated) return;
+      if (combo.length === spec.min) {
+        if (answers.length >= maxAnswers) {
+          truncated = true;
+          return;
+        }
+        answers.push([...combo]);
+        return;
+      }
+      for (let i = start; i < spec.options.length; i++) {
+        combo.push(spec.options[i].id);
+        build(i + 1);
+        combo.pop();
+        if (truncated) return;
+      }
+    };
+    build(0);
+  } else if (max > 1 && spec.options.length > 1) {
+    // Variable-size multi-pick (min <= 1 < max) has > maxAnswers combinations if not enumerated.
+    truncated = true;
+  }
+  return {
+    answers: answers.length ? answers : [spec.options.slice(0, spec.min).map(o => o.id)],
+    truncated,
+  };
+}
+
+/**
+ * Execute one action enumerating ALL legal opponent choices and coin-flip outcomes (heads/tails)
+ * up to `maxBranches`. Returns `{states, exhaustive}`:
+ * - `exhaustive === false` whenever any opponent combination list or branch queue was truncated
+ *   (e.g. Area Zero 8-choose-3 = 56 followed by 5 promotions = 280), so incomplete verification
+ *   can NEVER be misclassified as an unconditional forced win.
+ */
+async function expandAdversarialBranchesForStep(baseState, seat, action, ownChoiceIds, {
+  maxBranches = 16,
+  maxCoinFlips = 3,
+  stopIfIncomplete = false,
+  incompleteBranchCap = 4,
+  stats = null,
+  maxSimulations = Infinity,
+} = {}) {
+  const results = [];
+  const queue = [{oppPrefix: [], coinPrefix: []}];
+  let exhaustive = true;
+
+  while (queue.length && results.length < maxBranches && (!stats || stats.simulations < maxSimulations)) {
+    if (!exhaustive && (stopIfIncomplete || results.length >= incompleteBranchCap)) {
+      break;
+    }
+    const job = queue.shift();
+    let coinIdx = 0;
+    let inShuffle = false;
+    let coinOverflow = false;
+    const coinHistory = [];
+    let ownIdx = 0;
+    let ownDiverged = false;
+    let oppIdx = 0;
+    const oppHistory = [];
+
+    const sim = new Game(structuredClone(baseState), () => {
+      if (inShuffle) return 0.99;
+      if (coinIdx < job.coinPrefix.length) {
+        const val = job.coinPrefix[coinIdx++];
+        coinHistory.push(val);
+        return val;
+      }
+      if (coinIdx >= maxCoinFlips) {
+        coinOverflow = true;
+        exhaustive = false;
+        coinIdx++;
+        coinHistory.push(0.99);
+        return 0.99;
+      }
+      // Branch BOTH tails (0.99) and heads (0.01) for every real coin flip!
+      const effectiveCap = exhaustive ? maxBranches : Math.min(maxBranches, incompleteBranchCap);
+      if (!stopIfIncomplete || exhaustive) {
+        if (queue.length + results.length + 1 < effectiveCap) {
+          queue.push({oppPrefix: [...oppHistory], coinPrefix: [...coinHistory, 0.01]});
+        } else {
+          exhaustive = false;
+        }
+      }
+      coinIdx++;
+      coinHistory.push(0.99);
+      return 0.99;
+    });
+    const origShuffle = sim.shuffle.bind(sim);
+    sim.shuffle = a => {
+      inShuffle = true;
+      try {
+        return origShuffle(a);
+      } finally {
+        inShuffle = false;
+      }
+    };
+
+    const choose = async spec => {
+      // Hidden prize picks are symmetric for both players and never branch or consume choice indices.
+      if (spec.hidden) return spec.options.slice(0, spec.min).map(o => o.id);
+      if (spec.owner !== seat) {
+        if (oppIdx < job.oppPrefix.length) {
+          const ans = job.oppPrefix[oppIdx++];
+          oppHistory.push(ans);
+          return ans;
+        }
+        const {answers: legalOpp, truncated} = enumerateOpponentAnswers(spec, maxBranches);
+        if (truncated) exhaustive = false;
+        const effectiveCap = exhaustive ? maxBranches : Math.min(maxBranches, incompleteBranchCap);
+        if (legalOpp.length > 1 && (!stopIfIncomplete || exhaustive)) {
+          for (const alt of legalOpp.slice(1)) {
+            if (queue.length + results.length + 1 < effectiveCap) {
+              queue.push({oppPrefix: [...oppHistory, alt], coinPrefix: [...coinHistory]});
+            } else {
+              exhaustive = false;
+              break;
+            }
+          }
+        }
+        const chosen = legalOpp[0];
+        oppIdx++;
+        oppHistory.push(chosen);
+        return chosen;
+      }
+      if (spec.energyCost === 0 && spec.min === 0) return [];
+      if (!ownDiverged && ownIdx < (ownChoiceIds?.length || 0)) {
+        const want = ownChoiceIds[ownIdx++];
+        if (
+          Array.isArray(want)
+          && want.length >= spec.min
+          && want.length <= Math.min(spec.max, spec.options.length)
+          && want.every(id => spec.options.some(o => o.id === id))
+        ) {
+          return want;
+        }
+        ownDiverged = true;
+      }
+      return fallbackAnswer(sim, seat, spec, null);
+    };
+
+    try {
+      if (stats) {
+        stats.simulations++;
+        stats.verifySimulations++;
+      }
+      await sim.act(action, choose);
+      results.push(sim.s);
+      if (coinOverflow) exhaustive = false;
+    } catch {
+      results.push(null);
+    }
+  }
+  if (queue.length > 0) exhaustive = false;
+  return {states: results, exhaustive};
+}
+
+/**
+ * Adversarially verify whether `actionPath` (a sequence of `{action, ownChoiceIds}`) truly forces
+ * a win (`winner === seat`) against EVERY legal opponent choice AND EVERY coin-flip outcome along the path,
+ * strictly within the shared `maxSimulations` budget.
+ * Returns:
+ * - `{status: 'verifiedWin'}` ONLY when verification is 100% exhaustive and every single branch wins.
+ * - `{status: 'refuted', escapeState}` when a concrete counterexample (opponent survives or wins) is found.
+ * - `{status: 'unverified'}` when branch truncation or simulation budget stopped verification early.
+ */
+async function verifyForcedWinAgainstOpponent(rootState, seat, actionPath, {stats = null, maxSimulations = Infinity} = {}) {
+  async function checkFrom(state, stepIndex, alreadyIncomplete = false) {
+    if (!state) return {status: 'refuted', escapeState: null, exhaustive: true};
+    if (state.phase === 'finished') {
+      return state.winner === seat
+        ? {status: 'verifiedWin', exhaustive: true}
+        : {status: 'refuted', escapeState: state, exhaustive: true};
+    }
+    if (state.current !== seat) {
+      return {status: 'refuted', escapeState: state, exhaustive: true};
+    }
+    if (stepIndex >= actionPath.length) {
+      return {status: 'refuted', escapeState: state, exhaustive: true};
+    }
+    if (stats && stats.simulations >= maxSimulations) {
+      return {status: 'unverified', escapeState: null, exhaustive: false};
+    }
+
+    const step = actionPath[stepIndex];
+    const simCheck = makeSim(state);
+    const legal = legalSearchActions(simCheck, seat);
+    const stepLegal = legal.some(a => actionEqual(a, step.action));
+
+    if (stepLegal) {
+      const {states: oppStates, exhaustive} = await expandAdversarialBranchesForStep(
+        state,
+        seat,
+        step.action,
+        step.ownChoiceIds,
+        {
+          maxBranches: alreadyIncomplete ? 2 : 16,
+          stopIfIncomplete: alreadyIncomplete,
+          incompleteBranchCap: 2,
+          stats,
+          maxSimulations,
+        }
+      );
+      if (oppStates.length === 0) {
+        return exhaustive
+          ? {status: 'refuted', escapeState: state, exhaustive: true}
+          : {status: 'unverified', escapeState: null, exhaustive: false};
+      }
+      let allExhaustive = exhaustive && !alreadyIncomplete;
+      // Once exhaustiveness is already lost (e.g. Area Zero 56 combinations), `verifiedWin` is
+      // mathematically impossible; probe at most 1 sample branch to catch obvious refutations
+      // without burning the entire simulation budget on nested truncated trees.
+      const toCheck = allExhaustive ? oppStates : oppStates.slice(0, 1);
+      for (const nextState of toCheck) {
+        const sub = await checkFrom(nextState, stepIndex + 1, !allExhaustive);
+        if (!sub.exhaustive) allExhaustive = false;
+        if (sub.status === 'refuted') {
+          // Check if another immediate deterministic attack from `nextState` unconditionally rescues the win.
+          let rescued = false;
+          if (
+            allExhaustive
+            && nextState && nextState.phase === 'play' && nextState.current === seat
+            && stepIndex + 1 >= actionPath.length - 1
+            && (!stats || stats.simulations < maxSimulations)
+          ) {
+            const altAttacks = legalSearchActions(makeSim(nextState), seat).filter(
+              a => a.type === 'attack' && isDeterministicAction(makeSim(nextState), seat, a)
+            );
+            for (const atk of altAttacks) {
+              if (stats && stats.simulations >= maxSimulations) {
+                allExhaustive = false;
+                break;
+              }
+              const {states: atkBranches, exhaustive: atkExh} = await expandAdversarialBranchesForStep(
+                nextState, seat, atk, [], {stopIfIncomplete: true, stats, maxSimulations}
+              );
+              if (atkExh && atkBranches.length > 0 && atkBranches.every(st => st && st.phase === 'finished' && st.winner === seat)) {
+                rescued = true;
+                break;
+              }
+            }
+          }
+          if (!rescued) {
+            return {status: 'refuted', escapeState: sub.escapeState || nextState || state, exhaustive: allExhaustive};
+          }
+        } else if (sub.status === 'unverified') {
+          allExhaustive = false;
+        }
+      }
+      if (allExhaustive) return {status: 'verifiedWin', exhaustive: true};
+      return {status: 'unverified', escapeState: null, exhaustive: false};
+    }
+    return {status: 'refuted', escapeState: state, exhaustive: true};
+  }
+
+  return checkFrom(rootState, 0, false);
+}
+
+/**
+ * Adversarially verify that an ordinary (non-forced-win) prize-gain override candidate does NOT
+ * expose an immediate-loss branch (e.g. opponent Wonder Kiss heads) or lose its net-prize advantage
+ * under any legal opponent choice or coin-flip outcome, strictly within `maxSimulations`.
+ */
+async function verifyPrizeOverrideSafety(rootState, seat, actionPath, {
+  baseOwnPrizes,
+  baseOppPrizes,
+  requiredMinNetPrizes = null,
+  requirePositiveTaken = false,
+  stats = null,
+  maxSimulations = Infinity,
+} = {}) {
+  async function checkBranches(state, stepIndex) {
+    if (!state) return {safe: false, reason: 'invalid_state'};
+    if (state.phase === 'finished') {
+      if (state.winner === 1 - seat) return {safe: false, reason: 'immediate_loss_risk'};
+      if (state.winner === seat) return {safe: true};
+      // Tie: check prize constraints.
+      const taken = baseOwnPrizes - state.players[seat].prizes.length;
+      const given = baseOppPrizes - state.players[1 - seat].prizes.length;
+      if (requirePositiveTaken && taken <= 0) return {safe: false, reason: 'no_guaranteed_prize'};
+      if (requiredMinNetPrizes !== null && (taken - given) < requiredMinNetPrizes) {
+        return {safe: false, reason: 'prize_advantage_lost'};
+      }
+      return {safe: true};
+    }
+    if (state.current !== seat || stepIndex >= actionPath.length) {
+      const taken = baseOwnPrizes - state.players[seat].prizes.length;
+      const given = baseOppPrizes - state.players[1 - seat].prizes.length;
+      if (requirePositiveTaken && taken <= 0) return {safe: false, reason: 'no_guaranteed_prize'};
+      if (requiredMinNetPrizes !== null && (taken - given) < requiredMinNetPrizes) {
+        return {safe: false, reason: 'prize_advantage_lost'};
+      }
+      return {safe: true};
+    }
+    if (stats && stats.simulations >= maxSimulations) {
+      return {safe: false, reason: 'budget_exhausted'};
+    }
+    const step = actionPath[stepIndex];
+    const legal = legalSearchActions(makeSim(state), seat);
+    if (!legal.some(a => actionEqual(a, step.action))) {
+      return {safe: false, reason: 'followup_illegal_under_opp_response'};
+    }
+    const {states, exhaustive} = await expandAdversarialBranchesForStep(
+      state, seat, step.action, step.ownChoiceIds, {stopIfIncomplete: true, stats, maxSimulations}
+    );
+    if (!exhaustive || states.length === 0) {
+      return {safe: false, reason: 'unverified_branches'};
+    }
+    for (const nextState of states) {
+      const sub = await checkBranches(nextState, stepIndex + 1);
+      if (!sub.safe) return sub;
+    }
+    return {safe: true};
+  }
+
+  return checkBranches(rootState, 0);
+}
+
+function leafTier(leaf) {
+  // Independent 3-tier terminal precedence immune to unbounded Critic linear outputs:
+  // tier 2 = verifiedWin, tier 1 = normal/unverified, tier 0 = confirmed loss (terminal === -1).
+  if (leaf.winStatus === 'verifiedWin') return 2;
+  if (leaf.terminal === -1) return 0;
+  return 1;
+}
+
+function compareLeaf(a, b) {
+  const tierDiff = leafTier(b) - leafTier(a);
+  if (tierDiff !== 0) return tierDiff;
+  return b.score - a.score;
+}
+
+export function stateSignature(state, seat) {
+  const own = state.players[seat];
+  const opp = state.players[1 - seat];
+  const monSig = m => m
+    ? `${m.stack.at(-1).key}:${m.damage}:${m.energies.map(e => e.key).sort().join(',')}:${m.tool?.key || ''}:${m.born < state.turn ? 1 : 0}:${m.evolved === state.turn ? 1 : 0}:${m.used === state.turn ? 1 : 0}:${m.status || ''}:${m.poisoned ? 1 : 0}:${m.burned ? 1 : 0}:${m.attackBlockedTurn === state.turn ? 1 : 0}:${m.retreatBlockedTurn === state.turn ? 1 : 0}:${m.damageReductionTurn === state.turn ? 1 : 0}:${m.crownOpalTurn === state.turn ? 1 : 0}`
+    : '-';
+  return JSON.stringify([
+    state.phase,
+    state.turn,
+    state.current,
+    state.winner,
+    own.prizes.length,
+    opp.prizes.length,
+    own.hand.map(c => (c.hidden ? '?' : c.key)).sort(),
+    own.discard.map(c => (c.hidden ? '?' : c.key)).sort(),
+    monSig(own.active),
+    own.bench.map(monSig).sort(),
+    monSig(opp.active),
+    opp.bench.map(monSig).sort(),
+    own.flags?.energy ? 1 : 0,
+    own.flags?.retreated ? 1 : 0,
+    own.flags?.supporter ? 1 : 0,
+    own.flags?.stadium ? 1 : 0,
+    own.flags?.bonus || 0,
+    own.flags?.briar ? 1 : 0,
+    own.flags?.combo ? 1 : 0,
+    own.flags?.subjugatingChains ? 1 : 0,
+    own.flags?.flip ? 1 : 0,
+    own.flags?.quick ? 1 : 0,
+    opp.itemLockTurn === state.turn + 1 ? 1 : 0,
+    state.stadium?.card?.key || '',
+    state.stadium?.usedTurn === state.turn ? 1 : 0,
+  ]);
+}
+
+async function evaluateLeaves(leaves, seat, ppoClient, {roomId = null, signal = null, valueMode = 'neg_opp', rootValue = 0.0, stats}) {
+  // Build both seat-perspective and opponent-perspective value packets for every non-terminal leaf
+  // so we can compare value modes cleanly in a single batched forward pass!
+  const ownPackets = [];
+  const ownIdx = [];
+  const oppPackets = [];
+  const oppIdx = [];
+
+  for (let i = 0; i < leaves.length; i++) {
+    const leaf = leaves[i];
+    if (leaf.winStatus === 'unverified') {
+      // Unverified win (branch/budget truncated without counterexample): NEVER inherit terminal +1
+      // or substitute another route's state; score conservatively as non-terminal baseline.
+      leaf.terminal = null;
+      leaf.vOwn = rootValue;
+      leaf.vNegOpp = rootValue;
+      leaf.value = rootValue;
+      continue;
+    }
+    if (leaf.state.phase === 'finished') {
+      if (leaf.state.winner === seat && leaf.winStatus !== 'verifiedWin') {
+        leaf.terminal = null;
+        leaf.vOwn = rootValue;
+        leaf.vNegOpp = rootValue;
+        leaf.value = rootValue;
+        continue;
+      }
+      const term = leaf.state.winner === 'tie' ? 0 : leaf.state.winner === seat ? 1 : -1;
+      leaf.terminal = term;
+      leaf.vOwn = term;
+      leaf.vNegOpp = term;
+      leaf.value = term;
+      continue;
+    }
+    leaf.terminal = null;
+    const sim = makeSim(leaf.state, null, {knownDeckTop: leaf.deckKnowledge, seat});
+    ownPackets.push(buildSearchPacket(sim, seat, {valueOnly: true}).packet);
+    ownIdx.push(i);
+    if (valueMode !== 'own_post' && leaf.state.current !== seat) {
+      // Start of opponent's turn: only encode opponent-perspective packets when needed by valueMode.
+      oppPackets.push(buildSearchPacket(sim, 1 - seat, {valueOnly: true}).packet);
+      oppIdx.push(i);
+    } else {
+      leaf.vNegOpp = null;
+    }
+  }
+
+  const allPackets = [...ownPackets, ...oppPackets];
+  if (allPackets.length > 0) {
+    stats.batchesCalled++;
+    const res = await ppoClient.valueBatch(allPackets, {roomId, ...(signal ? {signal} : {})});
+    const vals = res.values;
+    for (let k = 0; k < ownIdx.length; k++) {
+      leaves[ownIdx[k]].vOwn = vals[k];
+    }
+    for (let k = 0; k < oppIdx.length; k++) {
+      leaves[oppIdx[k]].vNegOpp = -vals[ownPackets.length + k];
+    }
+  }
+
+  for (const leaf of leaves) {
+    if (leaf.terminal !== null || leaf.winStatus === 'unverified') continue;
+    if (leaf.state.current !== seat) {
+      if (valueMode === 'own_post') leaf.value = leaf.vOwn;
+      else if (valueMode === 'hybrid') leaf.value = 0.5 * leaf.vOwn + 0.5 * leaf.vNegOpp;
+      else leaf.value = leaf.vNegOpp; // 'neg_opp'
+    } else {
+      // Still our turn (budget prevented closing): keep own value for diagnostics.
+      leaf.vNegOpp = leaf.vOwn;
+      leaf.value = leaf.vOwn;
+    }
+  }
+}
+
+/**
+ * Run standalone within-turn deterministic beam search + Value Network evaluation.
+ *
+ * @param {object} rawState - Engine Game.s (will be strictly sanitized via visibleBattleState)
+ * @param {number} seat - Acting player seat (0 or 1)
+ * @param {object} ppoClient - Ready PPOClient instance with scoreBatch & valueBatch
+ * @param {object} [options]
+ */
+export async function searchWithinTurn(rawState, seat, ppoClient, options = {}) {
+  const {
+    maxDepth = 3,
+    beamWidth = 6,
+    rootBranchLimit = 6,
+    childBranchLimit = 4,
+    choiceBranchWidth = 3,
+    maxChoiceBranches = 4,
+    maxSimulations = 64,
+    priorWeight = 0.025,
+    detOverrideMargin = 0.12,
+    passiveOverrideMargin = 0.20,
+    choiceOverrideMargin = 0.15,
+    stochasticOverrideMargin = 0.20,
+    strictGuardrail = true,
+    allowClosingAttack = true,
+    valueMode = 'own_post',
+    roomId = null,
+    knownDeckTop = null,
+    signal = null,
+  } = options;
+
+  const started = performance.now();
+  const stats = {
+    simulations: 0,
+    searchSimulations: 0,
+    verifySimulations: 0,
+    closeSimulations: 0,
+    batchesCalled: 0,
+    errors: 0,
+  };
+  // Reserve a slice of maxSimulations for turn-closing and adversarial verification
+  // so total engine calls (search + verify + close) strictly obey maxSimulations.
+  const searchBudget = maxSimulations >= 16
+    ? Math.max(1, maxSimulations - Math.min(28, Math.floor(maxSimulations / 3)))
+    : maxSimulations;
+
+  const rootState = sanitizeStateForSearch(rawState, seat);
+  const rootSim = makeSim(rootState, null, {knownDeckTop, seat});
+  const rootDeckKnowledge = structuredClone(rootSim.deckKnowledge.seats);
+
+  // Guard non-play / off-turn / finished states BEFORE querying legal actions so opponent turns
+  // and finished games never throw "No legal actions available for search".
+  if (rootState.phase === 'finished' || (rootState.phase === 'play' && rootState.current !== seat)) {
+    return {
+      chosenAction: null,
+      chosenLabel: 'none',
+      plannedChoices: [],
+      plannedChoiceLabels: [],
+      plannedSequence: [],
+      policyTopAction: null,
+      policyTopLabel: 'none',
+      policyTopProb: 0,
+      policyTopDeterministic: false,
+      rootValue: null,
+      overridden: false,
+      reason: 'non_play_or_off_turn',
+      elapsedMs: Number((performance.now() - started).toFixed(2)),
+      stats,
+      leafCount: 0,
+      topLines: [],
+    };
+  }
+
+  const rootActions = legalSearchActions(rootSim, seat);
+  if (!rootActions.length) {
+    if (rootState.phase !== 'play') {
+      return {
+        chosenAction: null,
+        chosenLabel: 'none',
+        plannedChoices: [],
+        plannedChoiceLabels: [],
+        plannedSequence: [],
+        policyTopAction: null,
+        policyTopLabel: 'none',
+        policyTopProb: 0,
+        policyTopDeterministic: false,
+        rootValue: null,
+        overridden: false,
+        reason: 'non_play_or_off_turn',
+        elapsedMs: Number((performance.now() - started).toFixed(2)),
+        stats,
+        leafCount: 0,
+        topLines: [],
+      };
+    }
+    throw new Error('No legal actions available for search');
+  }
+
+  // Step 1: Score root state with PPO Policy + Value.
+  const rootBuilt = buildSearchPacket(rootSim, seat, {actions: rootActions});
+  stats.batchesCalled++;
+  const rootRes = await ppoClient.scoreBatch([rootBuilt.packet], {
+    roomId,
+    deterministic: true,
+    topK: 0,
+    resolve: false,
+    ...(signal ? {signal} : {}),
+  });
+  const rootEval = rootRes.results[0];
+  const rootValue = rootEval.value;
+
+  const sortedRootPolicy = (rootEval.candidates || [])
+    .filter(c => c.kind === 'action')
+    .sort((a, b) => b.probability - a.probability);
+  const policyTopCand = sortedRootPolicy[0];
+  const policyTopAction = policyTopCand?.action || rootActions[0];
+  const policyTopProb = policyTopCand?.probability ?? 0;
+  const policyTopDeterministic = isDeterministicAction(rootSim, seat, policyTopAction);
+
+  // Only run play-phase within-turn search when it is `seat`'s active turn with >=2 legal actions.
+  if (rootState.phase !== 'play' || rootState.current !== seat || rootActions.length === 1) {
+    return {
+      chosenAction: policyTopAction,
+      chosenLabel: describeActionShort(rootSim, seat, policyTopAction),
+      plannedChoices: [],
+      plannedChoiceLabels: [],
+      plannedSequence: [],
+      policyTopAction,
+      policyTopLabel: describeActionShort(rootSim, seat, policyTopAction),
+      policyTopProb,
+      policyTopDeterministic,
+      rootValue,
+      overridden: false,
+      reason: (rootState.phase !== 'play' || rootState.current !== seat) ? 'non_play_or_off_turn' : 'single_legal_action',
+      elapsedMs: Number((performance.now() - started).toFixed(2)),
+      stats,
+      leafCount: 0,
+      topLines: [],
+    };
+  }
+
+  // Step 2: Expand deterministic beam up to maxDepth.
+  const rootToExpand = selectActionsToExpand(rootSim, seat, rootBuilt.candidates, rootEval, {
+    limit: rootBranchLimit,
+    includeAnchors: true,
+  });
+  // Always ensure policyTopAction (when deterministic) is first in expansion order so its baseline is never pruned.
+  if (policyTopDeterministic) {
+    const idx = rootToExpand.findIndex(x => actionEqual(x.action, policyTopAction));
+    if (idx > 0) {
+      const [item] = rootToExpand.splice(idx, 1);
+      rootToExpand.unshift(item);
+    } else if (idx < 0) {
+      const cand = rootBuilt.candidates.find(c => actionEqual(c.action, policyTopAction));
+      if (cand) rootToExpand.unshift({action: cand.action, id: cand.id, prob: policyTopProb});
+    }
+  }
+
+  const baseOwnPrizes = rootState.players[seat].prizes.length;
+  const baseOppPrizes = rootState.players[1 - seat].prizes.length;
+
+  const leaves = [];
+  let frontier = [];
+  const seenAtDepth = new Set();
+
+  // Depth 1 expansion
+  for (const item of rootToExpand) {
+    if (stats.simulations >= searchBudget) break;
+    const stepLabel = describeActionShort(rootSim, seat, item.action);
+    const outcomes = await expandAction(rootState, seat, item.action, ppoClient, {
+      choiceBranchWidth,
+      maxChoiceBranches,
+      maxSimulations: searchBudget,
+      knownDeckTop: rootDeckKnowledge,
+      roomId,
+      signal,
+      stats,
+    });
+    for (const [outIdx, out] of outcomes.entries()) {
+      const label = out.choiceLabels.length ? `${stepLabel}(${out.choiceLabels.join(',')})` : stepLabel;
+      const node = {
+        rootAction: item.action,
+        rootProb: item.prob,
+        rootLabel: stepLabel,
+        rootChoiceIds: out.choiceIds || [],
+        rootChoiceLabels: out.choiceLabels || [],
+        rootChoiceIsPolicyTop: outIdx === 0,
+        actionPath: [{action: item.action, ownChoiceIds: out.choiceIds || []}],
+        hadNonTrivialOppChoice: Boolean(out.hadNonTrivialOppChoice),
+        hadCoinFlip: Boolean(out.hadCoinFlip),
+        sequence: [label],
+        state: out.state,
+        deckKnowledge: out.deckKnowledge,
+        depth: 1,
+        endedTurn: out.state.phase === 'finished' || out.state.current !== seat,
+        prizesTaken: baseOwnPrizes - out.state.players[seat].prizes.length,
+        prizesGiven: baseOppPrizes - out.state.players[1 - seat].prizes.length,
+      };
+      if (node.endedTurn) {
+        leaves.push(node);
+      } else {
+        const sig = stateSignature(node.state, seat);
+        if (!seenAtDepth.has(sig)) {
+          seenAtDepth.add(sig);
+          frontier.push(node);
+        }
+      }
+    }
+  }
+
+  // Depths 2 .. maxDepth (+ optional closing attack ply)
+  const totalPlies = allowClosingAttack ? maxDepth + 1 : maxDepth;
+  for (let depth = 2; depth <= totalPlies && frontier.length > 0 && stats.simulations < searchBudget; depth++) {
+    const closingOnly = depth > maxDepth;
+
+    // Score all frontier nodes in ONE batched policy+value call!
+    const packets = [];
+    const builtList = [];
+    const sims = [];
+    for (const node of frontier) {
+      const sim = makeSim(node.state, null, {knownDeckTop: node.deckKnowledge, seat});
+      const actions = legalSearchActions(sim, seat);
+      const built = buildSearchPacket(sim, seat, {actions});
+      sims.push(sim);
+      builtList.push(built);
+      packets.push(built.packet);
+    }
+
+    stats.batchesCalled++;
+    const batchRes = await ppoClient.scoreBatch(packets, {
+      roomId,
+      deterministic: true,
+      topK: 0,
+      resolve: false,
+      ...(signal ? {signal} : {}),
+    });
+
+    // Attach heuristic value to frontier nodes and prioritize:
+    // 1. Tactical combo nodes that have an attack immediately ready (e.g. cursedBlast(active) -> phantomDive)
+    // 2. Highest intermediate Value, with up to 3 variants per rootAction.
+    const scoredFrontier = frontier.map((node, idx) => {
+      const hasAttack = builtList[idx].candidates.some(c => c.action.type === 'attack');
+      return {
+        node,
+        sim: sims[idx],
+        built: builtList[idx],
+        evalRes: batchRes.results[idx],
+        v: batchRes.results[idx].value,
+        hasAttack,
+        sortKey: batchRes.results[idx].value + (hasAttack ? 0.15 : 0),
+      };
+    }).sort((a, b) => b.sortKey - a.sortKey);
+
+    // Ensure diversity across root actions in the beam so promising 2-step setups aren't starved.
+    const beam = [];
+    const perRootCount = new Map();
+    for (const entry of scoredFrontier) {
+      if (beam.length >= beamWidth) break;
+      const rk = JSON.stringify(entry.node.rootAction);
+      const cnt = perRootCount.get(rk) || 0;
+      if (cnt >= 3 && scoredFrontier.length > beamWidth) continue;
+      perRootCount.set(rk, cnt + 1);
+      beam.push(entry);
+    }
+    if (beam.length < beamWidth) {
+      for (const entry of scoredFrontier) {
+        if (beam.length >= beamWidth) break;
+        if (!beam.includes(entry)) beam.push(entry);
+      }
+    }
+
+    const nextFrontier = [];
+    const nextSeen = new Set();
+
+    for (const entry of beam) {
+      if (stats.simulations >= searchBudget) break;
+      let children = selectActionsToExpand(entry.sim, seat, entry.built.candidates, entry.evalRes, {
+        limit: childBranchLimit,
+        includeAnchors: true,
+      });
+      if (closingOnly) {
+        // Closing ply only expands immediate attacks (and end as baseline).
+        children = children.filter(c => c.action.type === 'attack' || c.action.type === 'end');
+      }
+      if (children.length === 0) {
+        leaves.push(entry.node);
+        continue;
+      }
+
+      for (const child of children) {
+        if (stats.simulations >= searchBudget) break;
+        const stepLabel = describeActionShort(entry.sim, seat, child.action);
+        const outcomes = await expandAction(entry.node.state, seat, child.action, ppoClient, {
+          choiceBranchWidth,
+          maxChoiceBranches: Math.min(maxChoiceBranches, 3),
+          maxSimulations: searchBudget,
+          knownDeckTop: entry.node.deckKnowledge,
+          roomId,
+          signal,
+          stats,
+        });
+        for (const out of outcomes) {
+          const label = out.choiceLabels.length ? `${stepLabel}(${out.choiceLabels.join(',')})` : stepLabel;
+          const childNode = {
+            rootAction: entry.node.rootAction,
+            rootProb: entry.node.rootProb,
+            rootLabel: entry.node.rootLabel,
+            rootChoiceIds: entry.node.rootChoiceIds,
+            rootChoiceLabels: entry.node.rootChoiceLabels,
+            rootChoiceIsPolicyTop: entry.node.rootChoiceIsPolicyTop,
+            actionPath: [...entry.node.actionPath, {action: child.action, ownChoiceIds: out.choiceIds || []}],
+            hadNonTrivialOppChoice: entry.node.hadNonTrivialOppChoice || Boolean(out.hadNonTrivialOppChoice),
+            hadCoinFlip: entry.node.hadCoinFlip || Boolean(out.hadCoinFlip),
+            sequence: [...entry.node.sequence, label],
+            state: out.state,
+            deckKnowledge: out.deckKnowledge,
+            depth,
+            endedTurn: out.state.phase === 'finished' || out.state.current !== seat,
+            prizesTaken: baseOwnPrizes - out.state.players[seat].prizes.length,
+            prizesGiven: baseOppPrizes - out.state.players[1 - seat].prizes.length,
+          };
+          if (childNode.endedTurn || depth === totalPlies) {
+            leaves.push(childNode);
+          } else {
+            const sig = stateSignature(childNode.state, seat);
+            if (!nextSeen.has(sig)) {
+              nextSeen.add(sig);
+              nextFrontier.push(childNode);
+            }
+          }
+        }
+      }
+    }
+    frontier = nextFrontier;
+  }
+
+  // Any remaining unexpanded frontier nodes become leaves.
+  for (const node of frontier) leaves.push(node);
+
+  // Close every non-terminal leaf to end-of-turn within the shared simulation budget so leaves
+  // share the post-turn (current = 1 - seat) critic distribution without exceeding maxSimulations.
+  for (const leaf of leaves) {
+    leaf.winStatus = null;
+    if (leaf.state.phase !== 'finished' && leaf.state.current === seat) {
+      await closeLeafToEndTurn(leaf, seat, {stats, maxSimulations, baseOwnPrizes, baseOppPrizes});
+    }
+  }
+
+  // Pass 1: Immediately certify unconditional wins (zero non-trivial opponent choices, zero coin flips).
+  for (const leaf of leaves) {
+    if (leaf.state.phase === 'finished' && leaf.state.winner === seat && !leaf.hadNonTrivialOppChoice && !leaf.hadCoinFlip) {
+      leaf.winStatus = 'verifiedWin';
+    }
+  }
+  const hasUnconditionalVerifiedWin = leaves.some(l => l.winStatus === 'verifiedWin');
+
+  // Pass 2: Adversarially verify conditional/random wins within the shared maxSimulations budget.
+  // Never substitute `rootState -> end` when verification fails or is truncated!
+  for (const leaf of leaves) {
+    if (leaf.state.phase === 'finished' && leaf.state.winner === seat && leaf.winStatus !== 'verifiedWin') {
+      if (hasUnconditionalVerifiedWin) {
+        // An unconditional verifiedWin (e.g. direct `end` deck-out) already exists; never waste
+        // verification budget or risk preferring a conditional/coin-flip line over it.
+        leaf.winStatus = 'unverified';
+        continue;
+      }
+      const check = await verifyForcedWinAgainstOpponent(rootState, seat, leaf.actionPath, {stats, maxSimulations});
+      leaf.winStatus = check.status;
+      if (check.status === 'refuted' && check.escapeState) {
+        leaf.state = check.escapeState;
+        leaf.endedTurn = check.escapeState.phase === 'finished' || check.escapeState.current !== seat;
+        if (!leaf.endedTurn) {
+          await closeLeafToEndTurn(leaf, seat, {stats, maxSimulations, baseOwnPrizes, baseOppPrizes});
+        }
+        leaf.prizesTaken = baseOwnPrizes - leaf.state.players[seat].prizes.length;
+        leaf.prizesGiven = baseOppPrizes - leaf.state.players[1 - seat].prizes.length;
+      }
+    }
+  }
+
+  // Step 3: Batch-evaluate ALL leaves in ONE forward pass.
+  await evaluateLeaves(leaves, seat, ppoClient, {roomId, signal, valueMode, rootValue, stats});
+
+  // Compute pure value + prior score; terminal precedence (`verifiedWin > normal > confirmedLoss`)
+  // is enforced independently via `compareLeaf` so unbounded Critic outputs can never break ordering.
+  for (const leaf of leaves) {
+    const priorBonus = priorWeight * leaf.rootProb;
+    leaf.score = leaf.value + priorBonus;
+  }
+
+  // Group leaves into:
+  // 1) `diagByRoot`: all leaves (kept purely for diagnostic `topLines` reporting).
+  // 2) `actionableByRoot` / `actionablePolicyChoiceByRoot`: ONLY closed, verified/normal leaves
+  //    (`endedTurn === true && winStatus !== 'unverified'`) used for ALL root arbitration AND
+  //    `plannedChoices` emission — guaranteeing an unverified or unclosed leaf can NEVER alter
+  //    either the chosen root action OR its choice target!
+  const diagByRoot = new Map();
+  const actionableByRoot = new Map();
+  const actionablePolicyChoiceByRoot = new Map();
+  for (const leaf of leaves) {
+    const rk = JSON.stringify(leaf.rootAction);
+    const prevDiag = diagByRoot.get(rk);
+    if (!prevDiag || compareLeaf(leaf, prevDiag) < 0) {
+      diagByRoot.set(rk, leaf);
+    }
+    if (leaf.endedTurn && leaf.winStatus !== 'unverified') {
+      const prevAct = actionableByRoot.get(rk);
+      if (!prevAct || compareLeaf(leaf, prevAct) < 0) {
+        actionableByRoot.set(rk, leaf);
+      }
+      if (leaf.rootChoiceIsPolicyTop) {
+        const prevPol = actionablePolicyChoiceByRoot.get(rk);
+        if (!prevPol || compareLeaf(leaf, prevPol) < 0) {
+          actionablePolicyChoiceByRoot.set(rk, leaf);
+        }
+      }
+    }
+  }
+
+  const rankedLines = [...diagByRoot.values()].sort(compareLeaf);
+  const actionableLines = [...actionableByRoot.values()].sort(compareLeaf);
+  const bestDet = actionableLines[0] || null;
+  const endLine = actionableByRoot.get(JSON.stringify({type: 'end'})) || null;
+  const baselineEndV = endLine ? endLine.value : rootValue;
+
+  // Step 4: Decision arbitration between Policy top action and Best Deterministic Line.
+  let chosenAction = policyTopAction;
+  let overridden = false;
+  let reason = 'keep_policy_top';
+
+  if (bestDet) {
+    const bestHasCombat = bestDet.prizesTaken > 0 || bestDet.sequence.some(s => s.startsWith('attack:'));
+    if (bestDet.winStatus === 'verifiedWin' && !actionEqual(bestDet.rootAction, policyTopAction)) {
+      chosenAction = bestDet.rootAction;
+      overridden = true;
+      reason = 'deterministic_forced_win';
+    } else if (policyTopDeterministic) {
+      const policyKey = JSON.stringify(policyTopAction);
+      const policyLine = actionablePolicyChoiceByRoot.get(policyKey) || actionableByRoot.get(policyKey);
+      // Never override a deterministic PolicyTop whose own rollout wasn't evaluated!
+      if (policyLine) {
+        const policyUnlocksDraw = unlocksDrawEngine(rootSim, seat, policyTopAction);
+        const polNetPrizes = policyLine.prizesTaken - policyLine.prizesGiven;
+        const passiveAllowed = !strictGuardrail || policyTopAction.type === 'retreat';
+        for (const cand of actionableLines.slice(0, 3)) {
+          if (actionEqual(cand.rootAction, policyTopAction)) break;
+          const candNetPrizes = cand.prizesTaken - cand.prizesGiven;
+          const strictPrizeImprovement = candNetPrizes > polNetPrizes;
+          const policyIsSuicide = policyLine.terminal === -1 && cand.terminal !== -1;
+          const allowed = policyIsSuicide || !policyUnlocksDraw || strictPrizeImprovement;
+          const requiredMargin = (strictPrizeImprovement || policyIsSuicide) ? detOverrideMargin : passiveOverrideMargin;
+          if (
+            allowed
+            && (policyIsSuicide || strictPrizeImprovement || passiveAllowed)
+            && (policyIsSuicide || (cand.score > policyLine.score + requiredMargin && cand.value > policyLine.value + requiredMargin * 0.85))
+          ) {
+            let riskOk = true;
+            if (!policyIsSuicide && strictPrizeImprovement && (cand.hadCoinFlip || cand.hadNonTrivialOppChoice)) {
+              const safety = await verifyPrizeOverrideSafety(rootState, seat, cand.actionPath, {
+                baseOwnPrizes,
+                baseOppPrizes,
+                requiredMinNetPrizes: polNetPrizes + 1,
+                stats,
+                maxSimulations,
+              });
+              riskOk = safety.safe;
+            }
+            if (riskOk) {
+              chosenAction = cand.rootAction;
+              overridden = true;
+              reason = policyIsSuicide ? 'avoid_terminal_loss' : strictPrizeImprovement ? 'deterministic_prize_gain' : 'retreat_blunder_guard';
+              break;
+            }
+          }
+        }
+      }
+    } else {
+      // Policy top action is stochastic (draw / search).
+      // Only override when the stochastic action ACTUALLY conflicts with bestDet (e.g. fills last bench slot
+      // needed by Bloodmoon, or wipes hand cards needed for a prize KO) AND bestDet takes prizes with clear gain.
+      const conflicts = stochasticConflictsWithLine(rootSim, seat, policyTopAction, bestDet);
+      const requirePrize = strictGuardrail ? bestDet.prizesTaken > 0 : bestHasCombat;
+      if (conflicts && requirePrize && bestDet.value > baselineEndV + stochasticOverrideMargin) {
+        let riskOk = true;
+        if (bestDet.hadCoinFlip || bestDet.hadNonTrivialOppChoice) {
+          const safety = await verifyPrizeOverrideSafety(rootState, seat, bestDet.actionPath, {
+            baseOwnPrizes,
+            baseOppPrizes,
+            requirePositiveTaken: true,
+            stats,
+            maxSimulations,
+          });
+          riskOk = safety.safe;
+        }
+        if (riskOk) {
+          chosenAction = bestDet.rootAction;
+          overridden = true;
+          reason = 'beat_conflicting_stochastic';
+        } else {
+          reason = 'keep_stochastic_policy';
+        }
+      } else {
+        reason = conflicts ? 'keep_stochastic_policy' : 'defer_to_nonconflicting_stochastic';
+      }
+    }
+  }
+
+  const chosenKey = JSON.stringify(chosenAction);
+  const chosenLine = actionableByRoot.get(chosenKey) || null;
+  const chosenPolicyChoiceLine = actionablePolicyChoiceByRoot.get(chosenKey) || null;
+  // Only emit plannedChoices if (a) action was overridden, (b) forced terminal win,
+  // (c) avoids terminal suicide, (d) strictly more net prizes with clear Value gain (and risk-verified!),
+  // or (only when !strictGuardrail) soft choiceOverrideMargin.
+  let emitPlannedChoices = false;
+  if (chosenLine && chosenLine.rootChoiceIds?.length) {
+    if (overridden || chosenLine.winStatus === 'verifiedWin') {
+      emitPlannedChoices = true;
+    } else if (!chosenLine.rootChoiceIsPolicyTop && chosenPolicyChoiceLine) {
+      const altNet = chosenLine.prizesTaken - chosenLine.prizesGiven;
+      const polNet = chosenPolicyChoiceLine.prizesTaken - chosenPolicyChoiceLine.prizesGiven;
+      const polSuicide = chosenPolicyChoiceLine.terminal === -1 && chosenLine.terminal !== -1;
+      const softChoiceOk = !strictGuardrail && chosenLine.value > chosenPolicyChoiceLine.value + choiceOverrideMargin;
+      if (polSuicide || softChoiceOk) {
+        emitPlannedChoices = true;
+      } else if (altNet > polNet && chosenLine.value > chosenPolicyChoiceLine.value + detOverrideMargin) {
+        let riskOk = true;
+        if (chosenLine.hadCoinFlip || chosenLine.hadNonTrivialOppChoice) {
+          const safety = await verifyPrizeOverrideSafety(rootState, seat, chosenLine.actionPath, {
+            baseOwnPrizes,
+            baseOppPrizes,
+            requiredMinNetPrizes: polNet + 1,
+            stats,
+            maxSimulations,
+          });
+          riskOk = safety.safe;
+        }
+        if (riskOk) emitPlannedChoices = true;
+      }
+    }
+  }
+  return {
+    chosenAction,
+    chosenLabel: describeActionShort(rootSim, seat, chosenAction),
+    plannedChoices: emitPlannedChoices ? chosenLine.rootChoiceIds : [],
+    plannedChoiceLabels: emitPlannedChoices ? (chosenLine.rootChoiceLabels || []) : [],
+    plannedSequence: chosenLine?.sequence || [],
+    policyTopAction,
+    policyTopLabel: describeActionShort(rootSim, seat, policyTopAction),
+    policyTopProb,
+    policyTopDeterministic,
+    rootValue,
+    overridden,
+    reason,
+    elapsedMs: Number((performance.now() - started).toFixed(2)),
+    stats,
+    leafCount: leaves.length,
+    topLines: rankedLines.slice(0, 8).map(l => ({
+      rootLabel: l.rootLabel,
+      rootChoiceLabels: l.rootChoiceLabels || [],
+      rootProb: Number(l.rootProb.toFixed(4)),
+      sequence: l.sequence,
+      depth: l.depth,
+      endedTurn: l.endedTurn,
+      terminal: l.terminal,
+      winStatus: l.winStatus,
+      value: Number(l.value.toFixed(4)),
+      vOwn: Number(l.vOwn.toFixed(4)),
+      vNegOpp: l.vNegOpp === null || l.vNegOpp === undefined ? null : Number(l.vNegOpp.toFixed(4)),
+      score: Number(l.score.toFixed(4)),
+      prizesTaken: l.prizesTaken,
+      prizesGiven: l.prizesGiven,
+    })),
+  };
+}

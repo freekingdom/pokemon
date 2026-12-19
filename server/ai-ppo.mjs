@@ -323,6 +323,7 @@ export class PPOClient{
    const name=meta.checkpointName||checkpointLabel(this.checkpoint);
    const stepsText=Number(meta.steps||0)>0?`，已训练 ${Number(meta.steps).toLocaleString('en-US')} 步`:'';
    const archText=arch!=='mlp'?` · ${arch}`:'';
+   const searchText=process.env.PPO_SEARCH!=='0'?'，含战术护栏搜索':'';
    return {
     available:true,
     model:meta.model||this.model,
@@ -336,8 +337,8 @@ export class PPOClient{
     allowAllDecks:allDecks,
     supportedDecks:allDecks?null:PPO_DECK_IDS,
     message:allDecks
-     ?`PPO 模型已就绪（${name}${archText}${stepsText}，支持全部合法卡组）。`
-     :`PPO 模型已就绪（${name}${stepsText}，限定祭典乐舞／赛富豪）。`,
+     ?`PPO 模型已就绪（${name}${archText}${stepsText}，支持全部合法卡组${searchText}）。`
+     :`PPO 模型已就绪（${name}${stepsText}，限定祭典乐舞／赛富豪${searchText}）。`,
    };
   }catch(error){
    const diag=failureDiagnostics(error,{stage:'status'});
@@ -383,6 +384,16 @@ export class PPOClient{
  async inspectRoom(roomId){
   await this.ensureReady();
   return this.#request('inspect_room',{roomId:String(roomId)},Math.min(this.timeout,5000));
+ }
+
+ async valueBatch(packets,{roomId=null,signal=null}={}){
+  await this.ensureReady();
+  return this.#request('value_batch',{packets,...(roomId!==null?{roomId:String(roomId)}:{})},this.timeout,signal);
+ }
+
+ async scoreBatch(packets,{roomId=null,deterministic=this.deterministic,topK=0,resolve=false,signal=null}={}){
+  await this.ensureReady();
+  return this.#request('score_batch',{packets,deterministic,topK,resolve,...(roomId!==null?{roomId:String(roomId)}:{})},this.timeout,signal);
  }
 
  closeRoom(roomId){

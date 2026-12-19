@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {actionKey} from './rooms.mjs';
 import {OllamaClient,AI_PLAN_LIMIT} from './ai-client.mjs';
 import {PPOClient,isPpoSupportedDeck,buildPpoPacket} from './ai-ppo.mjs';
+import {searchWithinTurn,actionEqual} from '../training/search.mjs';
 import {observation,legalActions,rankActions,actionDescription,validAnswer,fallbackAnswer} from './ai-policy.mjs';
 import {attackPlan} from './ai-tactics.mjs';
 import {ownDeckInfo,phaseRules} from './ai-observation.mjs';
@@ -20,6 +21,14 @@ export const AI_SPEED_CONFIG={
 };
 const ENGINE_LABELS={qwen:'千问模型',ppo:'PPO 模型',fallback:'规则策略'};
 const ACTION_LABELS={play:'出牌',ability:'发动特性',attack:'使用招式',end:'结束回合',ready:'准备完成',setupReturn:'收回准备阶段宝可梦',concede:'认输',retreat:'撤退',stadium:'使用竞技场效果'};
+const SEARCH_REASON_LABELS={
+ deterministic_forced_win:'确定斩杀',
+ avoid_terminal_loss:'避开自爆败局',
+ deterministic_prize_gain:'更优拿奖路线',
+ retreat_blunder_guard:'避开无效撤退',
+ beat_conflicting_stochastic:'优先确定拿奖',
+ keep_policy_top:'优化目标选择',
+};
 
 function publicActionNotice(g,action,seat){
  if(g.s.phase==='setup')return action.type==='ready'?'完成起手准备':'摆放起手宝可梦';
@@ -43,9 +52,9 @@ function ppoContextFor(g,seat,action,decisionIndex,txId){
 }
 
 export class AIPlayers{
- constructor(rooms,{client=new OllamaClient(),ppoClient=new PPOClient(),defaultSpeed='fast',report=metrics=>console.info('[AI调用]',JSON.stringify(metrics)),reportDiscard=event=>console.info('[AI结果丢弃]',JSON.stringify(event)),now=Date.now}={}){
+ constructor(rooms,{client=new OllamaClient(),ppoClient=new PPOClient(),defaultSpeed='fast',ppoSearch=process.env.PPO_SEARCH!=='0',ppoSearchOptions=null,searchFn=searchWithinTurn,report=metrics=>console.info('[AI调用]',JSON.stringify(metrics)),reportDiscard=event=>console.info('[AI结果丢弃]',JSON.stringify(event)),now=Date.now}={}){
   if(!AI_SPEEDS.includes(defaultSpeed))throw new RuleError('不支持的 AI 速度档位，请选择慢速、适中或极速。');
-  this.rooms=rooms;this.client=client;this.ppoClient=ppoClient;this.defaultSpeed=defaultSpeed;this.report=report;this.reportDiscard=reportDiscard;this.now=now;this.entries=new Map();this.closed=false;this.ppoEpisodeSeq=0;
+  this.rooms=rooms;this.client=client;this.ppoClient=ppoClient;this.defaultSpeed=defaultSpeed;this.ppoSearch=Boolean(ppoSearch);this.ppoSearchOptions=ppoSearchOptions;this.searchFn=searchFn;this.report=report;this.reportDiscard=reportDiscard;this.now=now;this.entries=new Map();this.closed=false;this.ppoEpisodeSeq=0;
  }
  engineModel(engine){return engine==='ppo'?(this.ppoClient?.model||'ppo'):engine==='fallback'?'rule-fallback':this.client.model;}
  async health({refresh=false}={}){
@@ -56,7 +65,7 @@ export class AIPlayers{
   return {
    ...qwen,
    engines:{
-    ppo:{...ppo,label:'PPO 模型'},
+    ppo:{...ppo,label:'PPO 模型',searchEnabled:this.ppoSearch&&typeof this.ppoClient?.scoreBatch==='function'&&typeof this.ppoClient?.valueBatch==='function'},
     qwen:{...qwen,label:'千问模型'},
     fallback:{available:true,model:'rule-fallback',label:'规则策略',message:'内置规则策略随时可用，无需加载外部模型。'},
    },
@@ -80,14 +89,14 @@ export class AIPlayers{
    const e={
     r,seat:1,engine:selectedEngine,speed:selectedSpeed,controller:new AbortController(),running:false,queued:null,delayTimer:null,lastStepAt:0,lastActionText:'',closed:false,blocked:new Set(),turn:null,count:0,
     fallbackUntil:0,fallbackScope:null,fallbackFailures:0,fallbackAction:null,inflight:null,plan:null,history:new AIDecisionHistory(),historyAction:null,setupGuard:new AISetupGuard(),
-    ppoEpisode:selectedEngine==='ppo'?++this.ppoEpisodeSeq:0,ppoDecisionIndex:0,ppoSteps:0,ppoContext:null,ppoLastResult:null,ppoNotifiedResultKey:null,ppoPendingResults:[],ppoSuppressNotify:false,
+    ppoEpisode:selectedEngine==='ppo'?++this.ppoEpisodeSeq:0,ppoDecisionIndex:0,ppoSteps:0,ppoContext:null,ppoSearchPlan:null,ppoLastResult:null,ppoNotifiedResultKey:null,ppoPendingResults:[],ppoSuppressNotify:false,
    };
    e.unsubscribe=this.rooms.subscribe(r,()=>{this.settleHistory(e);this.schedule(e);});this.entries.set(r.code,e);this.schedule(e);return {...seat,mode:'ai',aiEngine:selectedEngine,aiSpeed:selectedSpeed};
   }catch(error){this.rooms.cancel(r,0);throw error;}
  }
  terminal(e){return this.closed||e.closed||e.r.phase==='cancelled'||e.r.game?.s.phase==='finished';}
  stop(e){
-  if(e.closed)return;e.closed=true;e.plan=null;e.history.clear();e.setupGuard.reset();e.historyAction=null;e.ppoContext=null;e.controller.abort();clearImmediate(e.queued);e.queued=null;clearTimeout(e.delayTimer);e.delayTimer=null;e.unsubscribe?.();
+  if(e.closed)return;e.closed=true;e.plan=null;e.history.clear();e.setupGuard.reset();e.historyAction=null;e.ppoContext=null;e.ppoSearchPlan=null;e.controller.abort();clearImmediate(e.queued);e.queued=null;clearTimeout(e.delayTimer);e.delayTimer=null;e.unsubscribe?.();
   if(e.engine==='ppo')try{this.ppoClient?.closeRoom?.(e.r.code);}catch{}
   if(e.r.phase==='cancelled'||e.r.game?.s.phase==='finished')e.r.aiStatus={state:'finished',message:e.r.phase==='cancelled'?'对局已取消':'本局已结束',model:this.engineModel(e.engine),engine:e.engine,engineLabel:ENGINE_LABELS[e.engine],speed:e.speed,speedLabel:AI_SPEED_CONFIG[e.speed].label,lastAction:e.lastActionText};
   this.entries.delete(e.r.code);
@@ -120,6 +129,7 @@ export class AIPlayers{
    e.historyAction=null;
   }
   if(e.ppoContext)e.ppoContext=null;
+  if(e.ppoSearchPlan)e.ppoSearchPlan=null;
  }
  needed(e){if(e.paused)return false;const r=e.r,s=r.game?.s;return r.phase==='initiative'&&r.coin===e.seat||r.pending?.spec.owner===e.seat||!r.busy&&s&&(s.phase==='setup'&&!s.setupDone[e.seat]||s.phase==='play'&&s.current===e.seat);}
  stepDelay(e){
@@ -285,7 +295,51 @@ export class AIPlayers{
       if(!allowedOperations.includes(op)||!Array.isArray(x.ids))return false;
       return op==='select'?validAnswer(choiceSpec,x.ids):x.ids.length===0;
      };
-     const decision=await this.ppoDecision(e,packet,fallback,validate);
+     let decision=null;
+     let usedSearchPlan=false;
+     if(e.ppoSearchPlan){
+      if(e.ppoContext?.txId!==e.ppoSearchPlan.actionTxId){
+       e.ppoSearchPlan=null;
+      }else if(!pending.spec.hidden&&e.ppoSearchPlan.step<e.ppoSearchPlan.choices.length){
+       const rawIds=e.ppoSearchPlan.choices[e.ppoSearchPlan.step++];
+       const aliasIds=[];
+       let mappedAll=Array.isArray(rawIds);
+       if(mappedAll){
+        for(const rid of rawIds){
+         const idx=built.ordered.findIndex((o,i)=>o.id===rid&&!aliasIds.includes(`o${i}`));
+         if(idx<0){mappedAll=false;break;}
+         aliasIds.push(`o${idx}`);
+        }
+       }
+       const planned={decisionId,operation:'select',ids:aliasIds};
+       if(mappedAll&&validate(planned)){
+        usedSearchPlan=true;
+        decision={
+         value:planned,
+         source:'PPO模型',
+         reason:`战术护栏搜索计划目标（${SEARCH_REASON_LABELS[e.ppoSearchPlan.reason]||e.ppoSearchPlan.reason}）`,
+         metrics:{
+          engine:'ppo',
+          model:this.engineModel('ppo'),
+          decisionKind:'choice',
+          decisionId,
+          turn:packet.observation?.state?.turn??0,
+          phase:packet.observation?.state?.phase||'unknown',
+          status:'ok',
+          searchPlanned:true,
+          searchReason:e.ppoSearchPlan.reason,
+         },
+         proposalId:null,
+        };
+        try{this.report(decision.metrics);}catch{}
+       }else{
+        e.ppoSearchPlan=null;
+       }
+      }
+     }
+     if(!decision){
+      decision=await this.ppoDecision(e,packet,fallback,validate);
+     }
      if(this.terminal(e)||r.pending!==pending){
       if(decision.proposalId)this.ppoClient?.rollback?.(r.code,decision.proposalId);
       this.discarded(decision,'choice','pending_changed');
@@ -298,11 +352,12 @@ export class AIPlayers{
       this.rooms.answer(r,seat,wire.id,op==='cancel'?null:op==='back'?'back':result.ids.map(id=>wireAliases.get(id)),this.journalSource(decision.source));
      }catch(err){
       e.ppoSuppressNotify=false;
+      e.ppoSearchPlan=null;
       if(decision.proposalId)this.ppoClient?.rollback?.(r.code,decision.proposalId);
       throw err;
      }
      e.lastStepAt=this.now();
-     if(decision.source==='规则回退')this.ppoClient?.recordExternal?.(r.code,packet,executedSelection,decision.proposalId);
+     if(decision.source==='规则回退'||usedSearchPlan)this.ppoClient?.recordExternal?.(r.code,packet,executedSelection,decision.proposalId);
      else if(decision.proposalId)this.ppoClient?.commit?.(r.code,decision.proposalId);
      e.ppoDecisionIndex++;e.ppoSteps++;
      if(op==='select'&&!pending.spec.hidden&&e.ppoContext?.seat===seat){
@@ -362,6 +417,7 @@ export class AIPlayers{
     return;
    }
    if(e.engine==='ppo'){
+    e.ppoSearchPlan=null;
     const {packet,decisionId}=buildPpoPacket(r,seat,this.ppoState(e),{actions});
     this.status(e,this.fallbackActive(e)?'fallback':'thinking',this.fallbackActive(e)?'PPO 短暂回退，规则策略继续中':'PPO 正在思考…');
     if(phase!=='setup')revision=r.revision;
@@ -372,28 +428,87 @@ export class AIPlayers{
      this.discarded(decision,'action',stale);
      return;
     }
-    const chosen=candidates.find(c=>c.id===decision.value.actionId),action=decision.source==='规则回退'?decision.value.fallbackAction:chosen.action;
+    let chosen=candidates.find(c=>c.id===decision.value.actionId),action=decision.source==='规则回退'?decision.value.fallbackAction:chosen.action;
+    let searchOverridden=false;
+    let searchPlan=null;
+    if(decision.source==='PPO模型'&&phase==='play'&&game.s.current===seat&&candidates.length>1&&this.ppoSearch&&typeof this.ppoClient?.scoreBatch==='function'&&typeof this.ppoClient?.valueBatch==='function'){
+     try{
+      const searchRes=await this.searchFn(game.s,seat,this.ppoClient,{
+       strictGuardrail:true,
+       roomId:r.code,
+       knownDeckTop:game.deckKnowledge.facts(seat),
+       signal:e.controller.signal,
+       ...(this.ppoSearchOptions||{}),
+      });
+      const staleAfterSearch=this.terminal(e)?'battle_ended':r.game!==game?'game_replaced':r.phase!=='battle'||game.s.phase!==phase?'phase_changed':r.busy||r.pending?'effect_pending':r.revision!==revision?'room_revision_changed':null;
+      if(staleAfterSearch){
+       if(decision.proposalId)this.ppoClient?.rollback?.(r.code,decision.proposalId);
+       this.discarded(decision,'action',staleAfterSearch);
+       return;
+      }
+      if(searchRes?.chosenAction){
+       if(searchRes.overridden){
+        const overrideCand=candidates.find(c=>actionEqual(c.action,searchRes.chosenAction));
+        if(overrideCand){
+         if(overrideCand.id!==chosen.id){
+          chosen=overrideCand;
+          action=overrideCand.action;
+          searchOverridden=true;
+          const tag=SEARCH_REASON_LABELS[searchRes.reason]||searchRes.reason;
+          decision.reason=decision.reason?`${decision.reason}；战术护栏搜索修正（${tag}）`:`战术护栏搜索修正（${tag}）`;
+          if(decision.metrics){
+           decision.metrics.searchOverride=true;
+           decision.metrics.searchReason=searchRes.reason;
+           decision.metrics.searchElapsedMs=searchRes.elapsedMs;
+           decision.metrics.searchSimulations=searchRes.stats?.simulations??0;
+          }
+         }
+         if(searchRes.plannedChoices?.length){
+          searchPlan={actionTxId:decisionId,choices:searchRes.plannedChoices.map(ids=>[...ids]),labels:[...(searchRes.plannedChoiceLabels||[])],reason:searchRes.reason,step:0};
+         }
+        }
+       }else if(searchRes.plannedChoices?.length&&actionEqual(searchRes.chosenAction,chosen.action)){
+        searchPlan={actionTxId:decisionId,choices:searchRes.plannedChoices.map(ids=>[...ids]),labels:[...(searchRes.plannedChoiceLabels||[])],reason:searchRes.reason,step:0};
+        if(decision.metrics){
+         decision.metrics.searchChoicePlan=true;
+         decision.metrics.searchReason=searchRes.reason;
+         decision.metrics.searchElapsedMs=searchRes.elapsedMs;
+         decision.metrics.searchSimulations=searchRes.stats?.simulations??0;
+        }
+       }
+      }
+     }catch(err){
+      if(e.controller.signal.aborted){
+       if(decision.proposalId)this.ppoClient?.rollback?.(r.code,decision.proposalId);
+       throw err;
+      }
+      // Search failure must never break PPO gameplay; seamlessly continue with raw PPO decision.
+      console.warn('[PPO战术搜索回退]',err?.message||err);
+     }
+    }
     const notice=publicActionNotice(r.game,action,seat);
     const played=r.game.p(seat).hand.find(c=>c.id===action.id);e.actionContext={action,cardId:played?.id,cardKey:played?.key};
     const decisionIndex=e.ppoDecisionIndex;
     const executedSelection={decisionId,actionId:chosen.id};
     e.ppoContext=ppoContextFor(r.game,seat,action,decisionIndex,decisionId);
+    e.ppoSearchPlan=searchPlan;
     e.ppoSuppressNotify=true;
     try{
      this.rooms.action(r,seat,action,r.game.s.phase==='setup'?r.setupRevisions[seat]:r.revision,this.journalSource(decision.source),decisionId);
     }catch(err){
      e.ppoSuppressNotify=false;
      e.ppoContext=null;
+     e.ppoSearchPlan=null;
      if(decision.proposalId)this.ppoClient?.rollback?.(r.code,decision.proposalId);
      throw err;
     }
-    if(decision.source==='规则回退')this.ppoClient?.recordExternal?.(r.code,packet,executedSelection,decision.proposalId);
+    if(decision.source==='规则回退'||searchOverridden)this.ppoClient?.recordExternal?.(r.code,packet,executedSelection,decision.proposalId);
     else if(decision.proposalId)this.ppoClient?.commit?.(r.code,decision.proposalId);
     e.ppoDecisionIndex++;e.ppoSteps++;e.lastStepAt=this.now();e.lastActionText=notice;
     if(decision.source==='规则回退'){e.count++;e.fallbackAction=actionKey(action);}
     e.inflight=actionKey(action);
     this.record(e,decision,ACTION_LABELS[action.type]||'执行动作');
-    if(!r.busy)e.ppoContext=null;
+    if(!r.busy){e.ppoContext=null;e.ppoSearchPlan=null;}
     e.ppoSuppressNotify=false;
     this.flushPpoResults(e);
     this.status(e,this.fallbackActive(e)?'fallback':'acting',`AI：${notice}`,{lastAction:notice});
@@ -423,6 +538,7 @@ export class AIPlayers{
   }catch(error){
    e.history.settle(e.historyAction,'failed',error.message);e.historyAction=null;
    if(e.ppoContext){e.ppoLastResult={id:`${e.ppoEpisode}:${e.ppoContext.decisionIndex}`,seat,status:'failed',type:e.ppoContext.action.type};e.ppoContext=null;}
+   e.ppoSearchPlan=null;
    if(!this.terminal(e)){e.paused=true;this.status(e,'error','AI 未能完成当前结算，可取消对局后重试。');console.error('AI engine failed:',error.message);}
   }finally{
    e.running=false;
