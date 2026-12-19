@@ -13,11 +13,10 @@ from .pokemon_env import ParallelPokemonEnv,PokemonEnv
 from .rl.encoding import DECK_IDS,Encoder
 from .rl.choices import ChoiceController
 from .rl.architectures import architecture_summary, build_policy_network
-from .rl.network import choose_device
 from .rl.ppo import CANCEL_CREDIT_MODES,PPO
 from .rl.rollout import Collector,lineup
-from .rl.config import load_config,validate_config
-from .rl.checkpoint import atomic_json,save_checkpoint,load_checkpoint
+from .rl.config import load_config,resolve_device,validate_config
+from .rl.checkpoint import atomic_json,save_checkpoint,load_checkpoint,move_optimizer_state
 from .rl.deck_variants import DECK_SPLITS,resolve_deck_split,resolve_match_decks,variant_generator_fingerprint
 from .rl.evaluation import evaluate_modes
 from .rl.behavior import summarize_behavior
@@ -62,7 +61,11 @@ def main(argv=None):
                         help='initialize model weights from a compatible checkpoint (e.g. BC) into a new PPO run')
     parser.add_argument('--output',type=Path,help='new run directory; default is ../pokemon-training/<unique run>')
     parser.add_argument('--total-steps',type=int,help='total settled learner decisions, including resumed progress')
-    parser.add_argument('--device',choices=['cpu','mps','auto'])
+    parser.add_argument('--device',choices=['cpu','mps','cuda','auto'])
+    parser.add_argument('--envs',type=int,help='number of parallel PokemonEnv workers (1..64)')
+    parser.add_argument('--threads',type=int,help='PyTorch CPU thread count (1..32)')
+    parser.add_argument('--rollout-steps',type=int,help='override rollout_steps per PPO update for a new run')
+    parser.add_argument('--minibatch-size',type=int,help='override minibatch_size for a new run')
     parser.add_argument('--root-resource-ablation',choices=ARMS,
                         help='same-width control or root resource features for a separate run')
     parser.add_argument('--cancel-credit',choices=CANCEL_CREDIT_MODES,
@@ -108,8 +111,9 @@ def main(argv=None):
                         or args.variant_ratio is not None or args.variant_edits is not None
                         or args.include_mirrors or args.mirror_ratio is not None
                         or args.self_play_pool_size is not None or args.self_play_snapshot_every is not None
-                        or args.self_play_latest_prob is not None or args.self_play_deterministic):
-        parser.error('resume uses its saved configuration; only total-steps/device may be overridden')
+                        or args.self_play_latest_prob is not None or args.self_play_deterministic
+                        or args.rollout_steps is not None or args.minibatch_size is not None):
+        parser.error('resume uses its saved configuration; only total-steps/device/envs/threads may be overridden')
     cfg=load_config(args.config)
     if args.deck_split:
         parsed_decks=list(resolve_deck_split(args.deck_split))
@@ -154,6 +158,10 @@ def main(argv=None):
         cfg['include_mirrors']=args.mirror_ratio>0.0
     elif args.include_mirrors:
         cfg['include_mirrors']=True
+    if args.rollout_steps is not None:
+        cfg['rollout_steps']=args.rollout_steps
+    if args.minibatch_size is not None:
+        cfg['minibatch_size']=args.minibatch_size
     arm=args.root_resource_ablation
     make_env=partial(PokemonEnv,root_resources=bool(arm))
     make_train_env=lambda size,**kw: (ParallelPokemonEnv if size>1 else PokemonEnv)(size=size,root_resources=bool(arm),**kw)
@@ -188,6 +196,10 @@ def main(argv=None):
             cfg['learning_rate_decay_steps']=cfg['total_steps']
         if args.device:
             cfg['device']=args.device
+        if args.envs is not None:
+            cfg['envs']=args.envs
+        if args.threads is not None:
+            cfg['threads']=args.threads
         validate_config(cfg)
         valid_deck_ids=[d['id'] for d in catalog.get('decks',[])]
         active_decks=parse_decks(cfg['decks'],valid_decks=valid_deck_ids)
@@ -208,9 +220,11 @@ def main(argv=None):
                 raise ValueError('Checkpoint is missing bound teacherFingerprint; cannot safely resume teacher opponent')
             if saved_teacher_fp!=current_teacher_fp:
                 raise ValueError('Teacher fingerprint mismatch on resume; teacher code changed since checkpoint')
-        device=choose_device(cfg['device'])
+        device=resolve_device(cfg['device'])
         torch.set_num_threads(cfg['threads'])
         torch.manual_seed(cfg['seed'])
+        if device=='cuda':
+            torch.cuda.manual_seed_all(cfg['seed'])
         model=build_policy_network(encoder,cfg).to(device)
         if loaded:
             model.load_state_dict(loaded['model'],strict=True)
@@ -238,6 +252,8 @@ def main(argv=None):
             arch_info=architecture_summary(cfg)
             print(json.dumps({'mode':'check_only','optimizerCreated':False,'trainingStarted':False,
                               'pythonArchitecture':platform.machine(),'torch':str(torch.__version__),
+                              'cudaAvailable':torch.cuda.is_available(),
+                              'cudaDeviceName':torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
                               'mpsAvailable':torch.backends.mps.is_available(),'device':device,
                               'architecture':arch_info['architecture'],'architectureConfig':arch_info,
                               'parameters':sum(p.numel() for p in model.parameters()),'initialCandidateCounts':shapes,
@@ -355,6 +371,7 @@ def main(argv=None):
     optimizer=PPO(model,cfg,device)
     if loaded:
         optimizer.optimizer.load_state_dict(loaded['optimizer'])
+        move_optimizer_state(optimizer.optimizer,device)
         torch.set_rng_state(loaded['torch_rng'])
     print(json.dumps({'mode':'training','output':str(output),'device':device,'startingProgress':{k:v for k,v in progress.items() if k!='selfPlayPool'}}),flush=True)
     start=time.monotonic()

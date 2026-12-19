@@ -10,8 +10,7 @@ import uuid
 from .pokemon_env import PokemonEnv
 from .rl.encoding import Encoder
 from .rl.architectures import architecture_summary, build_policy_network
-from .rl.network import choose_device
-from .rl.config import load_config,validate_config
+from .rl.config import load_config,resolve_device,validate_config
 from .rl.checkpoint import atomic_json,load_checkpoint
 from .rl.deck_variants import DECK_SPLITS,resolve_deck_split
 from .rl.evaluation import EVAL_OPPONENT_KINDS,evaluate_modes
@@ -38,7 +37,7 @@ def main(argv=None):
     source.add_argument('--untrained',action='store_true',help='explicitly evaluate random initialized weights; not training')
     parser.add_argument('--games-per-case',type=int,default=10,help='16 cases: 2 decks x 2 seats x 2 initiative x 2 opponents')
     parser.add_argument('--seed',type=int,default=2026)
-    parser.add_argument('--device',choices=['cpu','mps','auto'],default='cpu')
+    parser.add_argument('--device',choices=['cpu','mps','cuda','auto'],default='cpu')
     mode=parser.add_mutually_exclusive_group()
     mode.add_argument('--both-modes',action='store_true',help='paired sampled and deterministic evaluations with separate file suffixes')
     mode.add_argument('--deterministic',action='store_true',help='use argmax instead of sampling; report this protocol')
@@ -95,9 +94,11 @@ def main(argv=None):
             name=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')+'-'+uuid.uuid4().hex[:8]
             trace_path=Path(__file__).resolve().parents[2]/'pokemon-training'/'evaluations'/(name+'.trace.jsonl')
     cfg=load_config()
-    device=choose_device(args.device)
+    device=resolve_device(args.device)
     torch.set_num_threads(cfg['threads'])
     torch.manual_seed(args.seed)
+    if device=='cuda':
+        torch.cuda.manual_seed_all(args.seed)
     arm=args.root_resource_ablation
     make_env=partial(PokemonEnv,root_resources=bool(arm))
     with make_env() as metadata_env:

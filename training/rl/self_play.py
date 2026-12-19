@@ -347,11 +347,13 @@ class OpponentPool:
         if self.anchor is not None and self.anchor_meta is not None:
             anchor_file = directory / self.anchor_meta['file']
             if not anchor_file.exists():
-                _atomic_torch_save(anchor_file, {'model': self.anchor[1].state_dict(), 'sha256': self.anchor_meta['sha256']})
+                cpu_sd = {k: v.detach().cpu() for k, v in self.anchor[1].state_dict().items()}
+                _atomic_torch_save(anchor_file, {'model': cpu_sd, 'sha256': self.anchor_meta['sha256']})
         for (_, net), meta in zip(self.snapshots, self.snapshot_metas):
             snap_file = directory / meta['file']
             if not snap_file.exists():
-                _atomic_torch_save(snap_file, {'model': net.state_dict(), 'sha256': meta['sha256']})
+                cpu_sd = {k: v.detach().cpu() for k, v in net.state_dict().items()}
+                _atomic_torch_save(snap_file, {'model': cpu_sd, 'sha256': meta['sha256']})
         state = {
             'version': 1,
             'steps': steps,

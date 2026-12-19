@@ -13,6 +13,7 @@ import time
 import torch
 from .rl.checkpoint import load_checkpoint
 from .rl.choices import ChoiceController
+from .rl.config import resolve_device
 from .rl.encoding import Encoder
 from .rl.architectures import build_policy_network
 from .rl.root_resources import RootResourceEncoder, RootResourceSession
@@ -650,13 +651,13 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description='Read-only PPO inference worker for web AI battles')
     parser.add_argument('--checkpoint', type=Path, required=True, help='Path to trained PPO checkpoint (.pt)')
     parser.add_argument('--stochastic', action='store_true', help='Sample instead of deterministic argmax')
-    parser.add_argument('--device', default='cpu', choices=['cpu', 'mps'])
+    parser.add_argument('--device', default='cpu', choices=['cpu', 'mps', 'cuda', 'auto'])
     parser.add_argument('--threads', type=int, default=1)
     args = parser.parse_args(argv)
     service = PPOInferenceService(
         args.checkpoint,
         deterministic=not args.stochastic,
-        device=args.device,
+        device=resolve_device(args.device),
         threads=args.threads,
     )
     serve(service)

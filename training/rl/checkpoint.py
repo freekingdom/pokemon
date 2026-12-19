@@ -25,11 +25,34 @@ def atomic_json(path,data):
             os.unlink(name)
 
 
+def _to_cpu(obj):
+    if isinstance(obj, torch.Tensor):
+        return obj.detach().cpu()
+    if isinstance(obj, dict):
+        return {k: _to_cpu(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_to_cpu(v) for v in obj]
+    if isinstance(obj, tuple):
+        return tuple(_to_cpu(v) for v in obj)
+    return obj
+
+
+def move_optimizer_state(optimizer, device):
+    """Move loaded optimizer state tensors to `device` so CPU checkpoints resume cleanly on CUDA/MPS."""
+    target = torch.device(device)
+    for state in optimizer.state.values():
+        if not isinstance(state, dict):
+            continue
+        for key, value in list(state.items()):
+            if isinstance(value, torch.Tensor) and key != 'step':
+                state[key] = value.to(target)
+
+
 def save_checkpoint(path,model,optimizer,encoder,config,progress):
     path=Path(path)
     path.parent.mkdir(parents=True,exist_ok=True)
     state={'formatVersion':5,'encoder':encoder.metadata,'config':config,'progress':progress,
-           'model':model.state_dict(),'optimizer':optimizer.state_dict(), 'torch_rng':torch.get_rng_state()}
+           'model':_to_cpu(model.state_dict()),'optimizer':_to_cpu(optimizer.state_dict()),'torch_rng':torch.get_rng_state()}
     arch_fp=architecture_fingerprint((config or {}).get('architecture','mlp'))
     if arch_fp is not None:
         state['architectureFingerprint']=arch_fp

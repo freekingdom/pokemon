@@ -11,13 +11,12 @@ from .pokemon_env import ParallelPokemonEnv, PokemonEnv
 from .rl.bc import bc_lineup, collect_demos, load_bc_dataset, save_bc_dataset, split_episodes, train_bc, verify_bc_dataset
 from .rl.checkpoint import atomic_json, save_checkpoint
 from .rl.choices import ChoiceController
-from .rl.config import load_config, validate_config
+from .rl.config import load_config, resolve_device, validate_config
 from .rl.deck_variants import (
     DECK_SPLITS, HELDOUT_DECK_IDS, resolve_deck_split, resolve_match_decks, variant_generator_fingerprint,
 )
 from .rl.encoding import DECK_IDS, Encoder
 from .rl.architectures import ARCHITECTURES, architecture_summary, benchmark_inference_speed, build_policy_network
-from .rl.network import choose_device
 from .rl.self_play import parse_decks, resolve_mirror_ratio
 from .rl.teacher import TeacherClient
 
@@ -170,7 +169,9 @@ def main(argv=None):
     parser.add_argument('--val-fraction', type=float, default=None, help='validation episode split fraction in [0, 0.5) (default: 0.1)')
     parser.add_argument('--seed', type=int, default=None, help='demonstration collection seed (and default training seed; default: 10042)')
     parser.add_argument('--train-seed', type=int, help='optional separate PyTorch seed for model init & minibatch shuffling')
-    parser.add_argument('--device', choices=['cpu', 'mps', 'auto'])
+    parser.add_argument('--device', choices=['cpu', 'mps', 'cuda', 'auto'])
+    parser.add_argument('--envs', type=int, help='number of parallel PokemonEnv workers for demonstration collection (1..64)')
+    parser.add_argument('--threads', type=int, help='PyTorch CPU thread count (1..32)')
     args = parser.parse_args(argv)
 
     games_eff = 300 if args.games is None else args.games
@@ -219,6 +220,10 @@ def main(argv=None):
         cfg['multi_deck'] = parsed_decks != list(DECK_IDS)
     if args.device:
         cfg['device'] = args.device
+    if args.envs is not None:
+        cfg['envs'] = args.envs
+    if args.threads is not None:
+        cfg['threads'] = args.threads
     if args.hidden is not None:
         cfg['hidden'] = args.hidden
     if args.arch is not None:
@@ -232,9 +237,11 @@ def main(argv=None):
         cfg['attn_heads'] = args.attn_heads if args.attn_heads is not None else (4 if cfg.get('attn_heads') is None else cfg['attn_heads'])
         cfg['attn_layers'] = args.attn_layers if args.attn_layers is not None else (2 if cfg.get('attn_layers') is None else cfg['attn_layers'])
     validate_config(cfg)
-    device = choose_device(cfg['device'])
+    device = resolve_device(cfg['device'])
     torch.set_num_threads(cfg['threads'])
     torch.manual_seed(train_seed)
+    if device == 'cuda':
+        torch.cuda.manual_seed_all(train_seed)
 
     with PokemonEnv(size=1, max_steps=cfg['max_steps'], max_turns=cfg['max_turns']) as env:
         catalog = env.catalog()

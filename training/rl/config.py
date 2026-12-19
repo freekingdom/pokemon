@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import torch
 from .architectures import ARCHITECTURES
 from .deck_variants import DECK_SPLITS
 from .encoding import DECK_IDS
@@ -7,6 +8,21 @@ from .ppo import CANCEL_CREDIT_MODES
 from .self_play import parse_opponent_mix
 
 DEFAULT_CONFIG=Path(__file__).resolve().parents[1]/'configs'/'stage1.json'
+
+
+def resolve_device(name):
+    """Resolve training/eval device ('cpu', 'mps', 'cuda', or 'auto') without mutating hashed network.py."""
+    if name=='auto':
+        if torch.cuda.is_available():
+            return 'cuda'
+        return 'mps' if torch.backends.mps.is_available() else 'cpu'
+    if name=='cuda' and not torch.cuda.is_available():
+        raise ValueError('CUDA is not available in this PyTorch installation')
+    if name=='mps' and not torch.backends.mps.is_available():
+        raise ValueError('MPS is not available in this PyTorch/macOS installation')
+    if name not in ('cpu','mps','cuda'):
+        raise ValueError('device must be cpu, mps, cuda or auto')
+    return name
 
 
 def load_config(path=None):
@@ -30,7 +46,7 @@ def validate_config(c):
         if (not isinstance(ldecks,list) or not ldecks or len(set(ldecks))!=len(ldecks)
                 or any(not isinstance(d,str) or not d.strip() or d not in c['decks'] for d in ldecks)):
             raise ValueError('learner_decks must be a non-empty unique list of deck IDs within decks')
-    ranges={'seed':(0,2**31-1),'threads':(1,8),'envs':(1,8),'max_steps':(8,100000),
+    ranges={'seed':(0,2**31-1),'threads':(1,32),'envs':(1,64),'max_steps':(8,100000),
             'max_turns':(1,10000),'total_steps':(1,100000000),'rollout_steps':(2,65536),
             'hidden':(32,1024),'embedding':(8,128),'epochs':(1,20),'minibatch_size':(2,4096),
             'eval_every':(0,10000),'eval_games_per_case':(1,1000),'loop_review_after':(3,32),
@@ -52,7 +68,7 @@ def validate_config(c):
     for key in ('gamma','gae_lambda','entropy_coef','value_coef'):
         if type(c.get(key)) not in (int,float) or not 0<=c[key]<=1:
             raise ValueError(f'Invalid {key}')
-    if c.get('device') not in ('cpu','mps','auto'):
+    if c.get('device') not in ('cpu','mps','cuda','auto'):
         raise ValueError('Invalid device')
     for key in ('allow_concede','merge_zero_cost_retreat','eval_trace'):
         if key in c and type(c[key]) is not bool:

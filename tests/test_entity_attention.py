@@ -345,6 +345,52 @@ class EntityAttentionTests(unittest.TestCase):
             self.assertNotIn('architectureFingerprint', mlp_raw)
             load_checkpoint(mlp_path, self.encoder, evaluation_only=True)
 
+    def test_cuda_device_resolution_high_env_limits_and_checkpoint_portability(self):
+        from training.rl.checkpoint import move_optimizer_state, save_checkpoint
+        from training.rl.config import resolve_device, validate_config
+        from training.train_ppo import main as ppo_main
+
+        # 1) resolve_device selects cuda first on 'auto' when CUDA is available, and raises when explicitly unavailable.
+        with patch('torch.cuda.is_available', return_value=True):
+            self.assertEqual(resolve_device('cuda'), 'cuda')
+            self.assertEqual(resolve_device('auto'), 'cuda')
+        with patch('torch.cuda.is_available', return_value=False):
+            with self.assertRaisesRegex(ValueError, 'CUDA is not available'):
+                resolve_device('cuda')
+            with patch('torch.backends.mps.is_available', return_value=False):
+                self.assertEqual(resolve_device('auto'), 'cpu')
+
+        # 2) Config accepts device='cuda', envs up to 64, and threads up to 32.
+        cfg = dict(load_config(), device='cuda', envs=16, threads=16)
+        validate_config(cfg)
+        with self.assertRaises(ValueError):
+            validate_config(dict(cfg, envs=65))
+        with self.assertRaises(ValueError):
+            validate_config(dict(cfg, threads=33))
+
+        # 3) train_ppo --check accepts --envs / --threads / --rollout-steps / --minibatch-size and reports cudaAvailable.
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = ppo_main(['--check', '--device', 'cpu', '--envs', '16', '--threads', '4', '--rollout-steps', '1024', '--minibatch-size', '256'])
+        self.assertEqual(rc, 0)
+        info = json.loads(out.getvalue())
+        self.assertIn('cudaAvailable', info)
+        self.assertEqual(info['device'], 'cpu')
+
+        # 4) save_checkpoint writes portable CPU tensors and move_optimizer_state transfers state cleanly.
+        model = build_policy_network(self.encoder, load_config())
+        opt = torch.optim.Adam(model.parameters(), lr=1e-3)
+        x = next(model.parameters())
+        (x.sum()).backward()
+        opt.step()
+        with tempfile.TemporaryDirectory() as directory:
+            ckpt_path = Path(directory) / 'portable.pt'
+            save_checkpoint(ckpt_path, model, opt, self.encoder, load_config(), {'steps': 1, 'updates': 1})
+            raw = torch.load(ckpt_path, map_location='cpu', weights_only=True)
+            for tensor in raw['model'].values():
+                self.assertEqual(tensor.device.type, 'cpu')
+            move_optimizer_state(opt, 'cpu')
+
 
 if __name__ == '__main__':
     unittest.main()
