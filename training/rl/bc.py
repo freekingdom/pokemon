@@ -89,6 +89,7 @@ def _finish_seat_samples(records, reward, gamma=1.0, *, terminated=True):
 def collect_demos(
     env, encoder, config, games, *, seed=10042, num_envs=1, source='fallback', teacher=None,
     include_mirrors=False, mirror_ratio=None, decks=None, variant_ratio=0.0, variant_edits=6,
+    on_progress=None, progress_every=0,
 ):
     """Collect exact rule-teacher or fallback demonstrations mapped through PolicySession/ChoiceController."""
     if games < 1:
@@ -266,6 +267,8 @@ def collect_demos(
                 'sampleCount': len(ep_samples),
                 'samples': ep_samples,
             })
+            if on_progress and progress_every > 0 and (len(episodes) % progress_every == 0 or len(episodes) == games):
+                on_progress(len(episodes), games)
             if next_index < games:
                 slots[eid] = open_slot(eid)
             else:
@@ -682,8 +685,8 @@ def save_bc_dataset(path, train_samples, val_samples, metadata):
 
     tmp = dest.with_name(f'.{dest.name}.tmp.{os.getpid()}')
     try:
-        with zipfile.ZipFile(tmp, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=1) as zf:
-            with zf.open('payload.pt', 'w') as stream:
+        with zipfile.ZipFile(tmp, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=1, allowZip64=True) as zf:
+            with zf.open('payload.pt', 'w', force_zip64=True) as stream:
                 torch.save({'metadata': meta, 'train': packed_train, 'val': packed_val}, stream)
         os.replace(tmp, dest)
     finally:

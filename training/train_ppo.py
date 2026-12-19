@@ -377,7 +377,7 @@ def main(argv=None):
     start=time.monotonic()
     try:
         with make_train_env(size=cfg['envs'],max_steps=cfg['max_steps'],max_turns=cfg['max_turns']) as env, \
-             (TeacherClient() if needs_teacher else contextlib.nullcontext(None)) as teacher:
+             (TeacherClient(workers=min(cfg['envs'],8)) if needs_teacher else contextlib.nullcontext(None)) as teacher:
             check_worker(env,encoder)
             if teacher is not None and teacher.fingerprint!=current_teacher_fp:
                 raise ValueError('Teacher worker fingerprint mismatch; use a consistent checkout')

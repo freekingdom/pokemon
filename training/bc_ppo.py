@@ -380,13 +380,21 @@ def main(argv=None):
             if env.catalog().get('rulesFingerprint') != encoder.catalog.get('rulesFingerprint'):
                 raise ValueError('Rules fingerprint changed; use a consistent checkout')
             if source_policy == 'teacher':
-                with TeacherClient() as teacher:
+                teacher_workers = min(num_envs, 12)
+                def _on_collect_progress(done, total):
+                    print(json.dumps({
+                        'mode': 'bc_collecting_progress', 'completed': done, 'total': total,
+                        'elapsedSeconds': round(time.monotonic() - t0, 1),
+                    }), flush=True)
+                with TeacherClient(workers=teacher_workers) as teacher:
                     teacher_fp = teacher.fingerprint
                     episodes = collect_demos(
                         env, encoder, cfg, games_eff,
                         seed=data_seed, num_envs=num_envs, source='teacher', teacher=teacher,
                         mirror_ratio=mirror_ratio, decks=decks,
                         variant_ratio=variant_ratio, variant_edits=variant_edits,
+                        on_progress=_on_collect_progress,
+                        progress_every=max(100, games_eff // 10) if games_eff >= 100 else 0,
                     )
             else:
                 episodes = collect_demos(
