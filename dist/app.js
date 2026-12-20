@@ -16,6 +16,16 @@ let currentUser=null;
 let collection={version:1,decks:[],selected:[null,null]},sharedPresets={decks:[],revision:0},collectionSaving=false,screen='home',preferredMode=null;
 const MODE_KEY='pokemon-duel-mode';
 const isMobileViewport=()=>typeof window!=='undefined'&&window.matchMedia('(max-width: 680px)').matches;
+let restoringHistory=false;
+function syncHistory(view){
+ if(restoringHistory||!view||typeof history==='undefined'||!history.pushState)return;
+ const cur=history.state?.view;
+ if(cur===view)return;
+ try{
+  if(!cur)history.replaceState({view},'');
+  else history.pushState({view},'');
+ }catch{}
+}
 try{preferredMode=sessionStorage.getItem(MODE_KEY);if(['hub','multiplayer','ai'].includes(preferredMode))screen=preferredMode;}catch{}
 if(!preferredMode&&isMobileViewport())screen='hub';
 function setMode(mode){screen=mode;preferredMode=mode;try{sessionStorage.setItem(MODE_KEY,mode);}catch{}}
@@ -108,7 +118,7 @@ function siteSidebar(active){return `<aside class="site-sidebar" aria-label="功
 function header(){const active=online?.mode==='ai'?'ai':online?'multiplayer':screen;const pageNames={home:'单人练习',multiplayer:'双人对战',ai:'人机对战',catalog:'卡牌商场',myDecks:'我的卡组',battleRecords:'对战记录',admin:'用户管理',password:'账号设置'};const subTitle=online?(online.mode==='ai'?'人机房间':'联机房间'):(pageNames[active]||'');return `<header class="site-header${game.s?' battle-header':''}"><div class="brand"${!game.s?' data-cmd="hub"':''}><span class="ball"></span><div><strong>宝可梦对战</strong><small>POKÉMON CARD BATTLE</small></div></div><div class="header-actions">${game.s?`<button class="quiet small" data-cmd="rules">规则说明</button><nav class="battle-actions" aria-label="对战操作"><button class="quiet small" data-cmd="battleHome">回到首页</button>${online?'':'<button class="quiet small" data-cmd="exportSave">导出存档</button>'}${game.s.phase!=='finished'?`<button class="quiet small danger" data-cmd="concede" ${online&&roomView?.busy?'disabled':''}>认输</button>`:''}</nav>`:''}${accountTools()}</div></header>${!game.s?`${siteSidebar(active)}<div class="mobile-subbar"><button class="quiet small mobile-back-btn" data-cmd="hub">← 返回大厅</button>${subTitle?`<span class="mobile-subbar-title">${subTitle}</span>`:''}</div>`:''}`;}
 
 function multiplayerLanding(){
- screen='multiplayer';
+ screen='multiplayer';syncHistory('multiplayer');
  app.innerHTML=header()+`<main class="landing multiplayer-page"><section class="intro"><div><div class="eyebrow">MULTIPLAYER · PRIVATE HANDS</div><h1>双人对战</h1><p>两位训练家，各自在自己的浏览器操作。<br>通过房间号相遇，分别选择卡组，开始对战。</p></div><span class="mode-label">双人对战 · 独立手牌</span></section>${roomEntry()}<p class="room-hint">双方打开同一个服务地址，一方创建房间，另一方输入房间号加入。每位训练家只能查看自己的手牌，所有出牌按规则检查。</p></main>`;
 }
 
@@ -163,7 +173,7 @@ async function checkAIStatus(refresh=false){
  finally{aiHealthPending=false;}
 }
 function aiLanding(skipStatusCheck=false){
- screen='ai';if(isMobileViewport()&&aiEngine==='qwen')aiEngine='ppo';const valid=collection.decks.filter(d=>validateDeck(d).valid),active=roomClient.occupied?roomClient.saved():null;
+ screen='ai';syncHistory('ai');if(isMobileViewport()&&aiEngine==='qwen')aiEngine='ppo';const valid=collection.decks.filter(d=>validateDeck(d).valid),active=roomClient.occupied?roomClient.saved():null;
  const allowAll=ppoAllowsAllDecks();aiRenderedPpoAllowAll=allowAll;
  const ppoOnly=aiEngine==='ppo'&&!allowAll,eligible=ppoOnly?valid.filter(isPpoDeck):valid;
  const pickDefault=(preferred,otherIndex)=>{
@@ -185,7 +195,7 @@ function aiLobby(){
  roomBanner();
 }
 function mobileHubLanding(){
- screen='hub';
+ screen='hub';syncHistory('hub');
  const activeRoom=roomClient.occupied?roomClient.saved():null,oldPractice=savedPractice();
  const deckCount=collection.decks.length;
  const adminRow=currentUser?.role==='admin'?`<div class="hub-admin-row"><button class="hub-mini-card" data-auth="battles"><strong>对战记录</strong><small>查看归档与导出</small></button><button class="hub-mini-card" data-auth="admin"><strong>用户管理</strong><small>审核与账号管理</small></button></div>`:'';
@@ -197,7 +207,7 @@ function landing(){
  if(screen==='hub'&&isMobileViewport()){mobileHubLanding();return;}
  if(screen==='multiplayer'){multiplayerLanding();return;}
  if(screen==='ai'){aiLanding();return;}
- screen='home';const decks=selectedDecks(collection),valid=decks.length===2&&decks.every(d=>validateDeck(d).valid);
+ screen='home';syncHistory('home');const decks=selectedDecks(collection),valid=decks.length===2&&decks.every(d=>validateDeck(d).valid);
  app.innerHTML=header()+`<main class="landing"><section class="intro"><div><div class="eyebrow">PRACTICE · THE TABLE IS YOURS</div><h1>练习，从这里开始</h1><p>从当前账号「我的卡组」选择双方卡组，轮流操作。<br>每一个决定，都由你们亲手完成。</p></div><span class="mode-label">练习 · 同一设备</span></section><section class="versus">${decks.map((d,i)=>{const stats=deckStats(d.list),hero=(d.list.leafeon?'leafeon':d.list.ragingBolt?'ragingBolt':d.list.nZoroark?'nZoroark':d.list.gardevoir?'gardevoir':d.list.dusknoir?'dusknoir':d.list.joltik?'joltik':d.list.gholdengo?'gholdengo':d.list.froslass?'froslass':d.list.dragapult?'dragapult':d.list.charizard?'charizard':d.list.dipplin?'dipplin':null)||Object.keys(d.list).find(k=>CARDS[k].ex)||Object.keys(d.list).find(k=>CARDS[k].kind==='pokemon')||'rabsca';return `<article class="deck-hero ${i?'grass':''}"><div class="deck-copy"><span class="eyebrow">PLAYER ${i?'B':'A'} · 手动操作</span><h2>${esc(d.name)}</h2><p>${esc(d.subtitle||'自定义卡组')}</p><div class="deck-count"><span>宝可梦 ${stats.pokemon}</span><span>训练家 ${stats.trainer}</span><span>能量 ${stats.energy}</span></div></div><img class="hero-img cn-hero" src="${esc(CARDS[hero].imageWebp||CARDS[hero].image)}" decoding="async" width="${CARDS[hero].imageWidth||300}" height="${CARDS[hero].imageHeight||419}" alt="${esc(CARDS[hero].name)}"><button data-cmd="deck" data-player="${i}">查看 ${stats.total} 张卡表</button><label class="battle-deck-select">${i?'B':'A'}方卡组<select data-select-deck="${i}" aria-label="${i?'B':'A'}方使用卡组">${collection.decks.map(x=>`<option value="${esc(x.id)}" ${x.id===d.id?'selected':''} ${validateDeck(x).valid?'':'disabled'}>${esc(x.name)}${validateDeck(x).valid?'':'（草稿）'}</option>`).join('')}</select></label></article>`;}).join('')}</section>${valid?'':`<div class="deck-home-error">${decks.length?'所选卡组尚未通过检查，请到「我的卡组」补齐，或选择其他可对战的卡组。':'你还没有卡组。请到「我的卡组」新建，或从卡牌商场的「预组卡」中添加。'}</div>`}<section class="start-box"><div><h3>${saved?'上次的对战还在这里':!decks.length?'先添加一副卡组':'卡组就绪，等待训练家入场'}</h3><p>${saved?'自动保存于当前浏览器，可以继续未完成的对局。':'随机洗牌、随机抽牌。每次行动都会先检查使用条件。'}</p></div><div>${saved?'<button class="quiet" data-cmd="resume">继续练习</button> ':''}<button class="primary" data-cmd="start" ${valid?'':'disabled'}>${saved?'开始新练习':'开始练习'}</button></div></section><div class="collection-home-link"><div><h3>让卡组有更多可能</h3><p>${Object.keys(CARDS).length}种简中卡牌，按分类挑选。保留起始卡组，也可以新建与编辑。</p></div><button data-cmd="catalog">浏览卡牌商场 →</button></div><div class="landing-footer"><span class="feature"><span>⟳</span> 随机洗牌与投币</span><span class="feature"><span>✓</span> 出牌规则检查</span><span class="feature"><span>◈</span> 双方手动决策</span><span class="feature"><span>▣</span> 本地自动保存</span></div><p class="disclaimer">非官方同人对战工具。不按国际赛制轮换替换卡牌。卡牌插画 © Pokémon / Nintendo / Creatures / GAME FREAK。无需联网对手，轮流交接本设备。</p></main>`;
 }
 function cardAction(card,owner,zone,mon=null){return cardHTML(card,{mon,click:`data-cmd="inspect" data-id="${card.id}" data-owner="${owner}" data-zone="${zone}"`});}
@@ -206,7 +216,7 @@ function playerBar(i){const p=game.p(i);return `<div class="playerbar"><strong s
 function bench(p,i,hidden){const limit=game.benchLimit(p);return `<div class="bench ${limit>5?'expanded':''}">${Array.from({length:Math.max(limit,p.bench.length)},(_,n)=>p.bench[n]?boardMon(p.bench[n],i,hidden):`<div class="slot">备战区</div>`).join('')}</div>`;}
 function active(p,i,hidden){const m=p.active;return `<div class="active-line"><div class="field-note">${m&&!hidden?`<b>${top(m).name}</b><br>${top(m).ability?'特性 · '+top(m).ability.name:'战斗宝可梦'}<br>${m.tool?'道具 · '+def(m.tool).name:'未附着道具'}`:'战斗场'}</div><div class="active-unit">${m?boardMon(m,i,hidden):'<div class="slot active-slot"></div>'}</div><div class="field-note">${m&&!hidden?`<b>${Math.max(0,game.maxHP(m)-m.damage)} / ${game.maxHP(m)} HP</b><br>能量 ${m.energies.length} 张${game.energyCount(m)!==m.energies.length?`（${game.energyCount(m)}个）`:``}<br>撤退 ${game.retreatCost(m)} 能量`:'等待基础宝可梦'}</div></div>`;}
 function render(){
- if(!game.s){landing();return;}const s=game.s,me=online?online.seat:pendingChoice?.closed?pendingChoice.owner:s.current,p=game.p(me),op=1-me,other=game.p(op),setup=s.phase==='setup';const hideOther=setup;
+ if(!game.s){landing();return;}syncHistory('battle');const s=game.s,me=online?online.seat:pendingChoice?.closed?pendingChoice.owner:s.current,p=game.p(me),op=1-me,other=game.p(op),setup=s.phase==='setup';const hideOther=setup;
  app.innerHTML=header()+`<main class="game-shell"><aside class="side"><h2>对战控制台</h2><div class="turn-info"><span class="eyebrow">${setup?'PREPARATION':online&&me!==s.current?'OPPONENT TURN':'YOUR TURN'}</span><div class="turn-number">${setup?'准备阶段':`第 ${p.turns} 回合`}</div><p>${me?'B':'A'} · ${esc(p.name)}</p></div><div class="rule-flags">${[['energy','本回合附能'],['supporter','支援者'],['retreated','撤退'],['stadium','竞技场出牌']].map(([k,n])=>`<div class="flag ${p.flags[k]?'used':''}"><span>${n}</span><b>${p.flags[k]?'已使用':'可使用'}</b></div>`).join('')}</div>${setup?`<button class="primary" data-cmd="ready">${online&&s.setupDone[me]?'已准备完成':'准备完成'}</button>`:'<button class="primary" data-cmd="end">结束回合</button><button data-cmd="retreat">撤退并交换</button>'}<button class="mobile-logs-btn" data-cmd="logs">对战记录</button><div class="divider"></div><button class="quiet secondary-side" data-cmd="deck" data-player="${me}">查看我的卡表</button><button class="quiet secondary-side" data-cmd="hide">${handVisible?'暂时隐藏手牌':'显示我的手牌'}</button><p class="tips">${setup?'点击手牌中的基础宝可梦放入战斗场或备战区。首只会成为战斗宝可梦，可点场上的卡收回重选。':'点击手牌查看效果和使用条件；点击场上宝可梦使用特性或招式。<br><br>每次操作先检查规则，攻击后自动结算奖赏与回合。'}</p></aside><section class="board-main">${setup?`<div class="status-banner">${online?'双方同时准备 · ':''}选择 1 只战斗宝可梦，可再放置最多 5 只备战宝可梦。${online?`<br>A 方${s.setupDone[0]?'已就绪':'准备中'} · B 方${s.setupDone[1]?'已就绪':'准备中'}；双方确认后开始对战。`:''}</div>`:p.flags.combo?'<div class="status-banner">祭典乐舞 · 连续攻击阶段。点击战斗宝可梦再次攻击，或结束回合。</div>':''}${p.itemLockTurn===s.turn?'<div class="status-banner item-lock-banner">痒痒花粉：本回合不能从手牌使用物品；支援者、道具与竞技场仍按各自规则使用。</div>':''}${s.stadium?.card.key==='jamming'?'<div class="status-banner">阻碍之塔：双方附着的宝可梦道具效果全部消除，包括学习器、腰带和气球。</div>':''}${playerBar(op)}<div class="table">${bench(other,op,hideOther)}${active(other,op,hideOther)}<div class="battle-divider"><button class="stadium-btn" data-cmd="stadiumInfo">${s.stadium?def(s.stadium.card).name:'竞技场 · 暂无'}</button></div>${active(p,me,false)}${bench(p,me,false)}</div>${playerBar(me)}<div class="hand-area"><div class="hand-header"><strong>我的手牌 <span class="muted">${p.hand.length}</span></strong><button class="quiet small" data-cmd="hide">${handVisible?'隐藏手牌':'显示手牌'}</button></div><div class="hand">${p.hand.length?p.hand.map(c=>handVisible?cardAction(c,me,'hand'):cardHTML(c,{hidden:true})).join(''):'<div class="empty-hand">手牌为空</div>'}</div></div></section><div class="inspect-backdrop" data-cmd="clearInspect" aria-hidden="true"></div><aside class="inspector" id="inspector"></aside></main>`;
  if(pendingChoice?.closed){
   const banner=document.createElement('div');banner.className='pending-choice-bar';
@@ -418,11 +428,41 @@ async function handle(el){if(!currentUser)return;const cmd=el.dataset.cmd;
  if(cmd==='exportSave'&&!online){download('宝可梦对局存档.json',JSON.stringify(game.s,null,2),'application/json');return;}
  if(cmd==='concede'&&game.s.phase!=='finished'){if(await confirmDialog('确认认输？',`${game.p().name}认输后，${game.opp().name}将立即获胜，本局对战结束。`))await perform({type:'concede'});return;}
 }
-const library=createCollectionUI({app,header,cardHTML,esc,toast,dialog,confirmDialog,getCollection:()=>collection,onPage:page=>{screen=page;},updateCollection,getPresets:()=>sharedPresets,refreshPresets,updatePreset,getUser:()=>currentUser,refreshCollection,legacyDecks});
+const library=createCollectionUI({app,header,cardHTML,esc,toast,dialog,confirmDialog,getCollection:()=>collection,onPage:page=>{screen=page;syncHistory(page);},updateCollection,getPresets:()=>sharedPresets,refreshPresets,updatePreset,getUser:()=>currentUser,refreshCollection,legacyDecks});
 const battleAdmin=createBattleAdmin({app,header,confirmDialog,getUser:()=>currentUser,request:accountRequest,onUnauthorized:message=>authUI.signedOut(message)});
 app.addEventListener('change',async e=>{const el=e.target.closest('[data-select-deck]');if(!el)return;const d=collection.decks.find(d=>d.id===el.value);if(!d||!validateDeck(d).valid)return;const next=structuredClone(collection);next.selected[+el.dataset.selectDeck]=d.id;if(await updateCollection(next))landing();});
-app.addEventListener('click',e=>{for(const m of app.querySelectorAll('.mobile-account-menu[open]'))if(!m.contains(e.target))m.removeAttribute('open');const el=e.target.closest('[data-cmd]');if(el)handle(el).catch(e=>toast(e.message));});
-const authUI=createAuthUI({app,header,esc,confirmDialog,onBattleRecords:async()=>{screen='battleRecords';await battleAdmin.show();},async canLeave(){if(collectionSaving)return false;if(!await library.canLeave())return false;library.reset();battleAdmin.reset();if(online){roomClient.stop();online=null;roomView=null;roomChoiceId=null;pendingChoice=null;root.innerHTML='';}return true;},
+app.addEventListener('click',e=>{for(const m of app.querySelectorAll('.mobile-account-menu[open]'))if(!m.contains(e.target))m.removeAttribute('open');const authEl=e.target.closest('[data-auth]');if(authEl&&['admin','password'].includes(authEl.dataset.auth))syncHistory(authEl.dataset.auth);const libEl=e.target.closest('[data-lib]');if(libEl&&['guide','edit','new'].includes(libEl.dataset.lib))syncHistory('lib:'+libEl.dataset.lib);const el=e.target.closest('[data-cmd]');if(el)handle(el).catch(e=>toast(e.message));});
+window.addEventListener('popstate',async e=>{
+ if(!currentUser)return;
+ const currentView=game.s?'battle':screen;
+ if(root.innerHTML&&!pendingChoice){root.innerHTML='';syncHistory(currentView);return;}
+ if(game.s&&document.body.dataset.inspectOpen==='true'){selected=null;renderInspector();syncHistory('battle');return;}
+ if(game.s){
+  if(actionRunning||roomSending||pendingChoice){syncHistory('battle');toast('当前步骤正在结算，请完成后再返回。');return;}
+  const target=e.state?.view;
+  restoringHistory=true;
+  try{
+   if(online){roomClient.stop();online=null;roomView=null;roomChoiceId=null;pendingChoice=null;}
+   root.innerHTML='';game=new Game();selected=null;actionRunning=false;document.body.dataset.private='false';
+   const dest=target&&target!=='battle'?target:(isMobileViewport()?'hub':'home');
+   if(dest==='catalog'||dest==='myDecks'){screen=dest;library.open(dest==='catalog'?'catalog':'decks');}
+   else if(dest==='battleRecords'&&currentUser.role==='admin'){screen='battleRecords';await battleAdmin.show();}
+   else{library.reset();setMode(dest==='hub'&&!isMobileViewport()?'home':['hub','home','multiplayer','ai'].includes(dest)?dest:(isMobileViewport()?'hub':'home'));landing();}
+  }finally{restoringHistory=false;}
+  return;
+ }
+ if(roomSending||collectionSaving||!await library.canLeave()){syncHistory(currentView);return;}
+ const target=e.state?.view||(isMobileViewport()?'hub':'home');
+ restoringHistory=true;
+ try{
+  battleAdmin.reset();
+  if(online&&target!==(online.mode==='ai'?'ai':'multiplayer')){roomClient.stop();online=null;roomView=null;roomChoiceId=null;pendingChoice=null;root.innerHTML='';}
+  if(target==='catalog'||target==='myDecks'){screen=target;library.open(target==='catalog'?'catalog':'decks');}
+  else if(target==='battleRecords'&&currentUser.role==='admin'){screen='battleRecords';await battleAdmin.show();}
+  else{library.reset();setMode(target==='hub'&&!isMobileViewport()?'home':['hub','home','multiplayer','ai'].includes(target)?target:(isMobileViewport()?'hub':'home'));landing();}
+ }finally{restoringHistory=false;}
+});
+const authUI=createAuthUI({app,header,esc,confirmDialog,onBattleRecords:async()=>{screen='battleRecords';syncHistory('battleRecords');await battleAdmin.show();},async canLeave(){if(collectionSaving)return false;if(!await library.canLeave())return false;library.reset();battleAdmin.reset();if(online){roomClient.stop();online=null;roomView=null;roomChoiceId=null;pendingChoice=null;root.innerHTML='';}return true;},
  async onLogin(user){const [personal,shared]=await Promise.all([accountRequest('collection'),accountRequest('presets')]);currentUser=user;practiceRecording=null;roomClient.stop();roomClient.forget();game=new Game();selected=null;collection=personal.collection;sharedPresets=shared.presets;KEY='pokemon-duel-v1:'+user.id;saved=null;try{saved=JSON.parse(localStorage.getItem(KEY));if(saved?.version!==1)saved=null;}catch{}render();try{const seat=await roomClient.current();if(currentUser?.id!==user.id)return;if(seat&&preferredMode!=='home'&&!online&&!game.s){online={...seat};roomClient.connect(seat);}else if(!online&&!game.s&&['multiplayer','ai'].includes(screen))landing();}catch(e){if(e.status===401)await authUI.signedOut(e.message);}},
  onLogout(){library.reset();battleAdmin.reset();currentUser=null;practiceRecording=null;collection={version:1,decks:[],selected:[null,null]};sharedPresets={decks:[],revision:0};saved=null;roomClient.stop();roomClient.forget();clearTurnNotice();roomTurnTracker.reset();online=null;roomView=null;roomChoiceId=null;pendingChoice=null;actionRunning=false;root.innerHTML='';game=new Game();selected=null;document.body.dataset.private='false';}
 });
