@@ -147,7 +147,7 @@ export class TrainingBatch{
  async step(commands){if(!Array.isArray(commands)||new Set(commands.map(c=>c.envId)).size!==commands.length)throw new RuleError('Each batch command needs a unique envId');for(const c of commands)integer(c.envId,0,this.envs.length-1,'envId');return Promise.all(commands.map(async({envId,selection})=>{try{return {envId,transition:await this.envs[envId].step(selection)};}catch(error){return {envId,error:{message:error.message}};}}));}
  async close(){await Promise.all(this.envs.map(e=>e.close()));}
 }
-const core=createHash('sha256'),fingerprint=createHash('sha256');for(const path of ['../dist/engine.js','../dist/data.js','../dist/decks.js','../dist/battle-records.js','../dist/deck-knowledge.js','./env.mjs','./features.mjs','./decision-facts.mjs','./agents.mjs','../tools/training-env.mjs','../server/ai-policy.mjs','../server/ai-tactics.mjs','../server/ai-energy-costs.mjs']){
+const core=createHash('sha256'),fingerprint=createHash('sha256');for(const path of ['../dist/engine.js','../dist/data.js','../dist/new-cards.js','../dist/decks.js','../dist/battle-records.js','../dist/deck-knowledge.js','./env.mjs','./features.mjs','./decision-facts.mjs','./agents.mjs','../tools/training-env.mjs','../server/ai-policy.mjs','../server/ai-tactics.mjs','../server/ai-energy-costs.mjs']){
  const bytes=readFileSync(new URL(path,import.meta.url));
  fingerprint.update(bytes);
  if(!['./env.mjs','./decision-facts.mjs'].includes(path))core.update(bytes);

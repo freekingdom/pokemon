@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {actionKey} from './rooms.mjs';
 import {OllamaClient,AI_PLAN_LIMIT} from './ai-client.mjs';
-import {PPOClient,isPpoSupportedDeck,buildPpoPacket} from './ai-ppo.mjs';
+import {PPOClient,isPpoSupportedDeck,isStage6Deck,buildPpoPacket} from './ai-ppo.mjs';
 import {searchWithinTurn,searchPromotionChoice,isPromotionChoice,actionEqual} from '../training/search.mjs';
 import {observation,legalActions,rankActions,actionDescription,validAnswer,fallbackAnswer} from './ai-policy.mjs';
 import {attackPlan} from './ai-tactics.mjs';
@@ -111,6 +111,7 @@ export class AIPlayers{
   if(!AI_ENGINES.includes(selectedEngine))throw new RuleError('不支持的 AI 策略类型，请选择 PPO 模型、千问模型或规则策略。');
   if(!AI_SPEEDS.includes(selectedSpeed))throw new RuleError('不支持的 AI 速度档位，请选择慢速、适中或极速。');
   if(selectedEngine==='ppo'){
+   if(!isStage6Deck(humanDeck)||!isStage6Deck(botDeck))throw new RuleError('含新增卡牌，暂不支持当前 PPO 模型，可切双人/千问/规则策略。');
    if(!this.ppoClient?.supportsAllDecks?.()&&(!isPpoSupportedDeck(humanDeck)||!isPpoSupportedDeck(botDeck))){
     throw new RuleError('PPO 模型目前仅支持「祭典乐舞」与「赛富豪」两套标准卡组，请先选择这两套卡组或切换千问／规则策略。');
    }

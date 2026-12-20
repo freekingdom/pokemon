@@ -30,6 +30,9 @@ def _checkpoint_label(path):
 
 
 def _build_encoder(catalog, raw_encoder_meta):
+    frozen = json.loads(Path(__file__).with_name('compat').joinpath('stage6-catalog.json').read_text())
+    if (raw_encoder_meta or {}).get('keys') == ['<none>'] + sorted(frozen['cards']):
+        catalog = frozen
     arm = (raw_encoder_meta or {}).get('rootResourceArm')
     if arm:
         return RootResourceEncoder(catalog, arm), True

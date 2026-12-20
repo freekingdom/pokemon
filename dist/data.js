@@ -1,3 +1,4 @@
+import {NEW_CARDS} from './new-cards.js';
 import {CARD_PRINTS} from './card-prints.js';
 const P=(name,set,num,type,hp,stage,from,retreat,attacks,ability=null,extra={})=>({name,set,num,type,hp,stage,from,retreat,attacks,ability,kind:'pokemon',...extra});
 const A=(name,cost,damage=0,effect='',text='')=>({name,cost,damage,effect,text});
@@ -189,6 +190,7 @@ CARDS.hawlucha95=structuredClone(CARDS.hawlucha);
 CARDS.gardevoirL1=structuredClone(CARDS.gardevoir);
 CARDS.munkidoriCBB6=structuredClone(CARDS.munkidori);
 CARDS.munkidori95=structuredClone(CARDS.munkidori);
+Object.assign(CARDS,NEW_CARDS);
 for(const [key,c] of Object.entries(CARDS)){
  const print=CARD_PRINTS[key];
  if(print){
