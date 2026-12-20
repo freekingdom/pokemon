@@ -43,6 +43,34 @@ function publicActionNotice(g,action,seat){
  return raw;
 }
 
+export function safeFallbackAnswer(g,seat,spec,context=null){
+ if(spec.hidden){
+  const n=Math.min(spec.max,Math.max(spec.min,spec.options.length?1:0));
+  const ids=spec.options.slice(0,n).map(o=>o.id);
+  if(validAnswer(spec,ids))return ids;
+ }
+ try{
+  return fallbackAnswer(g,seat,spec,context);
+ }catch{
+  if(spec.energyCost!==undefined){
+   let states=new Map([['0:0',{total:0,ids:[]}]]);
+   for(const o of spec.options){
+    for(const state of [...states.values()]){
+     if(state.ids.length>=spec.max)continue;
+     const total=state.total+(o.energyUnits||0),ids=[...state.ids,o.id],key=`${total}:${ids.length}`;
+     if(!states.has(key))states.set(key,{total,ids});
+    }
+   }
+   const found=[...states.values()].filter(s=>validAnswer(spec,s.ids)).sort((a,b)=>a.total-b.total||a.ids.length-b.ids.length)[0];
+   if(found)return found.ids;
+  }
+  const n=Math.min(spec.max,Math.max(spec.min,spec.options.length?1:0));
+  const ids=spec.options.slice(0,n).map(o=>o.id);
+  if(validAnswer(spec,ids))return ids;
+  throw Error('没有合法的选择组合。');
+ }
+}
+
 function ppoContextFor(g,seat,action,decisionIndex,txId){
  const handCard=g.p(seat).hand.find(c=>c.id===action.id);
  const fieldMon=[g.p(seat).active,...g.p(seat).bench].filter(Boolean).find(m=>m.id===action.id);
@@ -293,7 +321,7 @@ export class AIPlayers{
     if(e.engine==='ppo'){
      const built=buildPpoPacket(r,seat,this.ppoState(e),{pending});
      const {packet,decisionId,wireAliases,rawAliases,choiceSpec,allowedOperations}=built;
-     const fallback=()=>({decisionId,operation:'select',ids:fallbackAnswer(r.game,seat,choiceSpec,e.actionContext)});
+     const fallback=()=>({decisionId,operation:'select',ids:safeFallbackAnswer(r.game,seat,choiceSpec,e.actionContext)});
      this.status(e,this.fallbackActive(e)?'fallback':'thinking',this.fallbackActive(e)?'规则策略正在完成当前动作':'PPO 正在选择目标…');
      const validate=x=>{
       if(!x||x.decisionId!==decisionId)return false;
@@ -425,7 +453,7 @@ export class AIPlayers{
     const ordered=[...wire.options];
     // Search results reveal card identities, not the current order of the deck.
     if(!wire.view&&ordered.every(o=>o.card?.key&&!o.mon))ordered.sort((a,b)=>a.card.key.localeCompare(b.card.key)||a.id.localeCompare(b.id));
-    const aliases=new Map(ordered.map((o,i)=>[`o${i}`,o.id])),spec={...wire,options:ordered.map((o,i)=>({...o,id:`o${i}`}))},context=e.inflight&&r.game.s.current===seat?e.actionContext:null,fallback=()=>({ids:fallbackAnswer(r.game,seat,spec,context)});
+    const aliases=new Map(ordered.map((o,i)=>[`o${i}`,o.id])),spec={...wire,options:ordered.map((o,i)=>({...o,id:`o${i}`}))},context=e.inflight&&r.game.s.current===seat?e.actionContext:null,fallback=()=>({ids:safeFallbackAnswer(r.game,seat,spec,context)});
     if(e.engine==='fallback'){
      this.status(e,'thinking','规则策略正在选择目标…');
      const decision=spec.max===0?{value:{ids:[]},source:'规则确认',reason:'无需选择的确认步骤'}:{value:fallback(),source:'规则策略'};

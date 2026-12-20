@@ -116,7 +116,7 @@ export function buildPpoPacket(r,seat,ctx,{actions=null,pending=null}={}){
    options,
   };
   const allowedOperations=['select',...(spec.canCancel?['cancel']:[]),...(spec.backLabel?['back']:[])];
-  const choiceSpec={...spec,options:ordered.map((o,i)=>({...o,id:`o${i}`}))};
+  const choiceSpec={...spec,options:ordered.map((o,i)=>spec.hidden?{id:`o${i}`,card:{hidden:true}}:{...o,id:`o${i}`})};
   return {
    packet:{...base,decision:{id:decisionId,kind:'choice',choice,allowedOperations}},
    decisionId,

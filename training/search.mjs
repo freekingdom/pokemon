@@ -12,7 +12,39 @@
  */
 import {Game, def, top, inPlay, ActionCancelled} from '../dist/engine.js';
 import {visibleBattleState, legalBattleActions} from '../dist/battle-records.js';
-import {fallbackAnswer, numericChoiceValue} from '../server/ai-policy.mjs';
+import {fallbackAnswer as rawFallbackAnswer, numericChoiceValue, validAnswer} from '../server/ai-policy.mjs';
+
+function fallbackAnswer(g, seat, spec, context = null) {
+  if (spec.hidden) {
+    const n = Math.min(spec.max, Math.max(spec.min, spec.options.length ? 1 : 0));
+    const ids = spec.options.slice(0, n).map(o => o.id);
+    if (validAnswer(spec, ids)) return ids;
+  }
+  try {
+    return rawFallbackAnswer(g, seat, spec, context);
+  } catch {
+    if (spec.energyCost !== undefined) {
+      const states = new Map([['0:0', {total: 0, ids: []}]]);
+      for (const o of spec.options) {
+        for (const state of [...states.values()]) {
+          if (state.ids.length >= spec.max) continue;
+          const total = state.total + (o.energyUnits || 0);
+          const ids = [...state.ids, o.id];
+          const key = `${total}:${ids.length}`;
+          if (!states.has(key)) states.set(key, {total, ids});
+        }
+      }
+      const found = [...states.values()]
+        .filter(s => validAnswer(spec, s.ids))
+        .sort((a, b) => a.total - b.total || a.ids.length - b.ids.length)[0];
+      if (found) return found.ids;
+    }
+    const n = Math.min(spec.max, Math.max(spec.min, spec.options.length ? 1 : 0));
+    const ids = spec.options.slice(0, n).map(o => o.id);
+    if (validAnswer(spec, ids)) return ids;
+    throw Error('没有合法的选择组合。');
+  }
+}
 import {trainingFieldFacts} from './features.mjs';
 import {trainingActionFacts, trainingChoiceFacts, trainingResourceFacts} from './decision-facts.mjs';
 
@@ -1172,12 +1204,15 @@ function previewMaxDamage(preview) {
 
 /**
  * Pure-engine 1-ply opponent public threat assessment (ZERO hidden information).
- * Evaluates only attacks `opp = 1 - seat` can legally declare with its currently visible
- * active Pokemon, attached energies, tool, and stadium (with opponent hand stripped).
+ * Evaluates attacks `opp = 1 - seat` can legally declare with its currently visible
+ * board (with opponent hand stripped): both direct active attacks and legal public
+ * retreats (0-cost retreats like Mew ex / Balloon / Latias ex / N's Castle, or paid
+ * retreats using already-attached energy) into a ready bench attacker.
  * Handles multi-attack abilities like Festival Lead natively through the engine.
  */
 export async function assessPublicOpponentThreat(postTurnState, seat, {
   maxAttacks = 2,
+  maxRetreatTargets = 1,
   stats = null,
   maxSimulations = Infinity,
 } = {}) {
@@ -1188,27 +1223,52 @@ export async function assessPublicOpponentThreat(postTurnState, seat, {
   const cleanState = structuredClone(postTurnState);
   cleanState.players[opp].hand = [];
   const checkSim = makeSim(cleanState);
-  if (!checkSim.p(opp).active || checkSim.p(opp).active.status === 'confused') {
-    return {oppPublicWin: false, oppPublicPrizes: 0, evaluated: true, worstState: cleanState};
-  }
-  const rawAttacks = legalSearchActions(checkSim, opp).filter(a => {
-    if (a.type !== 'attack') return false;
-    const atk = checkSim.attackFor(a.index, a.copyIndex ?? null, a.nightId ?? null);
-    if (!atk) return false;
-    if (UNPREDICTABLE_OPP_ATTACK_EFFECTS.has(atk.effect)) return false;
-    const preview = checkSim.previewAttack(a.index, null, a.copyIndex ?? null, a.nightId ?? null);
-    return previewMaxDamage(preview) > 0 || COUNTER_OR_BENCH_ATTACK_EFFECTS.has(atk.effect);
-  });
-  if (!rawAttacks.length) {
+  if (!checkSim.p(opp).active) {
     return {oppPublicWin: false, oppPublicPrizes: 0, evaluated: true, worstState: cleanState};
   }
 
-  const rankedAttacks = rawAttacks.map(a => {
-    const atk = checkSim.attackFor(a.index, a.copyIndex ?? null, a.nightId ?? null);
-    const preview = checkSim.previewAttack(a.index, null, a.copyIndex ?? null, a.nightId ?? null);
-    const est = previewMaxDamage(preview) + (COUNTER_OR_BENCH_ATTACK_EFFECTS.has(atk?.effect) ? 60 : 0);
-    return {action: a, est};
-  }).sort((a, b) => b.est - a.est).slice(0, maxAttacks);
+  const rankThreatAttacks = sim => legalSearchActions(sim, opp)
+    .filter(a => {
+      if (a.type !== 'attack') return false;
+      const atk = sim.attackFor(a.index, a.copyIndex ?? null, a.nightId ?? null);
+      if (!atk) return false;
+      if (UNPREDICTABLE_OPP_ATTACK_EFFECTS.has(atk.effect)) return false;
+      const preview = sim.previewAttack(a.index, null, a.copyIndex ?? null, a.nightId ?? null);
+      return previewMaxDamage(preview) > 0 || COUNTER_OR_BENCH_ATTACK_EFFECTS.has(atk.effect);
+    })
+    .map(a => {
+      const atk = sim.attackFor(a.index, a.copyIndex ?? null, a.nightId ?? null);
+      const preview = sim.previewAttack(a.index, null, a.copyIndex ?? null, a.nightId ?? null);
+      const ko = Array.isArray(preview?.targets) && preview.targets.some(t => t?.knockOut);
+      const est = (ko ? 500 : 0) + previewMaxDamage(preview) + (COUNTER_OR_BENCH_ATTACK_EFFECTS.has(atk?.effect) ? 60 : 0);
+      return {action: a, est};
+    })
+    .sort((a, b) => b.est - a.est)
+    .slice(0, maxAttacks);
+
+  const directAttacks = checkSim.p(opp).active.status === 'confused' ? [] : rankThreatAttacks(checkSim);
+
+  const canRetreat = maxRetreatTargets > 0
+    && checkSim.p(opp).bench.length > 0
+    && legalSearchActions(checkSim, opp).some(a => a.type === 'retreat');
+  const retreatCandidates = [];
+  if (canRetreat) {
+    for (const b of checkSim.p(opp).bench) {
+      if (b.status === 'confused') continue;
+      const projSim = makeSim(cleanState);
+      projSim.switchTo(projSim.p(opp), b.id);
+      const bAttacks = rankThreatAttacks(projSim);
+      if (bAttacks.length > 0) {
+        retreatCandidates.push({benchId: b.id, bestEst: bAttacks[0].est});
+      }
+    }
+    retreatCandidates.sort((a, b) => b.bestEst - a.bestEst);
+  }
+  const topRetreats = retreatCandidates.slice(0, maxRetreatTargets);
+
+  if (!directAttacks.length && !topRetreats.length) {
+    return {oppPublicWin: false, oppPublicPrizes: 0, evaluated: true, worstState: cleanState};
+  }
 
   const baseOppPrizes = cleanState.players[opp].prizes.length;
   let oppPublicWin = false;
@@ -1216,12 +1276,12 @@ export async function assessPublicOpponentThreat(postTurnState, seat, {
   let worstState = cleanState;
   let evaluated = true;
 
-  for (const {action: atk} of rankedAttacks) {
+  const runAttackFromState = async (baseState, atk) => {
     if (stats && stats.simulations >= maxSimulations) {
       evaluated = false;
-      break;
+      return false;
     }
-    const sim = makeSim(cleanState);
+    const sim = makeSim(baseState);
     const choose = async spec => {
       if (spec.hidden) return spec.options.slice(0, spec.min).map(o => o.id);
       if (spec.owner === seat) {
@@ -1274,7 +1334,52 @@ export async function assessPublicOpponentThreat(postTurnState, seat, {
     } catch {
       // Ignore illegal or cancelled simulated opponent attack.
     }
+    return true;
+  };
+
+  for (const {action: atk} of directAttacks) {
+    if (oppPublicWin) break;
+    const ok = await runAttackFromState(cleanState, atk);
+    if (!ok) break;
   }
+
+  for (const {benchId} of topRetreats) {
+    if (oppPublicWin) break;
+    if (stats && stats.simulations + 2 > maxSimulations) {
+      evaluated = false;
+      break;
+    }
+    const retreatSim = makeSim(cleanState);
+    try {
+      if (stats) {
+        stats.simulations++;
+        stats.verifySimulations++;
+      }
+      await retreatSim.act({type: 'retreat'}, async spec => {
+        if (spec.hidden) return spec.options.slice(0, spec.min).map(o => o.id);
+        if (spec.energyCost !== undefined) {
+          return spec.energyCost === 0 ? [] : fallbackAnswer(retreatSim, opp, spec, null);
+        }
+        if (spec.owner === opp && spec.options.every(o => o.mon)) {
+          const hit = spec.options.find(o => o.id === benchId || o.mon?.id === benchId);
+          if (hit) return [hit.id];
+        }
+        return fallbackAnswer(retreatSim, spec.owner, spec, null);
+      });
+      if (retreatSim.s.phase !== 'play' || retreatSim.s.current !== opp || retreatSim.p(opp).active?.id !== benchId) {
+        continue;
+      }
+      const postRetreatAttacks = rankThreatAttacks(retreatSim);
+      for (const {action: atk} of postRetreatAttacks) {
+        if (oppPublicWin) break;
+        const ok = await runAttackFromState(retreatSim.s, atk);
+        if (!ok) break;
+      }
+    } catch {
+      // Ignore illegal or cancelled simulated opponent retreat.
+    }
+  }
+
   return {oppPublicWin, oppPublicPrizes, evaluated, worstState};
 }
 

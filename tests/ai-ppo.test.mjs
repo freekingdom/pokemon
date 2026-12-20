@@ -8,7 +8,7 @@ import path from 'node:path';
 import {Game,def,RuleError} from '../dist/engine.js';
 import {DECKS} from '../dist/data.js';
 import {Rooms} from '../server/rooms.mjs';
-import {AIPlayers} from '../server/ai.mjs';
+import {AIPlayers,safeFallbackAnswer} from '../server/ai.mjs';
 import {PPOClient,DEFAULT_PPO_CHECKPOINT,DEFAULT_PPO_PYTHON,isPpoSupportedDeck,matchPpoDeckId,buildPpoPacket} from '../server/ai-ppo.mjs';
 import {fallbackAnswer} from '../server/ai-policy.mjs';
 import {createGameServer} from '../server.mjs';
@@ -687,5 +687,80 @@ test('web PPO promotion search overrides suicidal Festival Lead 2nd-attack promo
  assert.ok(externals.some(x=>x.kind==='choice'&&x.proposalId==='p-promo'),'Overridden promotion choice must sync via recordExternal');
  assert.equal(commits.includes('p-promo'),false,'Overridden promotion proposal must NOT be committed');
  assert.ok(r.game.s.logs.some(l=>l.text.includes('补位抗连击防即死')));
+ rooms.cancel(r,0);
+});
+
+test('PPO hidden prize fallback and Snorunt iceshard do not crash when opponent active is null after KO',async t=>{
+ const froslass=DECKS.find(d=>d.id==='preset-froslass');
+ const g=new Game(null,()=>0.25);
+ g.newGame(0,[gholdengo,froslass]);
+ Object.assign(g.s,{phase:'play',turn:10,current:1,logs:[]});
+ const mk=(key,id)=>({key,id});
+ g.p(0).active=null;
+ g.p(0).bench=[g.makeMon(mk('gimmighoul','p0-gm'))];
+ g.p(0).prizes=Array.from({length:6},(_,i)=>mk('metal',`p0-pr-${i}`));
+ const grim=g.makeMon(mk('marnieGrimmsnarl','p1-grim'));
+ grim.energies=[mk('dark','p1-d1'),mk('dark','p1-d2')];
+ g.p(1).active=grim;
+ g.p(1).bench=[g.makeMon(mk('snorunt','p1-snorunt')),g.makeMon(mk('munkidoriCSV8','p1-munki'))];
+ g.p(1).prizes=Array.from({length:6},(_,i)=>mk('dark',`p1-pr-${i}`));
+
+ // 1) buildPpoPacket must mask hidden prize cards inside choiceSpec too.
+ const rawHiddenSpec={owner:1,title:'AI · 雪妖女：拿取1张奖赏卡',min:1,max:1,hidden:true,options:g.p(1).prizes.map(c=>({id:c.id,card:c}))};
+ const built=buildPpoPacket({game:g,activeAction:null,lastActionResult:null},1,{episode:1,steps:1,decisionIndex:1,context:null,lastResult:null},{
+  pending:{spec:rawHiddenSpec,ids:rawHiddenSpec.options.map((_,i)=>`w${i}`)},
+ });
+ assert.ok(built.choiceSpec.options.every(o=>o.card?.hidden===true&&!o.card?.key),'choiceSpec must mask hidden prize card identities');
+ assert.deepEqual(fallbackAnswer(g,1,built.choiceSpec,null),['o0']);
+
+ // 2) Non-hidden energy choice while opp.active is null and Snorunt (iceshard) is on board must not crash.
+ const visibleEnergySpec={owner:1,title:'选择1张能量卡',min:1,max:1,options:[{id:'o0',card:mk('dark','e-vis')}]};
+ assert.deepEqual(safeFallbackAnswer(g,1,visibleEnergySpec,null),['o0']);
+
+ // 3) End-to-end AIPlayers: Grimmsnarl KO -> hidden prize pick with PPO error fallback must succeed without pausing in error state.
+ const dummyQwen={model:'qwen-unused',decide:async()=>{throw Error('qwen should not be called');}};
+ const mockPpo={
+  model:'ppo:mock-ko-fallback',
+  supportsAllDecks:()=>true,
+  status:async()=>({available:true,model:'ppo:mock-ko-fallback',allowAllDecks:true}),
+  closeRoom(){},commit(){},rollback(){},notify(){},recordExternal(){},
+  async decide(_roomId,packet){
+   const d=packet.decision;
+   if(d.kind==='choice'&&d.choice.options.some(o=>o.card?.hidden)){
+    throw Error('simulated worker error on hidden prize');
+   }
+   if(d.kind==='choice'){
+    return {proposalId:'p-c',selection:{decisionId:d.id,operation:'select',ids:[d.choice.options[0].id]},automatic:false,loopStop:false,modelSteps:1,chosenProbability:0.9,value:0.2,elapsedMs:1};
+   }
+   const atk=d.candidates.find(c=>c.action.type==='attack');
+   return {proposalId:'p-a',selection:{decisionId:d.id,actionId:atk.id},automatic:false,loopStop:false,modelSteps:1,chosenProbability:0.95,value:0.3,elapsedMs:1};
+  },
+ };
+ const rooms=new Rooms();
+ const ai=new AIPlayers(rooms,{client:dummyQwen,ppoClient:mockPpo,ppoSearch:false,report:()=>{}});
+ t.after(()=>ai.close());
+ const seat=ai.create('u-ko-prize',gholdengo,froslass,{engine:'ppo'});
+ const r=rooms.get(seat.code);
+ r.coin=0;r.phase='battle';
+ const g2=new Game(null,()=>0.25);
+ g2.newGame(0,[gholdengo,froslass]);
+ Object.assign(g2.s,{phase:'play',turn:10,current:1,logs:[]});
+ g2.p(0).turns=5;g2.p(1).turns=5;
+ g2.p(0).active=g2.makeMon(mk('munkidoriM2c','h-munki'));
+ g2.p(0).bench=[g2.makeMon(mk('gimmighoul','h-gm'))];
+ g2.p(0).prizes=Array.from({length:6},(_,i)=>mk('metal',`hp-${i}`));
+ const grim2=g2.makeMon(mk('marnieGrimmsnarl','a-grim'));
+ grim2.energies=[mk('dark','ad1'),mk('dark','ad2')];
+ g2.p(1).active=grim2;
+ g2.p(1).bench=[g2.makeMon(mk('snorunt','a-snorunt')),g2.makeMon(mk('munkidoriCSV8','a-munki'))];
+ g2.p(1).hand=[];
+ g2.p(1).prizes=Array.from({length:6},(_,i)=>mk('dark',`ap-${i}`));
+ r.game=g2;
+ rooms.bump(r);
+
+ await until(()=>r.pending?.spec.owner===0||r.aiStatus?.state==='error',5000);
+ assert.notEqual(r.aiStatus?.state,'error','AI must not crash into error state during hidden prize fallback');
+ assert.equal(g2.p(1).prizes.length,5,'AI must successfully take 1 prize card');
+ assert.equal(r.pending?.spec.owner,0,'Match must advance cleanly to human active promotion');
  rooms.cancel(r,0);
 });

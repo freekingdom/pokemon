@@ -1632,4 +1632,97 @@ test('1-ply public opponent reply guard avoids opponent visible lethal (avoid_pu
   assert.equal(res.chosenLabel, 'retreat');
 });
 
+test('assessPublicOpponentThreat accounts for opponent public retreat (Mew ex / Balloon / paid) and does not waste Counter Catcher on free retreaters', async () => {
+  const deckJoltik = DECKS.find(d => d.id === 'preset-joltik');
+  const deckEevee = DECKS.find(d => d.id === 'preset-eevee-box');
+  const makeState = oppBench => ({
+    version: 1,
+    phase: 'play',
+    turn: 5,
+    first: 1,
+    current: 1,
+    setupDone: [true, true],
+    stadium: null,
+    winner: null,
+    reason: '',
+    logs: [],
+    players: [
+      {
+        name: '电电虫',
+        deckList: structuredClone(deckJoltik.list),
+        deckId: deckJoltik.id,
+        deck: Array.from({length: 20}, (_, i) => ({id: `0-dk-${i}`, key: 'lightning'})),
+        hand: Array.from({length: 3}, (_, i) => ({id: `0-hd-${i}`, key: 'lightning'})),
+        discard: [],
+        prizes: Array.from({length: 4}, (_, i) => ({id: `0-pr-${i}`, key: 'lightning'})), // opponent ahead on prizes (4 vs 5) -> Counter Catcher legal!
+        active: makeMon('0-hands', ['ironHands'], {
+          energies: ['lightning', 'lightning', 'grass', 'grass'],
+          tool: 'futureBooster',
+          born: 2,
+        }),
+        bench: oppBench,
+        turns: 2,
+        mulligans: 0,
+        flags: {},
+        lastKO: false,
+        lastDamageKO: false,
+      },
+      {
+        name: 'AI · 伊布box',
+        deckList: structuredClone(deckEevee.list),
+        deckId: deckEevee.id,
+        deck: Array.from({length: 20}, (_, i) => ({id: `1-dk-${i}`, key: 'water'})),
+        hand: [{id: '1-cc', key: 'catcher'}],
+        discard: [],
+        prizes: Array.from({length: 5}, (_, i) => ({id: `1-pr-${i}`, key: 'water'})),
+        active: makeMon('1-rotom', ['fanRotom'], {born: 1}), // 70 HP -> Amp You Very Much takes 2 prizes!
+        bench: [makeMon('1-eevee', ['eeveeEx'], {born: 1})],
+        turns: 3,
+        mulligans: 0,
+        flags: {},
+        lastKO: false,
+        lastDamageKO: false,
+      },
+    ],
+  });
+
+  // Case A: Opponent bench has Mew ex (0 retreat cost).
+  // Pulling Mew ex active STILL lets opponent free-retreat back into Iron Hands ex -> Amp You Very Much (2 prizes)!
+  const stateMew = makeState([makeMon('0-mew', ['mew'], {born: 1})]);
+  const afterCatcherMew = structuredClone(stateMew);
+  afterCatcherMew.players[0].active = stateMew.players[0].bench[0];
+  afterCatcherMew.players[0].bench = [stateMew.players[0].active];
+  afterCatcherMew.current = 0;
+  afterCatcherMew.turn = 6;
+  const mewThreat = await assessPublicOpponentThreat(afterCatcherMew, 1);
+  assert.equal(mewThreat.evaluated, true);
+  assert.equal(mewThreat.oppPublicPrizes, 2, 'Mew ex 0-cost retreat into Iron Hands ex must still count as 2-prize Amp threat');
+
+  // Therefore searchWithinTurn must NOT falsely override `end` to waste Counter Catcher on Mew ex!
+  const stub = makeStubPpoClient({
+    preferActionMatcher: a => a.type === 'end',
+    value: -0.6,
+  });
+  const resMew = await searchWithinTurn(stateMew, 1, stub);
+  assert.equal(resMew.overridden, false, 'Must not waste Counter Catcher pulling a 0-retreat Mew ex');
+  assert.equal(resMew.chosenLabel, 'end');
+
+  // Case B: Contrast with a genuinely trapped bench Pokemon (Bloodmoon Ursaluna ex, 3 retreat, 0 energy, no Latias/Balloon).
+  const stateTrapped = makeState([makeMon('0-ursa', ['bloodmoon'], {born: 1})]);
+  const afterCatcherTrapped = structuredClone(stateTrapped);
+  afterCatcherTrapped.players[0].active = stateTrapped.players[0].bench[0];
+  afterCatcherTrapped.players[0].bench = [stateTrapped.players[0].active];
+  afterCatcherTrapped.current = 0;
+  afterCatcherTrapped.turn = 6;
+  const trappedThreat = await assessPublicOpponentThreat(afterCatcherTrapped, 1);
+  assert.equal(trappedThreat.evaluated, true);
+  assert.equal(trappedThreat.oppPublicPrizes, 0, 'Genuinely trapped Bloodmoon Ursaluna ex cannot retreat to Iron Hands ex');
+
+  const resTrapped = await searchWithinTurn(stateTrapped, 1, stub);
+  assert.equal(resTrapped.overridden, true, 'Counter Catcher stalling a genuinely trapped target must still trigger avoid_public_opp_ko');
+  assert.equal(resTrapped.reason, 'avoid_public_opp_ko');
+  assert.equal(resTrapped.chosenLabel, 'play:catcher');
+});
+
+
 
