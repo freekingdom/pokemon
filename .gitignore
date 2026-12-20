@@ -26,5 +26,6 @@ pokemon-data/
 *.pt
 !models/ppo-stage1-best.pt
 !models/ppo-stage5-v8-u240-best.pt
+!models/ppo-stage6-all11-u500-best.pt
 *.pth
 /training.zip

@@ -270,7 +270,7 @@ test('isDeterministicAction accurately separates deterministic and stochastic ac
 });
 
 test('live u240 searchWithinTurn verifies T8 Joltik, T11/T13 SelfDestruct, stochastic safety, and room immutability', async () => {
-  const client = new PPOClient({checkpoint: DEFAULT_PPO_CHECKPOINT, deterministic: true});
+  const client = new PPOClient({checkpoint: 'models/ppo-stage5-v8-u240-best.pt', deterministic: true});
   try {
     await client.ensureReady();
     await client.openRoom('search-readonly-check');

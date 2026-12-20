@@ -11,7 +11,7 @@ import {numericChoiceValue} from './ai-policy.mjs';
 import {AIModelError,failureDiagnostics} from './ai-errors.mjs';
 
 const repoRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-export const DEFAULT_PPO_CHECKPOINT=path.resolve(repoRoot,'models/ppo-stage5-v8-u240-best.pt');
+export const DEFAULT_PPO_CHECKPOINT=path.resolve(repoRoot,'models/ppo-stage6-all11-u500-best.pt');
 export const LEGACY_STAGE1_PPO_CHECKPOINT=path.resolve(repoRoot,'models/ppo-stage1-best.pt');
 export const DEFAULT_PPO_PYTHON=path.resolve(repoRoot,'.runtime/ppo-venv/bin/python');
 
