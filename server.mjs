@@ -73,9 +73,14 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
      throttle(req,'ai-create',user.id);const [humanDeck,botDeck]=await Promise.all([collections.battleDeck(user.id,body.deckId),collections.battleDeck(user.id,body.aiDeckId)]);
      return json(ai.create(player,humanDeck,botDeck,{engine:body.aiEngine??'qwen',...(body.aiSpeed!==undefined?{speed:body.aiSpeed}:{})}),201);
     }
-    if(url.pathname==='/api/rooms/current'&&req.method==='GET')return json({room:rooms.current(player)});
+    if(url.pathname==='/api/rooms/current'&&req.method==='GET'){
+     const mode=url.searchParams.get('mode');
+     if(mode!==null)return json({room:rooms.current(player,mode)});
+     const multiplayer=rooms.current(player,'multiplayer'),aiRoom=rooms.current(player,'ai');
+     return json({rooms:{multiplayer,ai:aiRoom},room:multiplayer??aiRoom});
+    }
     if(url.pathname==='/api/rooms'&&req.method==='POST')return json(rooms.create(player),201);
-    const match=url.pathname.match(/^\/api\/rooms\/(\d{6})\/(join|state|deck|initiative|action|choice|cancel|ai-resume|ai-speed)$/);
+    const match=url.pathname.match(/^\/api\/rooms\/(\d{6})\/(join|state|deck|initiative|action|choice|cancel|ai-resume|ai-speed|ai-suspend|ai-continue)$/);
     if(!match)return json({error:'接口不存在。'},404);
     const [,code,command]=match;
     if(command==='join'&&req.method==='POST')return json(rooms.join(code,player));
@@ -89,7 +94,9 @@ export function createGameServer(rooms=new Rooms(),{publicOrigin=process.env.PUB
      return json(rooms.view(r,seat));
     }
     if(req.method!=='POST')return json({error:'请求方式无效。'},405);
-    if(command==='deck')rooms.selectDeck(r,seat,await collections.battleDeck(user.id,body.deckId??body.deck?.id));
+    if(command==='ai-suspend'||command==='ai-continue')ai.setSuspended(r,seat,command==='ai-suspend');
+    else if(r.suspended&&command!=='cancel')return json({error:'人机对战已暂停，请先继续对局。'},409);
+    else if(command==='deck')rooms.selectDeck(r,seat,await collections.battleDeck(user.id,body.deckId??body.deck?.id));
     else if(command==='initiative')rooms.initiative(r,seat,body.first);
     else if(command==='action')rooms.action(r,seat,body.action,body.revision);
     else if(command==='choice')rooms.answer(r,seat,body.id,body.answer);

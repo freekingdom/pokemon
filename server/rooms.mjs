@@ -12,26 +12,36 @@ export const actionCandidates=battleActionCandidates;
 export const projectState=(game,seat)=>visibleBattleState(game.s,seat);
 
 export class Rooms{
- constructor(){this.rooms=new Map();this.usedCodes=new Set();this.players=new Set();this.memberships=new Map();}
+ constructor(){this.rooms=new Map();this.usedCodes=new Set();this.players=new Set();this.memberships={multiplayer:new Map(),ai:new Map()};}
  identify(token){if(token&&this.players.has(token))return token;const player=secret();this.players.add(player);return player;}
- current(player){
-  const member=this.memberships.get(player),r=member&&this.rooms.get(member.code);
-  if(!r||r.phase==='cancelled'||r.game?.s.phase==='finished'){this.memberships.delete(player);return null;}
-  return {...member,token:r.tokens[member.seat],active:true,...(r.mode==='ai'?{mode:'ai'}:{})};
+ current(player,mode){
+  // Keep the legacy single-seat lookup for pre-split clients only.
+  if(mode===undefined)return this.current(player,'multiplayer')??this.current(player,'ai');
+  check(mode==='multiplayer'||mode==='ai','对战模式无效。');
+  const seats=this.memberships[mode],member=seats.get(player),r=member&&this.rooms.get(member.code);
+  if(!r||r.phase==='cancelled'||r.game?.s.phase==='finished'){seats.delete(player);return null;}
+  return {...member,token:r.tokens[member.seat],active:true,...(mode==='ai'?{mode,aiEngine:r.aiEngine,suspended:!!r.suspended}:{})};
  }
- available(player){const active=this.current(player);check(!active,`你已在房间 ${active?.code} 中，请先结束对战或由房主取消房间。`);}
- release(r){for(const player of r.players)if(this.memberships.get(player)?.code===r.code)this.memberships.delete(player);}
- create(player=this.identify()){
-  this.available(player);
+ available(player,mode='multiplayer'){
+  const active=this.current(player,mode);
+  check(!active,mode==='ai'?'你已有一局人机对战，请先继续或结束该对局。':`你已在房间 ${active?.code} 中，请先结束对战或由房主取消房间。`);
+ }
+ release(r){
+  const seats=this.memberships[r.mode];
+  for(const player of r.players)if(seats.get(player)?.code===r.code)seats.delete(player);
+ }
+ create(player=this.identify(),bot=null){
+  const mode=bot?'ai':'multiplayer';
+  this.available(player,mode);
   for(const [code,r] of this.rooms)if(Date.now()-r.touched>24*60*60*1000&&!r.busy&&(r.phase==='cancelled'||r.game?.s.phase==='finished'))this.rooms.delete(code);
   check([...this.rooms.values()].filter(r=>r.phase!=='cancelled'&&r.game?.s.phase!=='finished').length<100&&this.usedCodes.size<900000,'当前未结束的房间过多，请先结束对战或取消不用的房间。');
   let code;do{code=String(randomInt(100000,1000000));}while(this.usedCodes.has(code));this.usedCodes.add(code);
-  const room={code,players:[player,null],tokens:[secret(),null],decks:[null,null],phase:'lobby',coin:null,game:null,busy:false,pending:null,revision:0,setupRevisions:[0,0],listeners:new Set(),errors:[null,null],touched:Date.now(),actionSeq:0,activeAction:null,lastActionResult:null};
-  this.memberships.set(player,{code,seat:0});
+  const room={code,mode,players:[player,bot],tokens:[secret(),bot?secret():null],decks:[null,null],phase:'lobby',coin:null,game:null,busy:false,pending:null,revision:0,setupRevisions:[0,0],listeners:new Set(),errors:[null,null],touched:Date.now(),actionSeq:0,activeAction:null,lastActionResult:null};
+  this.memberships[mode].set(player,{code,seat:0});
   this.rooms.set(code,room);return {code,token:room.tokens[0],seat:0};
  }
  get(code){const r=this.rooms.get(String(code));check(r,'房间不存在或服务已重启，请重新创建房间。');r.touched=Date.now();return r;}
- join(code,player=this.identify()){this.available(player);const r=this.get(code);check(r.phase!=='cancelled','房主已取消这个房间，不能再加入。');check(!r.tokens[1]&&r.phase==='lobby','房间已有两位训练家，不能再加入。');r.players[1]=player;r.tokens[1]=secret();this.memberships.set(player,{code:r.code,seat:1});this.bump(r);return {code:r.code,token:r.tokens[1],seat:1};}
+ join(code,player=this.identify()){this.available(player);const r=this.get(code);check(r.phase!=='cancelled','房主已取消这个房间，不能再加入。');check(r.mode==='multiplayer'&&!r.tokens[1]&&r.phase==='lobby','房间已有两位训练家，不能再加入。');r.players[1]=player;r.tokens[1]=secret();this.memberships.multiplayer.set(player,{code:r.code,seat:1});this.bump(r);return {code:r.code,token:r.tokens[1],seat:1};}
  auth(code,token,player){const r=this.get(code),seat=token?r.tokens.indexOf(token):-1;check(seat>=0&&(!player||r.players[seat]===player),'座位凭证无效，请重新加入房间。');return {r,seat};}
  cancel(r,seat,source='human'){
   check(seat===0,'只有房主可以取消房间。');check(r.phase!=='cancelled'&&r.game?.s.phase!=='finished','房间已取消或对战已经结束。');
@@ -61,7 +71,7 @@ export class Rooms{
   return result;
  }
  view(r,seat){
-  return {code:r.code,seat,revision:r.revision,phase:r.phase,coin:r.coin,busy:r.busy,...(r.mode==='ai'?{mode:'ai',ai:structuredClone(r.aiStatus)}:{}),
+  return {code:r.code,seat,revision:r.revision,phase:r.phase,coin:r.coin,busy:r.busy,...(r.mode==='ai'?{mode:'ai',suspended:!!r.suspended,ai:structuredClone(r.aiStatus)}:{}),
    players:r.tokens.map((t,i)=>({joined:!!t,ready:!!r.decks[i],name:r.decks[i]?.name||null,...(i===seat?{deckId:r.decks[i]?.id||null}:{})})),
    state:r.phase!=='cancelled'&&r.game?projectState(r.game,seat):null,legal:this.legal(r,seat),error:r.errors[seat],
    actionRevision:r.game?.s.phase==='setup'?r.setupRevisions[seat]:r.revision,

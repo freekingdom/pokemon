@@ -8,6 +8,38 @@
 .mobile-subbar{display:none}
 .desktop-account-tools{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
 
+/* Shared hub: each mode keeps its own entry and optional resume button. */
+.hub-mode{min-width:0;display:flex;flex-direction:column}
+.hub-mode.active .hub-card{border-bottom-left-radius:0;border-bottom-right-radius:0}
+.hub-mode .hub-continue{
+ width:100%;border:1px solid #a8ecc637;border-top:0;border-radius:0 0 14px 14px;
+ background:#213d3b;color:var(--mint);display:flex;align-items:center;justify-content:space-between;
+ font-size:14px;padding:10px 16px;min-height:44px
+}
+.hub-mode .hub-continue:hover{background:#2b514a}
+@media(min-width:681px){
+ .mobile-hub{max-width:1180px;margin:0 auto;padding:clamp(24px,4vw,64px);display:grid;gap:30px}
+ .hub-hero h1{font-size:clamp(28px,3vw,40px);margin:12px 0}
+ .hub-hero p{margin:0;color:var(--muted)}
+ .hub-primary-list,.hub-tools,.hub-admin-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+ .hub-card,.hub-tile,.hub-mini-card{position:relative;display:flex;flex-direction:column;align-items:start;text-align:left;gap:12px;border-radius:14px;white-space:normal;min-width:0;padding:22px;border:1px solid #ffffff1a;background:linear-gradient(135deg,#1b2e3a,#15242e)}
+ .hub-card{width:100%;min-height:165px;flex:1;justify-content:flex-start}
+ .hub-card.featured{background:linear-gradient(135deg,#1d3d40,#152832);border-color:#a8ecc655}
+ .hub-card strong{font-size:20px}
+ .hub-copy small,.hub-tile small,.hub-mini-card small{display:block;font-size:13px;font-weight:400;color:#aec3ce;margin-top:6px;line-height:1.6}
+ .hub-arrow{position:absolute;right:20px;top:22px;color:#8da8ba;font-size:24px}
+ .mobile-hub .nav-icon{width:25px;height:25px;color:var(--mint)}
+ .hub-tile,.hub-mini-card{gap:5px;background:#15242e}
+ .hub-tile .nav-icon{margin-bottom:7px}
+ .hub-admin-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .hub-card:hover,.hub-tile:hover,.hub-mini-card:hover{border-color:#a8ecc677}
+}
+@media(min-width:681px) and (max-width:1050px){
+ .mobile-hub{padding:20px;gap:20px}
+ .hub-card,.hub-tile,.hub-mini-card{padding:14px}
+ .hub-primary-list,.hub-tools{gap:10px}
+}
+
 /* Global mobile hygiene */
 html,body{max-width:100%;overflow-x:clip}
 
@@ -19,7 +51,7 @@ html,body{max-width:100%;overflow-x:clip}
 @media(max-width:900px){
  .site-sidebar .collection-nav{
   display:grid;
-  grid-template-columns:repeat(6,minmax(0,1fr));
+  grid-template-columns:repeat(7,minmax(0,1fr));
   gap:4px;
  }
  .site-sidebar .sidebar-link{
@@ -184,20 +216,6 @@ html,body{max-width:100%;overflow-x:clip}
  .hub-hero{padding:0 2px}
  .hub-hero .eyebrow,.hub-hero p{display:none}
  .hub-hero h1{font-size:22px;margin:0;letter-spacing:.3px}
- .hub-resume{
-  width:100%;
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:12px;
-  padding:12px 14px;
-  border-radius:13px;
-  border:1px solid #ff945c66;
-  background:linear-gradient(120deg,#392924,#1d262f);
-  text-align:left;
- }
- .hub-resume strong{display:block;font-size:14px;color:#ffc49e}
- .hub-resume small{display:block;margin-top:2px;font-size:11px;color:#c9b8b0}
  .hub-primary-list{
   display:flex;
   flex-direction:column;

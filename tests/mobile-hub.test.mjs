@@ -8,7 +8,7 @@ const key='pokemon-duel-v1:one';
 const user={id:'one',username:'trainer',role:'user'};
 
 // Run the actual app entry point, login handlers and navigation without a server.
-async function browser(t,{initial=user,save,blocked=false,mobile=true}={}){
+async function browser(t,{initial=user,save,blocked=false,mobile=true,rooms={multiplayer:null,ai:null}}={}){
  const events={},listeners={},store=new Map(),calls=[];
  let account=initial;
  if(save!==undefined)store.set(key,save);
@@ -29,7 +29,7 @@ async function browser(t,{initial=user,save,blocked=false,mobile=true}={}){
   FormData:class{*[Symbol.iterator](){yield ['username','trainer'];yield ['password','test-only'];}},
   async fetch(url,opts){
    calls.push(url);
-   const routes={'/api/auth/me':{user:account},'/api/auth/login':{user},'/api/rooms/current':{room:null},
+   const routes={'/api/auth/me':{user:account},'/api/auth/login':{user},'/api/rooms/current':{rooms,room:rooms.multiplayer??rooms.ai},
     '/api/collection':{collection:{decks:[],selected:[null,null],version:1}},'/api/presets':{presets:{decks:[],revision:0}},'/api/ai/status':{}};
    if(url==='/api/recordings/practice'){
     const {id,events}=JSON.parse(opts.body);routes[url]={id,lastSeq:events.at(-1).seq};
@@ -141,8 +141,35 @@ test('a completed game is reviewable but is not offered as unfinished',async t=>
  assert.equal(f.store.get(key),JSON.stringify(game.s));
 });
 
-test('desktop with no save still starts in practice',async t=>{
+for(const mobile of [true,false])test((mobile?'phone':'desktop')+' shows all three saves and isolates the two mode pages',async t=>{
+ const rooms={multiplayer:{code:'123456',seat:0,token:'multi',active:true},ai:{mode:'ai',aiEngine:'ppo',code:'987654',seat:0,token:'ai',active:true,suspended:true}};
+ const save=JSON.stringify(new Game().newGame(1));
+ const f=await browser(t,{save,mobile,rooms});
+ const hub=()=>{
+  assert.match(f.app.innerHTML,/继续上次单人练习/);
+  assert.match(f.app.innerHTML,/房间 123456/);
+  assert.match(f.app.innerHTML,/PPO · 已暂停/);
+  assert.match(f.app.innerHTML,/继续人机对战/);
+  assert.doesNotMatch(f.app.innerHTML,/987654/);
+ };
+ hub();
+ assert.equal(f.calls.some(s=>s.includes('/state')),false);
+ await f.click('multiplayer');
+ assert.match(f.app.innerHTML,/data-cmd="restoreRoom" data-mode="multiplayer"/);
+ assert.doesNotMatch(f.app.innerHTML,/data-mode="ai"|987654/);
+ await f.back();hub();
+ await f.click('ai');
+ assert.match(f.app.innerHTML,/data-cmd="restoreRoom" data-mode="ai"/);
+ assert.doesNotMatch(f.app.innerHTML,/123456|987654/);
+ await f.click('hub');hub();
+ await f.click('home');
+ assert.match(f.app.innerHTML,/继续练习/);
+ assert.doesNotMatch(f.app.innerHTML,/restoreRoom/);
+ assert.equal(f.store.get(key),save);
+});
+
+test('desktop without saves opens the hub with no resume buttons',async t=>{
  const f=await browser(t,{mobile:false});
- assert.match(f.app.innerHTML,/练习，从这里开始/);
- assert.doesNotMatch(f.app.innerHTML,/data-cmd="resume"/);
+ assert.match(f.app.innerHTML,/mobile-hub/);
+ assert.doesNotMatch(f.app.innerHTML,/data-cmd="(?:resume|restoreRoom)"/);
 });

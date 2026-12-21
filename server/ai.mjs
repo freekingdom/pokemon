@@ -116,9 +116,9 @@ export class AIPlayers{
     throw new RuleError('PPO 模型目前仅支持「祭典乐舞」与「赛富豪」两套标准卡组，请先选择这两套卡组或切换千问／规则策略。');
    }
   }
-  const seat=this.rooms.create(player),r=this.rooms.get(seat.code);
+  const seat=this.rooms.create(player,'ai:'+randomUUID()),r=this.rooms.get(seat.code);
   try{
-   this.rooms.join(r.code,'ai:'+randomUUID());r.mode='ai';r.aiEngine=selectedEngine;
+   r.aiEngine=selectedEngine;
    r.aiStatus={state:'waiting',message:'等待开始',model:this.engineModel(selectedEngine),engine:selectedEngine,engineLabel:ENGINE_LABELS[selectedEngine],speed:selectedSpeed,speedLabel:AI_SPEED_CONFIG[selectedSpeed].label,lastAction:''};
    this.rooms.selectDeck(r,0,humanDeck);this.rooms.selectDeck(r,1,{...botDeck,name:('AI · '+botDeck.name).slice(0,80)});
    const e={
@@ -166,7 +166,7 @@ export class AIPlayers{
   if(e.ppoContext)e.ppoContext=null;
   if(e.ppoSearchPlan)e.ppoSearchPlan=null;
  }
- needed(e){if(e.paused)return false;const r=e.r,s=r.game?.s;return r.phase==='initiative'&&r.coin===e.seat||r.pending?.spec.owner===e.seat||!r.busy&&s&&(s.phase==='setup'&&!s.setupDone[e.seat]||s.phase==='play'&&s.current===e.seat);}
+ needed(e){if(e.paused||e.r.suspended)return false;const r=e.r,s=r.game?.s;return r.phase==='initiative'&&r.coin===e.seat||r.pending?.spec.owner===e.seat||!r.busy&&s&&(s.phase==='setup'&&!s.setupDone[e.seat]||s.phase==='play'&&s.current===e.seat);}
  stepDelay(e){
   const cfg=AI_SPEED_CONFIG[e.speed]||AI_SPEED_CONFIG.fast;
   const target=(e.r.game?.s.phase==='setup'||e.r.pending?.spec.owner===e.seat)?cfg.choiceMs:cfg.actionMs;
@@ -202,6 +202,18 @@ export class AIPlayers{
   if(e.delayTimer){clearTimeout(e.delayTimer);e.delayTimer=null;}
   this.rooms.bump(r);
   this.schedule(e);
+ }
+ // Navigation pauses are independent of the setup-loop guard and PPO episode.
+ setSuspended(r,seat,suspended){
+  const e=this.entries.get(r.code);
+  if(seat!==0||r.mode!=='ai'||!e||this.terminal(e))throw new RuleError('没有可切换的人机对局。');
+  if(!!r.suspended===suspended)return;
+  r.suspended=suspended;
+  if(suspended){
+   clearTimeout(e.delayTimer);e.delayTimer=null;
+   clearImmediate(e.queued);e.queued=null;
+  }
+  this.rooms.bump(r);
  }
  resume(r,seat){
   const e=this.entries.get(r.code);
@@ -290,7 +302,7 @@ export class AIPlayers{
  }
  discarded(decision,step,reason){try{this.reportDiscard({callId:decision.metrics?.callId,...(decision.metrics?.engine?{engine:decision.metrics.engine}:{}),step,reason});}catch{/* Diagnostics must not affect a later decision. */}}
  async pump(e){
-  if(this.terminal(e)||e.running)return;e.running=true;const r=e.r,seat=e.seat;
+  if(this.terminal(e)||e.r.suspended||e.running)return;e.running=true;const r=e.r,seat=e.seat;
   try{
    if(r.phase==='initiative'){
     if(r.coin!==seat)return;
@@ -300,7 +312,7 @@ export class AIPlayers{
      const decision=e.engine==='ppo'
       ?{value:{actionId:'first'},source:'规则确认',reason:'PPO 模型不参与先后攻投币'}
       :{value:{actionId:'first'},source:'规则策略'};
-     if(this.terminal(e)||r.phase!=='initiative'||r.revision!==revision)return;
+     if(this.terminal(e)||r.suspended||r.phase!=='initiative'||r.revision!==revision)return;
      this.rooms.initiative(r,seat,seat,this.journalSource(decision.source));
      e.lastStepAt=this.now();
      this.record(e,decision,'选择先攻');
@@ -311,7 +323,7 @@ export class AIPlayers{
     const candidates=[{id:'first',description:'选择先攻'},{id:'second',description:'选择后攻'}],schema={type:'object',properties:{actionId:{type:'string',enum:['first','second']}},required:['actionId'],additionalProperties:false};
     const obs={phase:'initiative',seat,decisionTask:decisionTask('initiative'),phaseRules:phaseRules('initiative'),ownDeck:ownDeckInfo(r.decks[seat]),opponentDeckName:r.decks[1-seat].name,candidates};
     const decision=await this.decision(e,obs,schema,()=>({actionId:'first'}),x=>x&&['first','second'].includes(x.actionId));
-    if(this.terminal(e)||r.phase!=='initiative'||r.revision!==revision)return;this.rememberPlan(e,decision);const first=decision.value.actionId==='first'?seat:1-seat,label=decision.value.actionId==='first'?'选择先攻':'选择后攻';this.rooms.initiative(r,seat,first,this.journalSource(decision.source));e.lastStepAt=this.now();e.history.settle(e.history.action(obs,{type:'initiative',first},label,decision),'completed');this.record(e,decision,label);this.rooms.bump(r);return;
+    if(this.terminal(e)||r.suspended||r.phase!=='initiative'||r.revision!==revision)return;this.rememberPlan(e,decision);const first=decision.value.actionId==='first'?seat:1-seat,label=decision.value.actionId==='first'?'选择先攻':'选择后攻';this.rooms.initiative(r,seat,first,this.journalSource(decision.source));e.lastStepAt=this.now();e.history.settle(e.history.action(obs,{type:'initiative',first},label,decision),'completed');this.record(e,decision,label);this.rooms.bump(r);return;
    }
    if(!r.game)return;
    const turn=`${r.game.s.phase}:${r.game.s.turn}`;if(e.turn!==turn){e.turn=turn;e.count=0;e.blocked.clear();}
@@ -375,7 +387,7 @@ export class AIPlayers{
      if(!decision){
       decision=await this.ppoDecision(e,packet,fallback,validate);
      }
-     if(this.terminal(e)||r.pending!==pending){
+     if(this.terminal(e)||r.suspended||r.pending!==pending){
       if(decision.proposalId)this.ppoClient?.rollback?.(r.code,decision.proposalId);
       this.discarded(decision,'choice','pending_changed');
       return;
@@ -391,7 +403,7 @@ export class AIPlayers{
         knownDeckTop:r.game.deckKnowledge.facts(seat),
         signal:e.controller.signal,
        });
-       if(this.terminal(e)||r.pending!==pending){
+       if(this.terminal(e)||r.suspended||r.pending!==pending){
         if(decision.proposalId)this.ppoClient?.rollback?.(r.code,decision.proposalId);
         this.discarded(decision,'choice','pending_changed');
         return;
@@ -417,6 +429,11 @@ export class AIPlayers{
        if(e.controller.signal.aborted){
         if(decision.proposalId)this.ppoClient?.rollback?.(r.code,decision.proposalId);
         throw err;
+       }
+       if(this.terminal(e)||r.suspended||r.pending!==pending){
+        if(decision.proposalId)this.ppoClient?.rollback?.(r.code,decision.proposalId);
+        this.discarded(decision,'choice','pending_changed');
+        return;
        }
        console.warn('[PPO补位搜索回退]',err?.message||err);
       }
@@ -458,7 +475,7 @@ export class AIPlayers{
     if(e.engine==='fallback'){
      this.status(e,'thinking','规则策略正在选择目标…');
      const decision=spec.max===0?{value:{ids:[]},source:'规则确认',reason:'无需选择的确认步骤'}:{value:fallback(),source:'规则策略'};
-     if(this.terminal(e)||r.pending!==pending)return;
+     if(this.terminal(e)||r.suspended||r.pending!==pending)return;
      this.record(e,decision,'完成效果选择（不公开私有选项）');
      this.rooms.answer(r,seat,wire.id,decision.value.ids.map(id=>aliases.get(id)),this.journalSource(decision.source));
      e.lastStepAt=this.now();
@@ -470,7 +487,7 @@ export class AIPlayers{
     const obs={...observation(r,seat,spec,context),decisionTask:decisionTask('effect_choice'),allowedOperations:operations};
     const validate=x=>x&&((x.operation===undefined||x.operation==='select')?validAnswer(spec,x.ids):operations.includes(x.operation)&&Array.isArray(x.ids)&&x.ids.length===0);
     const decision=spec.max===0?{value:{ids:[]},source:'规则确认',reason:'无需选择的确认步骤'}:await this.decision(e,obs,schema,fallback,validate);
-    if(this.terminal(e)||r.pending!==pending)return;
+    if(this.terminal(e)||r.suspended||r.pending!==pending)return;
     this.rememberPlan(e,decision);const result=decision.value;if(result.operation==='cancel')e.cancelDecision=decision;else this.record(e,decision,result.operation==='back'?'返回上一步选择':'完成效果选择（不公开私有选项）');
     this.rooms.answer(r,seat,wire.id,result.operation==='cancel'?null:result.operation==='back'?'back':result.ids.map(id=>aliases.get(id)),this.journalSource(decision.source));e.lastStepAt=this.now();e.history.choice(obs,result,decision);return;
    }
@@ -498,7 +515,7 @@ export class AIPlayers{
     this.status(e,this.fallbackActive(e)?'fallback':'thinking',this.fallbackActive(e)?'PPO 短暂回退，规则策略继续中':'PPO 正在思考…');
     if(phase!=='setup')revision=r.revision;
     const decision=await this.ppoDecision(e,packet,()=>({decisionId,...fallback()}),x=>x&&x.decisionId===decisionId&&candidates.some(c=>c.id===x.actionId));
-    const stale=this.terminal(e)?'battle_ended':r.game!==game?'game_replaced':r.phase!=='battle'||game.s.phase!==phase?'phase_changed':r.busy||r.pending?'effect_pending':phase==='setup'?(game.s.setupDone[seat]?'already_ready':r.setupRevisions[seat]!==revision?'own_setup_changed':null):r.revision!==revision?'room_revision_changed':null;
+    const stale=this.terminal(e)?'battle_ended':r.suspended?'suspended':r.game!==game?'game_replaced':r.phase!=='battle'||game.s.phase!==phase?'phase_changed':r.busy||r.pending?'effect_pending':phase==='setup'?(game.s.setupDone[seat]?'already_ready':r.setupRevisions[seat]!==revision?'own_setup_changed':null):r.revision!==revision?'room_revision_changed':null;
     if(stale){
      if(decision.proposalId)this.ppoClient?.rollback?.(r.code,decision.proposalId);
      this.discarded(decision,'action',stale);
@@ -516,7 +533,7 @@ export class AIPlayers{
        signal:e.controller.signal,
        ...(this.ppoSearchOptions||{}),
       });
-      const staleAfterSearch=this.terminal(e)?'battle_ended':r.game!==game?'game_replaced':r.phase!=='battle'||game.s.phase!==phase?'phase_changed':r.busy||r.pending?'effect_pending':r.revision!==revision?'room_revision_changed':null;
+      const staleAfterSearch=this.terminal(e)?'battle_ended':r.suspended?'suspended':r.game!==game?'game_replaced':r.phase!=='battle'||game.s.phase!==phase?'phase_changed':r.busy||r.pending?'effect_pending':r.revision!==revision?'room_revision_changed':null;
       if(staleAfterSearch){
        if(decision.proposalId)this.ppoClient?.rollback?.(r.code,decision.proposalId);
        this.discarded(decision,'action',staleAfterSearch);
@@ -558,7 +575,12 @@ export class AIPlayers{
        if(decision.proposalId)this.ppoClient?.rollback?.(r.code,decision.proposalId);
        throw err;
       }
-      // Search failure must never break PPO gameplay; seamlessly continue with raw PPO decision.
+      // Only fall back to the policy if the turn is still current after the failed search.
+      if(this.terminal(e)||r.suspended||r.game!==game||r.busy||r.pending||r.revision!==revision){
+       if(decision.proposalId)this.ppoClient?.rollback?.(r.code,decision.proposalId);
+       this.discarded(decision,'action','room_changed');
+       return;
+      }
       console.warn('[PPO战术搜索回退]',err?.message||err);
      }
     }
@@ -600,7 +622,7 @@ export class AIPlayers{
    this.status(e,this.fallbackActive(e)?'fallback':'thinking',this.fallbackActive(e)?'模型短暂回退，AI 使用规则策略继续':review?'AI 检测到重复摆放，正在重新审视开局…':'AI 正在思考…');
    if(phase!=='setup')revision=r.revision;
    const decision=await this.decision(e,obs,schema,fallback,x=>x&&candidates.some(c=>c.id===x.actionId));
-   const stale=this.terminal(e)?'battle_ended':r.game!==game?'game_replaced':r.phase!=='battle'||game.s.phase!==phase?'phase_changed':r.busy||r.pending?'effect_pending':phase==='setup'?(game.s.setupDone[seat]?'already_ready':r.setupRevisions[seat]!==revision?'own_setup_changed':null):r.revision!==revision?'room_revision_changed':null;
+   const stale=this.terminal(e)?'battle_ended':r.suspended?'suspended':r.game!==game?'game_replaced':r.phase!=='battle'||game.s.phase!==phase?'phase_changed':r.busy||r.pending?'effect_pending':phase==='setup'?(game.s.setupDone[seat]?'already_ready':r.setupRevisions[seat]!==revision?'own_setup_changed':null):r.revision!==revision?'room_revision_changed':null;
    if(stale){this.discarded(decision,'action',stale);return;}
    this.rememberPlan(e,decision);
    const chosen=candidates.find(c=>c.id===decision.value.actionId),action=decision.source==='规则回退'?decision.value.fallbackAction:chosen.action;
@@ -622,7 +644,7 @@ export class AIPlayers{
    this.flushPpoResults(e);
    if(this.terminal(e))this.stop(e);
    else if(this.needed(e))this.schedule(e);
-   else if(!e.paused){
+   else if(!e.paused&&!r.suspended){
     e.lastStepAt=0;
     const suffix=e.lastActionText?`（AI 上一步：${e.lastActionText}）`:'';
     this.status(e,this.fallbackActive(e)?'fallback':'waiting',this.fallbackActive(e)?'模型短暂回退，下一回合重新尝试':`等待你的操作${suffix}`);

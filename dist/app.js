@@ -13,8 +13,8 @@ const $=s=>document.querySelector(s),app=$('#app'),root=$('#modal-root');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const storage={getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)};
 let currentUser=null;
-let collection={version:1,decks:[],selected:[null,null]},sharedPresets={decks:[],revision:0},collectionSaving=false,screen='home',preferredMode=null;
-const MODE_KEY='pokemon-duel-mode';
+let collection={version:1,decks:[],selected:[null,null]},sharedPresets={decks:[],revision:0},collectionSaving=false,screen='hub';
+
 const isMobileViewport=()=>typeof window!=='undefined'&&window.matchMedia('(max-width: 680px)').matches;
 let restoringHistory=false;
 function syncHistory(view){
@@ -26,9 +26,9 @@ function syncHistory(view){
   else history.pushState({view},'');
  }catch{}
 }
-try{preferredMode=sessionStorage.getItem(MODE_KEY);if(['hub','multiplayer','ai'].includes(preferredMode))screen=preferredMode;}catch{}
-if(!preferredMode&&isMobileViewport())screen='hub';
-function setMode(mode){screen=mode;preferredMode=mode;try{sessionStorage.setItem(MODE_KEY,mode);}catch{}}
+
+
+function setMode(mode){screen=mode;}
 async function accountRequest(route,body,signal){const response=await fetch('/api/'+route,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},cache:'no-store',signal,...(body===undefined?{}:{body:JSON.stringify(body)})});let data;try{data=await response.json();}catch{throw Error('无法读取账号卡组，请更新并重启服务。');}if(!response.ok){const e=new Error(data.error||'卡组操作未完成。');e.status=response.status;e.code=data.code;e.expectedSeq=data.expectedSeq;throw e;}return data;}
 async function refreshCollection(){const id=currentUser?.id,data=await accountRequest('collection');if(!id||id!==currentUser?.id)throw Error('登录账号已变化，请重新打开我的卡组。');collection=data.collection;return collection;}
 async function refreshPresets(){const id=currentUser?.id,data=await accountRequest('presets');if(!id||id!==currentUser?.id)throw Error('登录账号已变化。');sharedPresets=data.presets;return sharedPresets;}
@@ -74,8 +74,12 @@ function updateTurnNotice(view){
 }
 const roomClient=new RoomClient({onView:receiveRoom,onStatus:roomConnection,onMembership:roomMembershipChanged,onUnauthorized:message=>authUI.signedOut(message||'登录已失效，请重新登录。')});
 const roomActionKey=a=>`${a.type}:${a.id??''}:${a.index??''}`;
-function roomMembershipChanged(){if(!currentUser)return;if(!online&&!game.s&&['multiplayer','ai'].includes(screen))landing();}
-function roomEntry(){const active=roomClient.occupied?roomClient.saved():null;return `<section class="rooms-entry"><div class="eyebrow">TWO BROWSERS · PRIVATE HANDS</div><h2>${active?'你已有一个未结束的房间':'创建或加入房间'}</h2><p>${active?`房间 ${esc(active.code)} 尚未结束。请返回原房间，结束对战或由房主取消房间后再开始新房间。`:'只需启动一次服务。两个浏览器打开当前地址，各自选择卡组，手牌仅自己可见。'}</p><div class="room-actions"><button class="primary" data-cmd="createRoom" ${active?'disabled':''}>创建房间</button><input id="join-room-code" aria-label="6位房间号" placeholder="6位房间号" inputmode="numeric" maxlength="6" ${active?'disabled':''}><button data-cmd="joinRoom" ${active?'disabled':''}>加入房间</button>${roomClient.saved()?'<button class="quiet" data-cmd="restoreRoom">返回我的房间</button>':''}</div></section>`;}
+function roomMembershipChanged(modes){
+ if(screen!=='hub'&&!modes.includes(screen))return;
+ if(currentUser&&!online&&!game.s&&['hub','multiplayer','ai'].includes(screen)&&app.querySelector('.mobile-hub,.multiplayer-page,.ai-page'))landing();
+}
+function refreshRooms(){return roomClient.suspending.then(()=>roomClient.current()).catch(error=>{if(error.status!==401)toast('暂时无法同步对战状态，请联网后重试。');});}
+function roomEntry(){const active=roomClient.saved('multiplayer');return `<section class="rooms-entry"><div class="eyebrow">TWO BROWSERS · PRIVATE HANDS</div><h2>${active?'你已有一个未结束的房间':'创建或加入房间'}</h2><p>${active?`房间 ${esc(active.code)} 尚未结束。请返回原房间，结束对战或由房主取消房间后再开始新房间。`:'只需启动一次服务。两个浏览器打开当前地址，各自选择卡组，手牌仅自己可见。'}</p><div class="room-actions"><button class="primary" data-cmd="createRoom" ${active?'disabled':''}>创建房间</button><input id="join-room-code" aria-label="6位房间号" placeholder="6位房间号" inputmode="numeric" maxlength="6" ${active?'disabled':''}><button data-cmd="joinRoom" ${active?'disabled':''}>加入房间</button>${active?'<button class="quiet" data-cmd="restoreRoom" data-mode="multiplayer">返回我的房间</button>':''}</div></section>`;}
 
 function roomConnection(connected,error=''){
  const changed=roomWasConnected!==connected;roomWasConnected=connected;if(changed&&online&&game.s)render();
@@ -92,7 +96,7 @@ function roomBanner(){
  const speedControls=online.mode==='ai'&&online.seat===0&&s?.phase!=='finished'
   ?`<span class="ai-speed-bar" role="group" aria-label="AI 出牌速度"><small>速度</small>${AI_SPEED_OPTIONS.map(opt=>`<button type="button" class="quiet small ${activeSpeed===opt.id?'active':''}" data-cmd="setRoomAISpeed" data-speed="${opt.id}" aria-pressed="${activeSpeed===opt.id}" ${roomClient.connected?'':'disabled'}>${esc(opt.label)}</button>`).join('')}</span>`
   :'';
- bar.innerHTML=`<span>${online.mode==='ai'?'人机对战':'房间'} <b>${esc(online.code)}</b>${esc(aiTag)} · 我是 ${online.seat?'B':'A'} 方 <small data-connection>${roomClient.connected?'已连接 · 服务端同步中':'连接中断 · 正在重连'}</small></span><span class="room-status-mid">${esc(status)}${online.mode==='ai'&&!paused?`<small class="ai-progress" role="status">${esc(v?.ai?.message||'AI 正在准备对局')}</small>`:''}</span><span class="room-status-tools">${speedControls}${online.seat===0&&s&&s.phase!=='finished'?`<button class="quiet small danger" data-cmd="cancelRoom">${online.mode==='ai'?'结束人机对战':'取消房间'}</button>`:''}</span>${paused?`<section class="ai-loop-notice" role="alert"><div><strong>AI 已暂停思考</strong><p>${esc(v.ai.message)}</p></div>${online.seat===0&&v.ai.canResume?`<button class="primary small" data-cmd="resumeAI" ${roomClient.connected?'':'disabled'}>让 AI 重新思考</button>`:''}</section>`:''}`;
+ bar.innerHTML=`<span>${online.mode==='ai'?'人机对战':`房间 <b>${esc(online.code)}</b>`}${esc(aiTag)} · 我是 ${online.seat?'B':'A'} 方 <small data-connection>${roomClient.connected?'已连接 · 服务端同步中':'连接中断 · 正在重连'}</small></span><span class="room-status-mid">${esc(status)}${online.mode==='ai'&&!paused?`<small class="ai-progress" role="status">${esc(v?.ai?.message||'AI 正在准备对局')}</small>`:''}</span><span class="room-status-tools">${speedControls}${online.seat===0&&s&&s.phase!=='finished'?`<button class="quiet small danger" data-cmd="cancelRoom">${online.mode==='ai'?'结束人机对战':'取消房间'}</button>`:''}</span>${paused?`<section class="ai-loop-notice" role="alert"><div><strong>AI 已暂停思考</strong><p>${esc(v.ai.message)}</p></div>${online.seat===0&&v.ai.canResume?`<button class="primary small" data-cmd="resumeAI" ${roomClient.connected?'':'disabled'}>让 AI 重新思考</button>`:''}</section>`:''}`;
  app.querySelector('header')?.after(bar);
 }
 
@@ -100,13 +104,24 @@ function roomLobby(){
  if(online?.mode==='ai'){aiLobby();return;}
  setMode('multiplayer');
  const v=roomView,seat=online.seat,valid=collection.decks.filter(d=>validateDeck(d).valid);
- app.innerHTML=header()+`<main class="room-lobby"><div class="eyebrow">LOCAL ROOM · 双浏览器对战</div><h1>把房间号告诉另一位训练家</h1><div class="room-code">${esc(online.code)}</div><p class="room-hint">另一浏览器打开 <b>${esc(location.origin)}</b>，输入上面的6位房间号。你是 ${seat?'B':'A'} 方，双方只能选择各自账号「我的卡组」中的卡组。</p><div class="room-seats">${[0,1].map(i=>`<section class="room-seat ${i===seat?'mine':''}"><div class="eyebrow">PLAYER ${i?'B':'A'} ${i===seat?'· 你的座位':''}</div><h2>${v?.players[i].joined?'训练家已加入':'等待训练家加入'}</h2><p>${v?.players[i].ready?'已就绪 · '+esc(v.players[i].name):'尚未确认卡组'}</p>${i===seat&&(!v||v.phase==='lobby')?`<label>选择我的卡组<select id="room-deck">${valid.map(d=>`<option value="${esc(d.id)}" ${d.id===(v?.players[seat].deckId||collection.selected[seat])?'selected':''}>${esc(d.name)}</option>`).join('')}</select></label><button class="primary" data-cmd="roomDeck" ${valid.length?'':'disabled'}>${v?.players[i].ready?'更新我的卡组':'确认卡组并就绪'}</button>`:''}</section>`).join('')}</div>${v?.phase==='initiative'?`<section class="rooms-entry"><h2>投币结果：${v.coin?'B':'A'} 方获得先后攻选择权</h2>${v.coin===seat?'<p>请选择先攻或后攻。</p><div class="room-actions"><button class="primary" data-cmd="roomFirst" data-first="self">选择先攻</button><button data-cmd="roomFirst" data-first="opponent">选择后攻</button></div>':'<p>等待对方选择先后攻，随后双方可同时摆放起手宝可梦。</p>'}</section>`:'<p class="room-hint">双方确认卡组后自动投币。仅可使用各自账号「我的卡组」中的卡组。预组卡需先加入个人卡组，之后独立编辑与对战。</p>'}<div class="room-actions"><button class="quiet" data-cmd="roomHome">回到双人对战</button>${seat===0?'<button class="danger" data-cmd="cancelRoom">取消房间</button>':''}</div><p class="room-hint">刷新本标签页可重新连接原座位。房间暂存在服务进程中，停止服务后会清空。</p></main>`;
+ app.innerHTML=header()+`<main class="room-lobby"><div class="eyebrow">LOCAL ROOM · 双浏览器对战</div><h1>把房间号告诉另一位训练家</h1><div class="room-code">${esc(online.code)}</div><p class="room-hint">另一浏览器打开 <b>${esc(location.origin)}</b>，输入上面的6位房间号。你是 ${seat?'B':'A'} 方，双方只能选择各自账号「我的卡组」中的卡组。</p><div class="room-seats">${[0,1].map(i=>`<section class="room-seat ${i===seat?'mine':''}"><div class="eyebrow">PLAYER ${i?'B':'A'} ${i===seat?'· 你的座位':''}</div><h2>${v?.players[i].joined?'训练家已加入':'等待训练家加入'}</h2><p>${v?.players[i].ready?'已就绪 · '+esc(v.players[i].name):'尚未确认卡组'}</p>${i===seat&&(!v||v.phase==='lobby')?`<label>选择我的卡组<select id="room-deck">${valid.map(d=>`<option value="${esc(d.id)}" ${d.id===(v?.players[seat].deckId||collection.selected[seat])?'selected':''}>${esc(d.name)}</option>`).join('')}</select></label><button class="primary" data-cmd="roomDeck" ${valid.length?'':'disabled'}>${v?.players[i].ready?'更新我的卡组':'确认卡组并就绪'}</button>`:''}</section>`).join('')}</div>${v?.phase==='initiative'?`<section class="rooms-entry"><h2>投币结果：${v.coin?'B':'A'} 方获得先后攻选择权</h2>${v.coin===seat?'<p>请选择先攻或后攻。</p><div class="room-actions"><button class="primary" data-cmd="roomFirst" data-first="self">选择先攻</button><button data-cmd="roomFirst" data-first="opponent">选择后攻</button></div>':'<p>等待对方选择先后攻，随后双方可同时摆放起手宝可梦。</p>'}</section>`:'<p class="room-hint">双方确认卡组后自动投币。仅可使用各自账号「我的卡组」中的卡组。预组卡需先加入个人卡组，之后独立编辑与对战。</p>'}<div class="room-actions"><button class="quiet" data-cmd="roomHome">回到双人对战</button>${seat===0?'<button class="danger" data-cmd="cancelRoom">取消房间</button>':''}</div><p class="room-hint">可在大厅的双人对战入口返回原座位。房间暂存在服务进程中，停止服务后会清空。</p></main>`;
  roomBanner();
 }
-function roomHome(){const mode=online?.mode==='ai'||roomView?.mode==='ai'?'ai':'multiplayer';clearTurnNotice();roomTurnTracker.reset();setMode(mode);roomClient.stop();online=null;roomView=null;roomChoiceId=null;pendingChoice=null;root.innerHTML='';game=new Game();selected=null;actionRunning=false;document.body.dataset.private='false';landing();}
-function battleHome(){if(isMobileViewport())setMode('hub');if(online){roomHome();return;}root.innerHTML='';game=new Game();selected=null;landing();}
+function leaveRoom(){
+ clearTurnNotice();roomTurnTracker.reset();roomClient.leave(toast);
+ online=null;roomView=null;roomChoiceId=null;roomErrorId=null;pendingChoice=null;
+ root.innerHTML='';game=new Game();selected=null;actionRunning=false;document.body.dataset.private='false';
+}
+function roomHome(mode=online?.mode==='ai'?'ai':'multiplayer'){
+ leaveRoom();setMode(mode);landing();refreshRooms();
+}
+function battleHome(){
+ if(online){roomHome('hub');return;}
+ root.innerHTML='';game=new Game();selected=null;setMode('hub');landing();refreshRooms();
+}
 function receiveRoom(view){
  if(!currentUser)return;
+ if(view.phase!=='cancelled'&&view.mode==='ai'&&view.suspended){roomClient.stop();roomHome('hub');return;}
  if(view.phase==='cancelled'){roomClient.forget(view.code);roomHome();toast('对局已取消，可以重新开始。');return;}
  const previousChoice=roomChoiceId;const finishedNow=view.state?.phase==='finished'&&game.s?.phase!=='finished';if(finishedNow){pendingChoice=null;root.innerHTML='';}
  setMode(view.mode==='ai'?'ai':'multiplayer');online={...roomClient.credentials,...(view.mode==='ai'?{mode:'ai'}:{})};roomView=view;viewOwner=online.seat;document.body.dataset.private='false';
@@ -115,8 +130,8 @@ function receiveRoom(view){
  if(!view.state){updateTurnNotice(view);game=new Game();roomLobby();return;}
  game=new Game(view.state);render();
  if(view.choice&&view.choice.id!==roomChoiceId){
-  roomChoiceId=view.choice.id;const id=roomChoiceId;
-  choose(view.choice).then(answer=>roomClient.answer(id,answer===CHOICE_BACK?'back':answer)).catch(e=>{toast(e.message);roomChoiceId=null;const seat=roomClient.credentials;if(seat)roomClient.connect(seat);});
+  roomChoiceId=view.choice.id;const id=roomChoiceId,generation=roomClient.generation;
+  choose(view.choice).then(answer=>generation===roomClient.generation&&roomClient.answer(id,answer===CHOICE_BACK?'back':answer)).catch(e=>{if(generation!==roomClient.generation)return;toast(e.message);roomChoiceId=null;const seat=roomClient.credentials;if(seat)roomClient.connect(seat);});
  }
  updateTurnNotice(view);
 }
@@ -133,8 +148,8 @@ function cardHTML(card,{mon=null,hidden=false,click='',extra='',labelSuffix='',l
  return `<button class="card ${c.textOnly?'rules-face ':''}${c.kind==='pokemon'?type:c.kind==='energy'?'energy '+type:'trainer'} ${extra}" ${click} title="${esc(title)}" aria-label="${esc(title)}"><span class="card-head"><span class="card-name">${esc(c.name)}</span>${c.hp?`<span class="card-hp">${mon?Math.max(0,maxHp-mon.damage):maxHp}<small>HP</small></span>`:''}</span><span class="card-art">${art}</span><span class="card-kind">${c.kind==='pokemon'?(c.stage?c.stage+'阶进化':'基础宝可梦'):KIND[c.kind]} ${c.ex?'· ex':''}${c.ace?' · ACE SPEC':''}</span>${mon?.damage?`<span class="damage-badge">−${mon.damage}</span>`:''}${mon?.status||mon?.burned||mon?.poisoned?`<span class="chip">${[mon.status?({confused:'混乱',asleep:'睡眠',paralyzed:'麻痹'}[mon.status]||mon.status):'',mon.burned?'灼伤':'',mon.poisoned?'中毒':''].filter(Boolean).join(' · ')}</span>`:''}${mon?`<span class="attachments">${mon.energies.map(e=>attachedEnergyHTML(mon,e)).join('')}${mon.tool?'<span class="energy-dot" title="'+esc(def(mon.tool).name)+'">✦</span>':''}</span><span class="hpbar"><i style="width:${Math.max(0,100*(maxHp-mon.damage)/maxHp)}%"></i></span>`:`<span class="card-foot">${c.kind==='pokemon'?c.ability?'特性 · '+c.ability.name:c.attacks[0]?.name:c.kind==='energy'?TYPES[c.energy]+'能量':c.ace?'ACE SPEC':'TRAINER'}</span>`}</button>`;
 }
 function accountTools(){if(!currentUser)return '';const adminBtns=currentUser.role==='admin'?'<button class="quiet small" data-auth="admin">用户管理</button><button class="quiet small" data-auth="battles">对战记录</button>':'';const authBtns=`${adminBtns}<button class="quiet small" data-auth="password">修改密码</button><button class="quiet small" data-auth="logout">退出登录</button>`;return `<div class="account-tools"><span class="account-name desktop-account-item" title="${esc(currentUser.username)}">${esc(currentUser.username)}</span>${!game.s?`<span class="desktop-account-tools">${authBtns}</span><details class="mobile-account-menu"><summary aria-label="账号菜单"><span>${esc(currentUser.username)}</span><span class="caret" aria-hidden="true">▾</span></summary><div class="mobile-account-dropdown">${authBtns}</div></details>`:`<span class="account-name mobile-only-name" title="${esc(currentUser.username)}">${esc(currentUser.username)}</span>`}</div>`;}
-const navIcons={ai:'<rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 3v4M8 12h.01M16 12h.01M8 16h8"/>',home:'<path d="m9 6 9 6-9 6Z"/><circle cx="12" cy="12" r="10"/>',multiplayer:'<circle cx="9" cy="8" r="3"/><path d="M3 21v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 4v2"/>',catalog:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',myDecks:'<rect x="7" y="7" width="14" height="14" rx="2"/><path d="M17 3H5a2 2 0 0 0-2 2v12m8-6h6m-6 4h6"/>',rules:'<path d="M12 5C9 3 5 3 2 4v16c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Zm0 0v16"/>'};
-function siteSidebar(active){return `<aside class="site-sidebar" aria-label="功能导航"><div class="sidebar-label">对战空间</div><nav class="collection-nav" aria-label="主导航">${[['home','练习'],['multiplayer','双人对战'],['ai','人机对战'],['catalog','卡牌商场'],['myDecks','我的卡组'],['rules','规则说明']].map(([cmd,label])=>`<button class="sidebar-link ${active===cmd?'active':''}" data-cmd="${cmd}" ${active===cmd?'aria-current="page"':''}><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${navIcons[cmd]}</svg><span>${label}</span></button>`).join('')}</nav><div class="sidebar-footer"><span class="sidebar-dot"></span>简中卡牌 · 手动对战</div></aside>`;}
+const navIcons={hub:'<path d="M3 10 12 3l9 7v11h-6v-7H9v7H3z"/>',ai:'<rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 3v4M8 12h.01M16 12h.01M8 16h8"/>',home:'<path d="m9 6 9 6-9 6Z"/><circle cx="12" cy="12" r="10"/>',multiplayer:'<circle cx="9" cy="8" r="3"/><path d="M3 21v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 4v2"/>',catalog:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',myDecks:'<rect x="7" y="7" width="14" height="14" rx="2"/><path d="M17 3H5a2 2 0 0 0-2 2v12m8-6h6m-6 4h6"/>',rules:'<path d="M12 5C9 3 5 3 2 4v16c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Zm0 0v16"/>'};
+function siteSidebar(active){return `<aside class="site-sidebar" aria-label="功能导航"><div class="sidebar-label">对战空间</div><nav class="collection-nav" aria-label="主导航">${[['hub','对战大厅'],['home','练习'],['multiplayer','双人对战'],['ai','人机对战'],['catalog','卡牌商场'],['myDecks','我的卡组'],['rules','规则说明']].map(([cmd,label])=>`<button class="sidebar-link ${active===cmd?'active':''}" data-cmd="${cmd}" ${active===cmd?'aria-current="page"':''}><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${navIcons[cmd]}</svg><span>${label}</span></button>`).join('')}</nav><div class="sidebar-footer"><span class="sidebar-dot"></span>简中卡牌 · 手动对战</div></aside>`;}
 function header(){const active=online?.mode==='ai'?'ai':online?'multiplayer':screen;const pageNames={home:'单人练习',multiplayer:'双人对战',ai:'人机对战',catalog:'卡牌商场',myDecks:'我的卡组',battleRecords:'对战记录',admin:'用户管理',password:'账号设置'};const subTitle=online?(online.mode==='ai'?'人机房间':'联机房间'):(pageNames[active]||'');return `<header class="site-header${game.s?' battle-header':''}"><div class="brand"${!game.s?' data-cmd="hub"':''}><span class="ball"></span><div><strong>宝可梦对战</strong><small>POKÉMON CARD BATTLE</small></div></div><div class="header-actions">${game.s?`<button class="quiet small" data-cmd="rules">规则说明</button><nav class="battle-actions" aria-label="对战操作"><button class="quiet small" data-cmd="battleHome">回到首页</button>${online?'':'<button class="quiet small" data-cmd="exportSave">导出存档</button>'}${game.s.phase!=='finished'?`<button class="quiet small danger" data-cmd="concede" ${online&&roomView?.busy?'disabled':''}>认输</button>`:''}</nav>`:''}${accountTools()}</div></header>${!game.s?`${siteSidebar(active)}<div class="mobile-subbar"><button class="quiet small mobile-back-btn" data-cmd="hub">← 返回大厅</button>${subTitle?`<span class="mobile-subbar-title">${subTitle}</span>`:''}</div>`:''}`;}
 
 function multiplayerLanding(){
@@ -193,7 +208,7 @@ async function checkAIStatus(refresh=false){
  finally{aiHealthPending=false;}
 }
 function aiLanding(skipStatusCheck=false){
- screen='ai';syncHistory('ai');if(isMobileViewport()&&aiEngine==='qwen')aiEngine='ppo';const valid=collection.decks.filter(d=>validateDeck(d).valid),active=roomClient.occupied?roomClient.saved():null;
+ screen='ai';syncHistory('ai');if(isMobileViewport()&&aiEngine==='qwen')aiEngine='ppo';const valid=collection.decks.filter(d=>validateDeck(d).valid),active=roomClient.saved('ai');
  const allowAll=ppoAllowsAllDecks();aiRenderedPpoAllowAll=allowAll;
  const ppoOnly=aiEngine==='ppo'&&!allowAll,eligible=ppoOnly?valid.filter(isPpoDeck):valid;
  const pickDefault=(preferred,otherIndex)=>{
@@ -206,7 +221,7 @@ function aiLanding(skipStatusCheck=false){
  const info=aiEngineStatus(aiEngine),canStart=eligible.length>0&&(!ppoOnly||Boolean(humanSelected&&botSelected));
  const engineCardTitle=aiEngine==='ppo'?'PPO 强化学习陪练':aiEngine==='fallback'?'内置规则陪练':'千问陪练';
  const engineOptions=AI_ENGINE_OPTIONS.map(opt=>opt.id==='ppo'&&allowAll?{...opt,tag:'支持全部卡组',desc:'使用本地多卡组强化学习模型，支持全部合法 60 张卡组。'}:opt);
- app.innerHTML=header()+`<main class="landing ai-page"><section class="intro"><div><div class="eyebrow">AI BATTLE · YOUR NEXT CHALLENGE</div><h1>与 AI 来一场对战</h1><p>选好策略引擎与双方卡组，按照自己的节奏练习。<br>AI 会独立完成出牌、检索和分步目标选择。</p></div><span class="mode-label">人机对战 · 独立手牌</span></section><section class="ai-engine-picker" aria-label="AI 策略选择"><div class="eyebrow">AI ENGINE · 策略选择</div><div class="ai-engine-grid">${engineOptions.map(opt=>`<button type="button" class="ai-engine-option ${aiEngine===opt.id?'active':''}" data-cmd="selectAIEngine" data-engine="${opt.id}" aria-pressed="${aiEngine===opt.id}"><strong>${esc(opt.label)}</strong><span class="ai-engine-tag">${esc(opt.tag)}</span><small>${esc(opt.desc)}</small></button>`).join('')}</div></section><section class="ai-speed-picker" aria-label="AI 出牌速度"><div class="eyebrow">AI PACE · 出牌节奏</div><div class="ai-speed-grid">${AI_SPEED_OPTIONS.map(opt=>`<button type="button" class="ai-speed-option ${aiSpeed===opt.id?'active':''}" data-cmd="selectAISpeed" data-speed="${opt.id}" aria-pressed="${aiSpeed===opt.id}"><strong>${esc(opt.label)}</strong><small>${esc(opt.desc)}</small></button>`).join('')}</div></section><section class="ai-model-card"><div class="ai-emblem" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">${navIcons.ai}</svg></div><div><h2 id="ai-model-title">${esc(engineCardTitle)}</h2><p id="ai-model-status" role="status" class="${info.available?'connected':''}">${esc(info.message||'')}</p></div><button class="quiet small" data-cmd="aiStatus">重新检测</button></section>${ppoOnly?'<p class="ai-deck-limit-note">当前 PPO 模型仅支持「祭典乐舞」与「赛富豪」两套标准卡组（卡表须与预设一致）；如需其他卡组，请切换到「千问模型」或「规则策略」。</p>':''}<div class="room-seats ai-deck-seats"><section class="room-seat mine"><div class="eyebrow">YOU · 你的一方</div><h2>我的卡组</h2><p>亲自操作自己的手牌与场面。</p><label for="ai-human-deck">选择使用的卡组</label>${picker('ai-human-deck',humanSelected)}</section><section class="room-seat"><div class="eyebrow">AI · 你的对手</div><h2>给 AI 选择卡组</h2><p>尝试不同对手，也可以用同一副卡组切磋。</p><label for="ai-bot-deck">选择 AI 使用的卡组</label>${picker('ai-bot-deck',botSelected)}</section></div>${valid.length?(ppoOnly&&!eligible.length?'<p class="deck-home-error">你的「我的卡组」中还没有标准卡表的「祭典乐舞」或「赛富豪」。请先从「卡牌商场 → 预组卡」添加，或切换到千问／规则策略。</p>':''):'<p class="deck-home-error">暂无可对战的个人卡组。请先到「我的卡组」补齐60张，或从预组卡添加。</p>'}<section class="start-box"><div><h3>${active?'你还有一局未结束的对战':'准备好，就开始吧'}</h3><p>${active?'请先返回原对局，结束或取消后再开始。':aiEngine==='ppo'?(allowAll?'双方卡组均来自你的「我的卡组」，支持全部预组与合法自定义 60 张卡组。若模型异常或超时，会自动回退至规则策略并记录原因。':'双方均使用「祭典乐舞」或「赛富豪」卡组。若模型异常或超时，会自动回退至规则策略并记录原因。'):aiEngine==='fallback'?'双方卡组均来自你的「我的卡组」，由内置规则策略直接应战。':'双方卡组均来自你的「我的卡组」。模型暂不可用时，AI 会使用规则策略继续。'}</p></div><div>${active?'<button class="primary" data-cmd="restoreRoom">返回原对局</button>':`<button class="primary" data-cmd="startAI" ${canStart?'':'disabled'}>开始人机对战</button>`}</div></section><p class="room-hint">AI 只能看到规则允许的信息。对局中可以刷新页面恢复；重启项目服务会结束当前对局。</p></main>`;
+ app.innerHTML=header()+`<main class="landing ai-page"><section class="intro"><div><div class="eyebrow">AI BATTLE · YOUR NEXT CHALLENGE</div><h1>与 AI 来一场对战</h1><p>选好策略引擎与双方卡组，按照自己的节奏练习。<br>AI 会独立完成出牌、检索和分步目标选择。</p></div><span class="mode-label">人机对战 · 独立手牌</span></section><section class="ai-engine-picker" aria-label="AI 策略选择"><div class="eyebrow">AI ENGINE · 策略选择</div><div class="ai-engine-grid">${engineOptions.map(opt=>`<button type="button" class="ai-engine-option ${aiEngine===opt.id?'active':''}" data-cmd="selectAIEngine" data-engine="${opt.id}" aria-pressed="${aiEngine===opt.id}"><strong>${esc(opt.label)}</strong><span class="ai-engine-tag">${esc(opt.tag)}</span><small>${esc(opt.desc)}</small></button>`).join('')}</div></section><section class="ai-speed-picker" aria-label="AI 出牌速度"><div class="eyebrow">AI PACE · 出牌节奏</div><div class="ai-speed-grid">${AI_SPEED_OPTIONS.map(opt=>`<button type="button" class="ai-speed-option ${aiSpeed===opt.id?'active':''}" data-cmd="selectAISpeed" data-speed="${opt.id}" aria-pressed="${aiSpeed===opt.id}"><strong>${esc(opt.label)}</strong><small>${esc(opt.desc)}</small></button>`).join('')}</div></section><section class="ai-model-card"><div class="ai-emblem" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">${navIcons.ai}</svg></div><div><h2 id="ai-model-title">${esc(engineCardTitle)}</h2><p id="ai-model-status" role="status" class="${info.available?'connected':''}">${esc(info.message||'')}</p></div><button class="quiet small" data-cmd="aiStatus">重新检测</button></section>${ppoOnly?'<p class="ai-deck-limit-note">当前 PPO 模型仅支持「祭典乐舞」与「赛富豪」两套标准卡组（卡表须与预设一致）；如需其他卡组，请切换到「千问模型」或「规则策略」。</p>':''}<div class="room-seats ai-deck-seats"><section class="room-seat mine"><div class="eyebrow">YOU · 你的一方</div><h2>我的卡组</h2><p>亲自操作自己的手牌与场面。</p><label for="ai-human-deck">选择使用的卡组</label>${picker('ai-human-deck',humanSelected)}</section><section class="room-seat"><div class="eyebrow">AI · 你的对手</div><h2>给 AI 选择卡组</h2><p>尝试不同对手，也可以用同一副卡组切磋。</p><label for="ai-bot-deck">选择 AI 使用的卡组</label>${picker('ai-bot-deck',botSelected)}</section></div>${valid.length?(ppoOnly&&!eligible.length?'<p class="deck-home-error">你的「我的卡组」中还没有标准卡表的「祭典乐舞」或「赛富豪」。请先从「卡牌商场 → 预组卡」添加，或切换到千问／规则策略。</p>':''):'<p class="deck-home-error">暂无可对战的个人卡组。请先到「我的卡组」补齐60张，或从预组卡添加。</p>'}<section class="start-box"><div><h3>${active?'你还有一局未结束的人机对战':'准备好，就开始吧'}</h3><p>${active?'请先返回原对局，结束或取消后再开始。':aiEngine==='ppo'?(allowAll?'双方卡组均来自你的「我的卡组」，支持全部预组与合法自定义 60 张卡组。若模型异常或超时，会自动回退至规则策略并记录原因。':'双方均使用「祭典乐舞」或「赛富豪」卡组。若模型异常或超时，会自动回退至规则策略并记录原因。'):aiEngine==='fallback'?'双方卡组均来自你的「我的卡组」，由内置规则策略直接应战。':'双方卡组均来自你的「我的卡组」。模型暂不可用时，AI 会使用规则策略继续。'}</p></div><div>${active?'<button class="primary" data-cmd="restoreRoom" data-mode="ai">继续人机对战</button>':`<button class="primary" data-cmd="startAI" ${canStart?'':'disabled'}>开始人机对战</button>`}</div></section><p class="room-hint">AI 只能看到规则允许的信息。返回大厅会暂停人机对战，重启服务会清空对局。</p></main>`;
  if(!skipStatusCheck)checkAIStatus();
 }
 function aiLobby(){
@@ -214,18 +229,32 @@ function aiLobby(){
  app.innerHTML=header()+`<main class="room-lobby ai-page"><div class="eyebrow">AI BATTLE · 人机对战${v?.ai?.engineLabel?' · '+esc(v.ai.engineLabel):''}</div><h1>对手已就位</h1><p class="room-hint">${esc(v?.players[0]?.name||'你的卡组')} 对战 ${esc(v?.players[1]?.name||'AI')}。投币后决定先后攻，随后双方同时摆放起手宝可梦。</p><section class="rooms-entry"><h2>${v?.phase==='initiative'?`投币结果：${v.coin?'AI':'你'}获得先后攻选择权`:'正在准备对局…'}</h2>${v?.phase==='initiative'&&v.coin===online.seat?'<div class="room-actions"><button class="primary" data-cmd="roomFirst" data-first="self">选择先攻</button><button data-cmd="roomFirst" data-first="opponent">选择后攻</button></div>':'<p>AI 正在准备，请稍候。</p>'}</section><div class="room-actions"><button class="quiet" data-cmd="roomHome">回到人机对战</button><button class="danger" data-cmd="cancelRoom">取消对局</button></div></main>`;
  roomBanner();
 }
-function mobileHubLanding(){
+function hubLanding(){
  screen='hub';syncHistory('hub');
- const activeRoom=roomClient.occupied?roomClient.saved():null;
+ const multi=roomClient.saved('multiplayer'),ai=roomClient.saved('ai');
+ const engine={ppo:'PPO',qwen:'千问',fallback:'规则策略'}[ai?.aiEngine]||'AI';
+ const progress=saved?.phase==='setup'?'准备阶段':'第 '+saved?.turn+' 回合';
+ const tile=(mode,title,description,resume,cmd='restoreRoom')=>`<div class="hub-mode${resume?' active':''}">
+  <button class="hub-card ${mode==='ai'?'featured':''}" data-cmd="${mode}">
+   <span class="hub-icon"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${navIcons[mode]}</svg></span>
+   <span class="hub-copy"><strong>${title}</strong><small>${esc(description)}</small></span><span class="hub-arrow" aria-hidden="true">›</span>
+  </button>
+  ${resume?`<button class="hub-continue" data-mode="${mode}" data-cmd="${cmd}">${resume}<span aria-hidden="true"> →</span></button>`:''}
+ </div>`;
  const finished=saved?.phase==='finished';
  const deckCount=collection.decks.length;
  const adminRow=currentUser?.role==='admin'?`<div class="hub-admin-row"><button class="hub-mini-card" data-auth="battles"><strong>对战记录</strong><small>查看归档与导出</small></button><button class="hub-mini-card" data-auth="admin"><strong>用户管理</strong><small>审核与账号管理</small></button></div>`:'';
- app.innerHTML=header()+`<main class="mobile-hub"><section class="hub-hero"><div class="eyebrow">POKÉMON CARD BATTLE</div><h1>选择对战与功能</h1><p>挑选想进行的模式，随时开始对局或调整卡组。</p></section>${activeRoom?`<button class="hub-resume" data-cmd="${activeRoom.mode==='ai'?'ai':'multiplayer'}"><span><strong>继续进行中的${activeRoom.mode==='ai'?'人机':'联机'}房间</strong><small>房间号 ${esc(activeRoom.code)} · 点此直接回到对局</small></span><span class="hub-arrow" aria-hidden="true">›</span></button>`:saved?`<button class="hub-resume" data-cmd="resume"><span><strong>${finished?'查看上次对局':'继续上次单人练习'}</strong><small>${finished?'本局已结束，可查看结果和记录':'保留了未完成的本地对局进度'}</small></span><span class="hub-arrow" aria-hidden="true">›</span></button>`:''}<section class="hub-primary-list" aria-label="主要对战模式"><button class="hub-card featured" data-cmd="ai"><span class="hub-icon"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${navIcons.ai}</svg></span><span class="hub-copy"><span class="hub-title-row"><strong>人机对战</strong><span class="hub-badge">推荐 · PPO AI</span></span><small>挑战最新 PPO 强化学习模型或规则 AI，支持全 11 套卡组</small></span><span class="hub-arrow" aria-hidden="true">›</span></button><button class="hub-card" data-cmd="multiplayer"><span class="hub-icon"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${navIcons.multiplayer}</svg></span><span class="hub-copy"><strong>双人对战</strong><small>创建房间或输入 6 位房间号，与好友实时联机</small></span><span class="hub-arrow" aria-hidden="true">›</span></button><button class="hub-card" data-cmd="home"><span class="hub-icon"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${navIcons.home}</svg></span><span class="hub-copy"><strong>单人练习</strong><small>本地双视角自由出牌，演练展开路线与组合技</small></span><span class="hub-arrow" aria-hidden="true">›</span></button></section><section class="hub-tools" aria-label="常用工具"><button class="hub-tile" data-cmd="myDecks"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${navIcons.myDecks}</svg><strong>我的卡组</strong><small>${deckCount} 套卡组</small></button><button class="hub-tile" data-cmd="catalog"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${navIcons.catalog}</svg><strong>卡牌商场</strong><small>浏览与构筑</small></button><button class="hub-tile" data-cmd="rules"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${navIcons.rules}</svg><strong>规则说明</strong><small>基础与结算</small></button></section>${adminRow}</main>`;
+ app.innerHTML=header()+`<main class="mobile-hub"><section class="hub-hero"><div class="eyebrow">POKÉMON CARD BATTLE</div><h1>选择对战与功能</h1><p>三种模式各保留一局进度，随时切换。</p></section>
+ <section class="hub-primary-list" aria-label="主要对战模式">
+ ${tile('home','单人练习',saved?(finished?'本局已结束，可查看结果和记录':progress+' · 本机保存'):'共用设备，轮流操作',saved&&(finished?'查看上次对局':'继续上次单人练习'),'resume')}
+ ${tile('ai','人机对战',ai?engine+' · '+(ai.suspended?'已暂停':'对局中'):'选择模型或规则策略',ai&&'继续人机对战')}
+ ${tile('multiplayer','双人对战',multi?'房间 '+multi.code+' · '+(multi.seat?'B 方':'A 方'):'创建房间或输入房间号',multi&&'返回双人房间')}
+ </section><section class="hub-tools" aria-label="常用工具"><button class="hub-tile" data-cmd="myDecks"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${navIcons.myDecks}</svg><strong>我的卡组</strong><small>${deckCount} 套卡组</small></button><button class="hub-tile" data-cmd="catalog"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${navIcons.catalog}</svg><strong>卡牌商场</strong><small>浏览与构筑</small></button><button class="hub-tile" data-cmd="rules"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${navIcons.rules}</svg><strong>规则说明</strong><small>基础与结算</small></button></section>${adminRow}</main>`;
 }
 function landing(){
  delete document.body.dataset.inspectOpen;
  if(online){roomLobby();return;}
- if(screen==='hub'&&isMobileViewport()){mobileHubLanding();return;}
+ if(screen==='hub'){hubLanding();return;}
  if(screen==='multiplayer'){multiplayerLanding();return;}
  if(screen==='ai'){aiLanding();return;}
  screen='home';syncHistory('home');const finished=saved?.phase==='finished',decks=selectedDecks(collection),valid=decks.length===2&&decks.every(d=>validateDeck(d).valid);
@@ -422,13 +451,20 @@ async function handle(el){if(!currentUser)return;const cmd=el.dataset.cmd;
  }
  if(cmd==='startAI'){
   if(roomSending)return;const deckId=$('#ai-human-deck')?.value,aiDeckId=$('#ai-bot-deck')?.value;roomSending=true;el.disabled=true;
-  try{await refreshCollection();if(aiEngine==='ppo'&&[deckId,aiDeckId].some(id=>!isStage6Deck(collection.decks.find(d=>d.id===id)))){toast(PPO_NEW_CARDS_MESSAGE);return;}await roomClient.createAI(deckId,aiDeckId,aiEngine,aiSpeed);online={...roomClient.credentials};roomView=null;game=new Game();roomLobby();}catch(e){if(e.status===401)await authUI.signedOut(e.message);else toast(e.message);}finally{roomSending=false;el.disabled=false;}return;
+  try{await refreshCollection();if(aiEngine==='ppo'&&[deckId,aiDeckId].some(id=>!isStage6Deck(collection.decks.find(d=>d.id===id)))){toast(PPO_NEW_CARDS_MESSAGE);return;}if(!await roomClient.createAI(deckId,aiDeckId,aiEngine,aiSpeed))return;online={...roomClient.credentials};roomView=null;game=new Game();roomLobby();}catch(e){if(e.status===401)await authUI.signedOut(e.message);else toast(e.message);}finally{roomSending=false;el.disabled=false;}return;
  }
  if(cmd==='createRoom'||cmd==='joinRoom'||cmd==='restoreRoom'){
-  if(roomSending)return;roomSending=true;try{await refreshCollection();if(cmd==='createRoom')await roomClient.create();else if(cmd==='joinRoom')await roomClient.join($('#join-room-code').value.trim());else{const seat=roomClient.saved();if(!seat)return toast('没有可恢复的房间。');roomClient.connect(seat);}online={...roomClient.credentials};roomView=null;game=new Game();roomLobby();}catch(e){toast(e.message);}finally{roomSending=false;}return;
+  if(roomSending)return;
+  roomSending=true;
+  try{
+   await refreshCollection();
+   const connected=cmd==='createRoom'?await roomClient.create():cmd==='joinRoom'?await roomClient.join($('#join-room-code').value.trim()):await roomClient.restore(el.dataset.mode);
+   if(!connected)return;
+   online={...roomClient.credentials};roomView=null;game=new Game();roomLobby();
+  }catch(e){toast(e.message);}finally{roomSending=false;}return;
  }
  if(cmd==='roomHome'){roomHome();return;}
- if(cmd==='cancelRoom'&&online?.seat===0){if(await confirmDialog('取消这个房间？','取消后房间立即关闭，原房间号失效，双方都不能继续这一局。'))await roomClient.send('cancel',{});return;}
+ if(cmd==='cancelRoom'&&online?.seat===0){const ai=online.mode==='ai';if(await confirmDialog(ai?'结束人机对战？':'取消这个房间？',ai?'结束后无法继续这局人机对战。':'取消后房间立即关闭，原房间号失效，双方都不能继续这一局。'))await roomClient.send('cancel',{});return;}
  if(cmd==='roomDeck'){const deckId=$('#room-deck')?.value;if(!collection.decks.some(d=>d.id===deckId))return toast('请先在「我的卡组」中添加可对战的卡组。');await roomClient.send('deck',{deckId});return;}
  if(cmd==='roomFirst'){await roomClient.send('initiative',{first:el.dataset.first==='self'?online.seat:1-online.seat});return;}
  if(cmd==='battleHome'&&online){battleHome();return;}
@@ -441,8 +477,8 @@ async function handle(el){if(!currentUser)return;const cmd=el.dataset.cmd;
   if(roomSending||collectionSaving||!await library.canLeave())return;
   battleAdmin.reset();
   if(online&&cmd===(online.mode==='ai'?'ai':'multiplayer')){await refreshCollection();roomLobby();return;}
-  if(online){roomClient.stop();online=null;roomView=null;roomChoiceId=null;pendingChoice=null;root.innerHTML='';}
-  if(['hub','home','multiplayer','ai'].includes(cmd)){await refreshCollection();library.reset();setMode(cmd==='hub'&&!isMobileViewport()?'home':cmd);landing();}
+  if(online)leaveRoom();
+  if(['hub','home','multiplayer','ai'].includes(cmd)){await refreshCollection();library.reset();setMode(cmd);landing();if(cmd!=='home')refreshRooms();}
   else{screen=cmd;library.open(cmd==='catalog'?'catalog':'decks');}return;
  }
  if(cmd==='reopenChoice'&&pendingChoice?.closed){pendingChoice.reopen();return;}
@@ -501,29 +537,37 @@ window.addEventListener('popstate',async e=>{
   const target=e.state?.view;
   restoringHistory=true;
   try{
-   if(online){roomClient.stop();online=null;roomView=null;roomChoiceId=null;pendingChoice=null;}
+   if(online)leaveRoom();
    cancelHandoff?.();root.innerHTML='';game=new Game();selected=null;actionRunning=false;document.body.dataset.private='false';
-   const dest=target&&target!=='battle'?target:(isMobileViewport()?'hub':'home');
+   const dest=target&&target!=='battle'?target:'hub';
    if(dest==='catalog'||dest==='myDecks'){screen=dest;library.open(dest==='catalog'?'catalog':'decks');}
    else if(dest==='battleRecords'&&currentUser.role==='admin'){screen='battleRecords';await battleAdmin.show();}
-   else{library.reset();setMode(dest==='hub'&&!isMobileViewport()?'home':['hub','home','multiplayer','ai'].includes(dest)?dest:(isMobileViewport()?'hub':'home'));landing();}
+   else{library.reset();setMode(['hub','home','multiplayer','ai'].includes(dest)?dest:'hub');landing();if(screen!=='home')refreshRooms();}
   }finally{restoringHistory=false;}
   return;
  }
  if(roomSending||collectionSaving||!await library.canLeave()){syncHistory(currentView);return;}
- const target=e.state?.view||(isMobileViewport()?'hub':'home');
+ const target=e.state?.view||'hub';
  restoringHistory=true;
  try{
   battleAdmin.reset();
-  if(online&&target!==(online.mode==='ai'?'ai':'multiplayer')){roomClient.stop();online=null;roomView=null;roomChoiceId=null;pendingChoice=null;root.innerHTML='';}
+  if(online)leaveRoom();
   if(target==='catalog'||target==='myDecks'){screen=target;library.open(target==='catalog'?'catalog':'decks');}
   else if(target==='battleRecords'&&currentUser.role==='admin'){screen='battleRecords';await battleAdmin.show();}
-  else{library.reset();setMode(target==='hub'&&!isMobileViewport()?'home':['hub','home','multiplayer','ai'].includes(target)?target:(isMobileViewport()?'hub':'home'));landing();}
+  else{library.reset();setMode(['hub','home','multiplayer','ai'].includes(target)?target:'hub');landing();if(screen!=='home')refreshRooms();}
  }finally{restoringHistory=false;}
 });
-const authUI=createAuthUI({app,header,esc,confirmDialog,onBattleRecords:async()=>{screen='battleRecords';syncHistory('battleRecords');await battleAdmin.show();},async canLeave(){if(collectionSaving)return false;if(!await library.canLeave())return false;library.reset();battleAdmin.reset();if(online){roomClient.stop();online=null;roomView=null;roomChoiceId=null;pendingChoice=null;root.innerHTML='';}return true;},
- async onLogin(user){const [personal,shared]=await Promise.all([accountRequest('collection'),accountRequest('presets')]);cancelHandoff?.();pendingChoice=null;actionRunning=false;root.innerHTML='';document.body.dataset.private='false';currentUser=user;practiceRecording=null;roomClient.stop();roomClient.forget();game=new Game();selected=null;collection=personal.collection;sharedPresets=shared.presets;KEY='pokemon-duel-v1:'+user.id;saved=readPractice(KEY);render();try{const seat=await roomClient.current();if(currentUser?.id!==user.id)return;if(seat&&preferredMode!=='home'&&!online&&!game.s){online={...seat};roomClient.connect(seat);}else if(!online&&!game.s&&['multiplayer','ai'].includes(screen))landing();}catch(e){if(e.status===401)await authUI.signedOut(e.message);}},
- onLogout(){cancelHandoff?.();library.reset();battleAdmin.reset();currentUser=null;practiceRecording=null;collection={version:1,decks:[],selected:[null,null]};sharedPresets={decks:[],revision:0};saved=null;roomClient.stop();roomClient.forget();clearTurnNotice();roomTurnTracker.reset();online=null;roomView=null;roomChoiceId=null;pendingChoice=null;actionRunning=false;root.innerHTML='';game=new Game();selected=null;document.body.dataset.private='false';}
+const authUI=createAuthUI({app,header,esc,confirmDialog,onBattleRecords:async()=>{screen='battleRecords';syncHistory('battleRecords');await battleAdmin.show();},async canLeave(){if(collectionSaving)return false;if(!await library.canLeave())return false;library.reset();battleAdmin.reset();if(online)leaveRoom();return true;},
+ async onLogin(user){
+  const [personal,shared]=await Promise.all([accountRequest('collection'),accountRequest('presets')]);
+  cancelHandoff?.();pendingChoice=null;actionRunning=false;root.innerHTML='';document.body.dataset.private='false';
+  currentUser=user;practiceRecording=null;roomClient.setUser(user.id);setMode('hub');
+  online=null;roomView=null;roomChoiceId=null;clearTurnNotice();roomTurnTracker.reset();
+  game=new Game();selected=null;collection=personal.collection;sharedPresets=shared.presets;
+  KEY='pokemon-duel-v1:'+user.id;saved=readPractice(KEY);
+  await refreshRooms();if(currentUser?.id===user.id)render();
+ },
+ onLogout(){cancelHandoff?.();library.reset();battleAdmin.reset();currentUser=null;practiceRecording=null;collection={version:1,decks:[],selected:[null,null]};sharedPresets={decks:[],revision:0};saved=null;roomClient.setUser(null);clearTurnNotice();roomTurnTracker.reset();online=null;roomView=null;roomChoiceId=null;pendingChoice=null;actionRunning=false;root.innerHTML='';game=new Game();selected=null;document.body.dataset.private='false';}
 });
 app.innerHTML='<main class="account-page"><p class="auth-feedback" role="status">正在检查登录状态…</p></main>';
 authUI.init();

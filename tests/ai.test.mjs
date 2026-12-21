@@ -63,7 +63,52 @@ test('fallback selections honor multi-unit Energy payments, exact counts, hidden
 test('offline AI prepares concurrently and retries the model in a new turn before completing fallback play',async t=>{
  let calls=0;const {rooms,r,ai}=pair(t,{...unavailable,decide:async()=>{calls++;throw Error('offline');}});await humanReady(rooms,r);assert.equal(r.game.s.current,0);assert.ok(r.game.s.setupDone[1]);assert.equal(rooms.current('human').mode,'ai');
  rooms.action(r,0,{type:'end'},r.revision);await until(()=>!r.busy&&r.game.s.current===0&&r.game.s.turn>=3);assert.equal(calls,2);assert.ok(r.game.p(1).active.energies.length);assert.equal(r.aiStatus.state,'fallback');assert.equal(r.errors[1],null);assert.equal(ai.entries.size,1);
+ const multi=rooms.create('human');
+ assert.equal(rooms.current('human','multiplayer').code,multi.code);
+ assert.equal(rooms.current('human','ai').code,r.code);
+ assert.throws(()=>ai.create('human',simple,simple),/已有一局人机/);
  assert.throws(()=>rooms.create('human'),/已在房间/);assert.throws(()=>rooms.join(r.code,'stranger'),/两位/);
+});
+
+test('an AI game and a guest seat coexist and cancellation only releases the matching mode',t=>{
+ const {rooms,r,ai}=pair(t);
+ const host=rooms.create('friend'),guest=rooms.join(host.code,'human');
+ assert.equal(rooms.current('human','multiplayer').token,guest.token);
+ assert.throws(()=>rooms.auth(r.code,guest.token,'human'));
+ assert.throws(()=>ai.setSuspended(rooms.get(host.code),0,true));
+ rooms.cancel(rooms.get(host.code),0);
+ assert.equal(rooms.current('human','multiplayer'),null);
+ assert.equal(rooms.current('human','ai').code,r.code);
+ const other=rooms.create('human');
+ rooms.cancel(r,0);
+ assert.equal(rooms.current('human','ai'),null);
+ assert.equal(rooms.current('human','multiplayer').code,other.code);
+ const next=ai.create('human',simple,simple);
+ assert.notEqual(next.code,r.code);
+ assert.equal(rooms.current('human','ai').code,next.code);
+});
+
+test('navigation suspension drops a late decision, keeps seat and preserves setup guard',async t=>{
+ let resolve;
+ const {rooms,r,ai}=pair(t,{...unavailable,decide:()=>new Promise(done=>{resolve=done;})});
+ r.coin=1;rooms.bump(r);await until(()=>resolve);
+ const entry=ai.entries.get(r.code);
+ ai.setSuspended(r,0,true);
+ resolve({actionId:'first'});
+ await until(()=>!entry.running);
+ assert.equal(r.phase,'initiative');
+ assert.equal(rooms.current('human','ai').suspended,true);
+ assert.equal(ai.needed(entry),false);
+ entry.paused=true;entry.pauseReason='setup_loop';
+ ai.setSuspended(r,0,false);
+ assert.equal(entry.paused,true);
+ assert.equal(ai.needed(entry),false);
+ entry.paused=false;entry.pauseReason=null;
+ const prior=resolve;rooms.bump(r);
+ await until(()=>resolve!==prior);
+ resolve({actionId:'first'});
+ await until(()=>r.game);
+ assert.equal(ai.entries.get(r.code),entry);
 });
 
 test('invalid model action IDs fall back and cannot create arbitrary engine commands',async t=>{

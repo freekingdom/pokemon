@@ -318,6 +318,36 @@ test('stale PPO proposals roll back and fallback replacements sync the actually 
  assert.ok(notifies.some(n=>n?.id===ext.decisionId&&n?.status==='completed'));
 });
 
+test('leaving an AI room rolls back an in-flight PPO proposal and keeps its episode across multiplayer',async t=>{
+ const proposals=[],rolled=[],closed=[];
+ const mock={
+  model:'ppo:pause-test',close(){},closeRoom(id){closed.push(id);},rollback(id,p){rolled.push(p);},
+  decide(room,packet){
+   return new Promise(resolve=>proposals.push(()=>resolve({proposalId:'pending',selection:{decisionId:packet.decision.id,actionId:packet.decision.candidates[0].id},automatic:false,loopStop:false,modelSteps:1,chosenProbability:0.8,value:0.1,elapsedMs:1})));
+  },
+ };
+ const rooms=new Rooms(),ai=new AIPlayers(rooms,{client:dummyQwen,ppoClient:mock,report:()=>{}});
+ t.after(()=>ai.close());
+ const seat=ai.create('p',festival,gholdengo,{engine:'ppo'}),r=rooms.get(seat.code);
+ if(r.phase==='initiative')rooms.initiative(r,r.coin,0);
+ const e=ai.entries.get(r.code);
+ await until(()=>proposals.length===1);
+ const snapshot=structuredClone(r.game.s);
+ ai.setSuspended(r,0,true);
+ const multi=rooms.create('p');
+ rooms.cancel(rooms.get(multi.code),0);
+ proposals[0]();
+ await until(()=>!e.running);
+ assert.deepEqual(rolled,['pending']);
+ assert.deepEqual(r.game.s,snapshot);
+ assert.equal(e.ppoDecisionIndex,0);
+ assert.equal(rooms.current('p','ai').code,r.code);
+ ai.setSuspended(r,0,false);
+ await until(()=>proposals.length===2);
+ assert.equal(ai.entries.get(r.code),e);
+ assert.deepEqual(closed,[]);
+});
+
 test('real Stage-1 PPO checkpoint plays live web room turns read-only without modifying checkpoint',async t=>{
  if(!existsSync(DEFAULT_PPO_PYTHON)||!existsSync(DEFAULT_PPO_CHECKPOINT)){
   t.skip('Local PPO runtime or trained Stage-1 checkpoint not available');
@@ -540,6 +570,7 @@ test('web PPO guardrail search overrides action, executes plannedChoices, syncs 
   }
   if(mode==='stale_during_search'){
    await new Promise(resolve=>{releaseStaleSearch=resolve;});
+   if(mode==='pause_and_throw')throw Error('search timed out after leaving');
    return {overridden:false,reason:'keep_policy_top',chosenAction:{type:'end'},plannedChoices:[],elapsedMs:2.0,stats:{simulations:1}};
   }
   return {overridden:false,reason:'keep_policy_top',chosenAction:{type:'end'},plannedChoices:[],elapsedMs:1.0,stats:{simulations:1}};
@@ -615,6 +646,21 @@ test('web PPO guardrail search overrides action, executes plannedChoices, syncs 
   releaseStaleSearch();
   await until(()=>rollbacks.length>prevRollbacks,5000);
   assert.ok(rollbacks.length>prevRollbacks,'stale state during search must roll back proposal');
+  rooms.cancel(r,0);
+ }
+ // A search timeout after leaving must not trigger a raw action in a suspended room.
+ {
+  releaseStaleSearch=null;mode='stale_during_search';
+  const r=setupAiTurnRoom('u-search-paused');
+  await until(()=>releaseStaleSearch!==null);
+  const before=structuredClone(r.game.s),prevRollbacks=rollbacks.length,prevCommits=commits.length;
+  ai.setSuspended(r,0,true);
+  mode='pause_and_throw';
+  releaseStaleSearch();
+  await until(()=>!ai.entries.get(r.code).running);
+  assert.equal(rollbacks.length,prevRollbacks+1);
+  assert.equal(commits.length,prevCommits);
+  assert.deepEqual(r.game.s,before);
   rooms.cancel(r,0);
  }
 });
