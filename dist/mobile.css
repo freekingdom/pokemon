@@ -6,9 +6,14 @@
 .mobile-account-menu{display:none}
 .mobile-only-name{display:none}
 .mobile-subbar{display:none}
+.mobile-battle-hud{display:none}
+.prize-pips{display:none}
+.stat-short{display:none}
+.flag-short{display:none}
+.btn-short{display:none}
 .desktop-account-tools{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
 
-/* Shared hub: each mode keeps its own entry and optional resume button. */
+/* Mobile hub mode container (used on phone <= 680px). */
 .hub-mode{min-width:0;display:flex;flex-direction:column}
 .hub-mode.active .hub-card{border-bottom-left-radius:0;border-bottom-right-radius:0}
 .hub-mode .hub-continue{
@@ -17,28 +22,6 @@
  font-size:14px;padding:10px 16px;min-height:44px
 }
 .hub-mode .hub-continue:hover{background:#2b514a}
-@media(min-width:681px){
- .mobile-hub{max-width:1180px;margin:0 auto;padding:clamp(24px,4vw,64px);display:grid;gap:30px}
- .hub-hero h1{font-size:clamp(28px,3vw,40px);margin:12px 0}
- .hub-hero p{margin:0;color:var(--muted)}
- .hub-primary-list,.hub-tools,.hub-admin-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
- .hub-card,.hub-tile,.hub-mini-card{position:relative;display:flex;flex-direction:column;align-items:start;text-align:left;gap:12px;border-radius:14px;white-space:normal;min-width:0;padding:22px;border:1px solid #ffffff1a;background:linear-gradient(135deg,#1b2e3a,#15242e)}
- .hub-card{width:100%;min-height:165px;flex:1;justify-content:flex-start}
- .hub-card.featured{background:linear-gradient(135deg,#1d3d40,#152832);border-color:#a8ecc655}
- .hub-card strong{font-size:20px}
- .hub-copy small,.hub-tile small,.hub-mini-card small{display:block;font-size:13px;font-weight:400;color:#aec3ce;margin-top:6px;line-height:1.6}
- .hub-arrow{position:absolute;right:20px;top:22px;color:#8da8ba;font-size:24px}
- .mobile-hub .nav-icon{width:25px;height:25px;color:var(--mint)}
- .hub-tile,.hub-mini-card{gap:5px;background:#15242e}
- .hub-tile .nav-icon{margin-bottom:7px}
- .hub-admin-row{grid-template-columns:repeat(2,minmax(0,1fr))}
- .hub-card:hover,.hub-tile:hover,.hub-mini-card:hover{border-color:#a8ecc677}
-}
-@media(min-width:681px) and (max-width:1050px){
- .mobile-hub{padding:20px;gap:20px}
- .hub-card,.hub-tile,.hub-mini-card{padding:14px}
- .hub-primary-list,.hub-tools{gap:10px}
-}
 
 /* Global mobile hygiene */
 html,body{max-width:100%;overflow-x:clip}
@@ -51,7 +34,7 @@ html,body{max-width:100%;overflow-x:clip}
 @media(max-width:900px){
  .site-sidebar .collection-nav{
   display:grid;
-  grid-template-columns:repeat(7,minmax(0,1fr));
+  grid-template-columns:repeat(6,minmax(0,1fr));
   gap:4px;
  }
  .site-sidebar .sidebar-link{
@@ -158,23 +141,186 @@ html,body{max-width:100%;overflow-x:clip}
   font-size:12px;
   white-space:nowrap;
  }
+ /* 1c. Mobile Native-Game Top Battle HUD (replaces webpage header during battle) */
+ body[data-in-battle=true]{
+  width:100%;
+  max-width:100%;
+  height:100dvh;
+  overflow:hidden;
+  padding-bottom:0;
+  background:radial-gradient(ellipse at 50% 42%,#173440 0%,#0c1b26 56%,#071018 100%);
+ }
+ body[data-in-battle=true] #app{
+  display:flex;
+  flex-direction:column;
+  width:100%;
+  max-width:100%;
+  height:100dvh;
+  overflow:hidden;
+ }
  .battle-header{
+  width:100%;
+  max-width:100%;
+  height:calc(42px + env(safe-area-inset-top));
   min-height:42px;
-  flex-wrap:nowrap;
-  padding:5px 8px;
+  padding:env(safe-area-inset-top) 10px 0;
+  background:linear-gradient(180deg,rgba(6,14,21,.92),rgba(10,22,31,.72));
+  border-bottom:1px solid rgba(168,236,198,.16);
+  flex-shrink:0;
+  z-index:35;
+ }
+ .battle-header .brand,
+ .battle-header .header-actions{display:none!important}
+ .battle-header .mobile-battle-hud{
+  display:grid;
+  grid-template-columns:38px minmax(0,1fr) auto;
+  align-items:center;
+  gap:6px;
+  width:100%;
+  height:42px;
+ }
+ .mobile-battle-menu{position:relative}
+ .mobile-battle-menu summary{
+  list-style:none;
+  width:38px;
+  height:30px;
+  border-radius:10px;
+  border:1px solid rgba(168,236,198,.28);
+  background:rgba(20,38,49,.86);
+  color:#d9f5e8;
+  display:grid;
+  place-items:center;
+  font-size:15px;
+  cursor:pointer;
+ }
+ .mobile-battle-menu summary::-webkit-details-marker{display:none}
+ .mobile-battle-dropdown{
+  position:absolute;
+  left:0;
+  top:calc(100% + 8px);
+  min-width:172px;
+  padding:7px;
+  border-radius:14px;
+  border:1px solid rgba(110,240,186,.34);
+  background:linear-gradient(180deg,#162936,#0e1b24);
+  box-shadow:0 18px 46px rgba(0,0,0,.82);
+  display:flex;
+  flex-direction:column;
   gap:4px;
+  z-index:70;
  }
- .battle-header .brand .ball{width:20px;height:20px}
- .battle-header .brand .ball:after{width:6px;height:6px;left:5px;top:5px}
- .battle-header .brand strong{font-size:14px}
- .battle-header .header-actions{
-  width:auto;
-  margin-left:auto;
-  gap:3px;
+ .mobile-battle-dropdown button{
+  width:100%;
+  text-align:left;
+  padding:9px 11px;
+  font-size:13px;
+  border:0;
+  border-radius:9px;
+  background:transparent;
  }
- .battle-header .mobile-only-name{display:none}
- .battle-actions{gap:3px}
- .battle-actions .small,.battle-header .header-actions .small{padding:4px 7px;font-size:11px}
+ .mobile-battle-dropdown button:active{background:rgba(255,255,255,.1)}
+ .mobile-menu-sep{
+  height:1px;
+  background:rgba(255,255,255,.1);
+  margin:3px 4px;
+ }
+ .mobile-menu-label{
+  font-size:11px;
+  color:#8ca9b8;
+  padding:3px 10px 1px;
+ }
+ .mobile-menu-speeds{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:4px;
+  padding:3px 6px 4px;
+ }
+ .mobile-menu-speeds button{
+  text-align:center;
+  padding:6px 4px;
+  font-size:11px;
+  border:1px solid rgba(255,255,255,.14);
+  border-radius:8px;
+  background:rgba(255,255,255,.04);
+ }
+ .mobile-menu-speeds button.active{
+  border-color:#6ef0ba;
+  background:rgba(94,242,182,.2);
+  color:#d9ffec;
+ }
+ .mobile-turn-pill{
+  justify-self:center;
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  max-width:100%;
+  padding:4px 13px;
+  border-radius:999px;
+  font-size:12px;
+  font-weight:700;
+  letter-spacing:.4px;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  border:1px solid rgba(168,236,198,.38);
+  background:rgba(16,44,44,.75);
+  color:#d9ffed;
+  box-shadow:0 0 14px rgba(94,242,182,.16);
+ }
+ .mobile-turn-pill .turn-pulse{
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  background:#5ef2b6;
+  box-shadow:0 0 8px #5ef2b6;
+  flex-shrink:0;
+  animation:gamePulse 1.8s ease-in-out infinite;
+ }
+ .mobile-turn-pill.tone-ai,
+ .mobile-turn-pill.tone-opp{
+  border-color:rgba(255,168,98,.48);
+  background:rgba(52,32,18,.78);
+  color:#ffd5b0;
+  box-shadow:0 0 14px rgba(255,148,92,.18);
+ }
+ .mobile-turn-pill.tone-ai .turn-pulse,
+ .mobile-turn-pill.tone-opp .turn-pulse{
+  background:#ff9f5a;
+  box-shadow:0 0 8px #ff9f5a;
+ }
+ .mobile-turn-pill.tone-done{
+  border-color:rgba(255,209,102,.55);
+  background:rgba(54,44,16,.8);
+  color:#ffe394;
+ }
+ .mobile-turn-pill.tone-done .turn-pulse{
+  background:#ffd166;
+  animation:none;
+ }
+ .mobile-hud-right{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  flex-shrink:0;
+ }
+ .mobile-hud-btn{
+  padding:4px 10px;
+  height:30px;
+  border-radius:999px;
+  font-size:11px;
+  font-weight:700;
+  border:1px solid rgba(168,236,198,.26);
+  background:rgba(20,38,49,.86);
+  color:#cfe9e0;
+  white-space:nowrap;
+ }
+ .mobile-hud-btn:active{transform:scale(.95)}
+ .mobile-concede-btn{
+  border-color:rgba(255,118,117,.68);
+  background:linear-gradient(180deg,rgba(225,75,75,.34),rgba(165,42,46,.32));
+  color:#ffd0cb;
+  box-shadow:0 0 10px rgba(225,75,75,.22);
+ }
 
  /* Hide desktop/tablet sidebar on phone; replaced by Mobile Home Hub + Subpage Back Bar */
  .site-sidebar{display:none!important}
@@ -484,281 +630,498 @@ html,body{max-width:100%;overflow-x:clip}
   gap:6px;
  }
 
- /* 5. Battle Shell + Fixed Bottom Thumb Action Dock */
+ /* 5. Full-Viewport Native-Game Battle Shell + Floating Bottom Action Bar */
  .game-shell{
+  flex:1;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  min-height:0;
   display:flex;
   flex-direction:column;
-  min-height:calc(100dvh - 42px);
-  padding-bottom:calc(88px + env(safe-area-inset-bottom));
+  overflow:hidden;
+  padding-bottom:0;
  }
  .side{
-  position:fixed;
-  left:0;
-  right:0;
-  bottom:0;
+  order:3;
+  position:relative;
+  flex:0 0 auto;
+  width:100%;
+  max-width:100%;
+  min-width:0;
   z-index:30;
   display:flex;
-  flex-wrap:wrap;
+  flex-wrap:nowrap;
   align-items:center;
-  gap:6px;
+  gap:7px;
   padding:7px 10px calc(8px + env(safe-area-inset-bottom));
   overflow:visible;
   border-right:0;
   border-bottom:0;
-  border-top:1px solid #a8ecc644;
-  background:#111e28f5;
+  border-top:1px solid rgba(110,240,186,.26);
+  background:linear-gradient(180deg,rgba(11,24,34,.94),rgba(7,15,22,.99));
   backdrop-filter:blur(12px);
-  box-shadow:0 -8px 28px #0008;
+  box-shadow:0 -8px 26px rgba(0,0,0,.62);
  }
- .turn-info{
-  order:1;
-  padding:3px 8px;
-  min-width:0;
-  flex:0 0 auto;
-  border-radius:999px;
-  display:flex;
-  align-items:center;
-  gap:4px;
- }
- .turn-info .eyebrow,.turn-info p{display:none}
- .turn-info .turn-number{font-size:12px;white-space:nowrap}
+ .side h2,
+ .side .turn-info,
+ .side .divider,
+ .side .mobile-logs-btn,
+ .side .secondary-side,
+ .side .tips{display:none!important}
+ .side .btn-full{display:none}
+ .side .btn-short{display:inline}
 
- /* Compact 1-row turn resource flags right in the bottom dock */
+ /* 4 Compact Glowing Resource Orbs (能 / 支 / 撤 / 场) */
  .side .rule-flags{
   order:1;
   display:flex;
   flex-direction:row;
   flex-wrap:nowrap;
-  overflow-x:auto;
-  scrollbar-width:none;
-  gap:4px;
-  margin:0 0 0 auto;
-  font-size:10px;
- }
- .side .rule-flags::-webkit-scrollbar{display:none}
- .side .divider{
-  display:block;
-  order:2;
-  flex:1 0 100%;
-  height:0;
+  gap:5px;
   margin:0;
-  background:transparent;
+  flex:0 0 auto;
  }
  .side .rule-flags .flag{
-  display:inline-flex;
-  align-items:center;
-  gap:3px;
-  padding:2px 6px;
-  border-radius:999px;
-  background:#a8ecc614;
-  border:1px solid #a8ecc638;
-  color:#d0efe0;
-  flex-shrink:0;
- }
- .side .rule-flags .flag b{display:none}
- .side .rule-flags .flag:before{
-  content:'';
-  width:5px;
-  height:5px;
+  width:29px;
+  height:29px;
   border-radius:50%;
-  background:var(--mint);
- }
- .side .rule-flags .flag.used{
-  background:#ffffff06;
-  border-color:#ffffff14;
-  color:#6f8491;
-  text-decoration:line-through;
- }
- .side .rule-flags .flag.used:before{background:#5c707d}
-
- /* Thumb-reachable action buttons row inside fixed bottom dock */
- .side > button{
-  order:3;
-  flex:1 1 0;
-  min-height:38px;
-  padding:7px 8px;
-  font-size:13px;
-  margin:0;
-  white-space:nowrap;
- }
- .side > .mobile-logs-btn{
-  display:inline-flex;
+  display:flex;
   align-items:center;
   justify-content:center;
-  flex:0 0 auto;
-  padding:7px 11px;
+  gap:0;
+  padding:0;
+  background:radial-gradient(circle at 35% 28%,#2b6f5c,#143831);
+  border:1px solid rgba(110,240,186,.65);
+  color:#e0fff0;
+  box-shadow:0 0 10px rgba(94,242,182,.26);
+  flex-shrink:0;
+ }
+ .side .rule-flags .flag .flag-full,
+ .side .rule-flags .flag b{display:none}
+ .side .rule-flags .flag .flag-short{
+  display:block;
+  font-size:12px;
+  font-weight:800;
+  line-height:1;
+ }
+ .side .rule-flags .flag.used{
+  background:rgba(255,255,255,.05);
+  border-color:rgba(255,255,255,.16);
+  color:#7a919e;
+  box-shadow:none;
+  opacity:.78;
  }
 
- /* 6. Compact One-Screen Battle Table & Cards */
+ /* Native-Game Pill Buttons in Bottom Action Bar */
+ .side > button{
+  height:40px;
+  min-height:40px;
+  padding:0 14px;
+  border-radius:999px;
+  font-size:13px;
+  font-weight:700;
+  margin:0;
+  white-space:nowrap;
+  transition:transform .12s ease,filter .12s ease;
+ }
+ .side > button:active:not(:disabled){transform:scale(.95)}
+ .side > button[data-cmd="retreat"]{
+  order:2;
+  flex:0 0 auto;
+  background:linear-gradient(180deg,rgba(255,156,102,.2),rgba(180,82,42,.18));
+  border:1px solid rgba(255,156,102,.48);
+  color:#ffd0b0;
+ }
+ .side > button.primary{
+  order:3;
+  flex:1 1 auto;
+  height:42px;
+  min-height:42px;
+  font-size:15px;
+  font-weight:800;
+  letter-spacing:.6px;
+  background:linear-gradient(180deg,#a6fad3 0%,#4cd99e 100%);
+  color:#0a2a20;
+  border:0;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 4px 16px rgba(76,217,158,.38);
+ }
+ .side > button.primary:disabled{
+  background:#233742;
+  color:#7e97a3;
+  box-shadow:none;
+  opacity:.72;
+ }
+
+ /* 6. Full-Viewport Illuminated Arena Playmat + Tactile Hand Fan */
  .board-main{
-  padding:4px 6px 8px;
+  order:1;
   flex:1;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  min-height:0;
+  display:flex;
+  flex-direction:column;
+  padding:4px 7px 0;
+  background:transparent;
+  overflow:hidden;
  }
  .board-main > .status-banner{display:none!important}
+
+ /* Game HUD Strips for Opponent & Player */
  .playerbar{
+  flex:0 0 auto;
   flex-wrap:nowrap;
-  gap:4px 6px;
-  padding:4px 2px;
+  gap:6px;
+  padding:4px 8px;
+  border-radius:10px;
+  background:rgba(7,16,24,.76);
+  border:1px solid rgba(255,255,255,.09);
+  box-shadow:0 2px 10px rgba(0,0,0,.32);
  }
+ .playerbar-opp{border-left:3px solid #ff945c}
+ .playerbar-me{border-left:3px solid #5ef2b6}
  .playerbar strong{
   font-size:12px;
+  font-weight:700;
   overflow:hidden;
   text-overflow:ellipsis;
   white-space:nowrap;
   min-width:0;
  }
  .playerbar .stats{
-  gap:3px;
+  gap:4px;
   flex-wrap:nowrap;
   margin-left:auto;
   flex-shrink:0;
+  align-items:center;
  }
  .stats button{
   font-size:10px;
-  padding:3px 5px;
-  min-height:24px;
+  font-weight:600;
+  padding:2px 6px;
+  min-height:22px;
+  border-radius:999px;
+  border:1px solid rgba(255,255,255,.12);
+  background:rgba(255,255,255,.05);
+  color:#c0d5de;
+  display:inline-flex;
+  align-items:center;
+  gap:2px;
   white-space:nowrap;
  }
-
- .table{
-  padding:6px 5px;
-  gap:5px;
-  border-radius:12px;
+ .stats .stat-label{display:none}
+ .stats .stat-short{display:inline;opacity:.75;margin-right:1px}
+ .stats .prize-num{
+  border-color:rgba(255,209,102,.34);
+  background:rgba(255,209,102,.09);
+  color:#ffe292;
+  padding:2px 7px;
  }
- .table:before{width:200px;height:200px}
+ .prize-pips{
+  display:inline-flex;
+  align-items:center;
+  gap:3px;
+  margin-right:4px;
+ }
+ .prize-pips i{
+  display:block;
+  width:6px;
+  height:6px;
+  transform:rotate(45deg);
+  border-radius:1px;
+  border:1px solid rgba(255,209,102,.34);
+  background:rgba(255,255,255,.06);
+ }
+ .prize-pips i.on{
+  background:linear-gradient(135deg,#fff0b8,#f5b942);
+  border-color:#ffe394;
+  box-shadow:0 0 6px rgba(255,209,102,.7);
+ }
+ .playerbar-me .stat-hand{display:none}
 
- /* Active row: symmetric 3-column grid so card is always dead-center */
+ /* Illuminated 3D-feel Game Tabletop */
+ .table{
+  flex:1;
+  min-height:0;
+  margin:4px 0;
+  padding:6px 6px;
+  gap:4px;
+  border-radius:16px;
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  border:1px solid rgba(110,240,186,.26);
+  background:
+   radial-gradient(ellipse at 50% 50%,rgba(44,116,108,.30) 0%,rgba(16,42,54,.68) 56%,rgba(8,20,30,.92) 100%);
+  box-shadow:
+   inset 0 0 36px rgba(0,0,0,.58),
+   inset 0 1px 0 rgba(168,236,198,.24),
+   0 6px 22px rgba(0,0,0,.45);
+ }
+ .table:before{
+  width:210px;
+  height:210px;
+  border:1px solid rgba(110,240,186,.16);
+  box-shadow:0 0 0 42px rgba(94,242,182,.03),0 0 40px rgba(78,227,166,.08);
+ }
+
+ /* Active Centerpiece: Heroic Card + Floating Glass Stat Pills */
  .active-line{
+  flex:1;
+  min-height:0;
   display:grid;
   grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
   align-items:center;
   gap:6px;
-  min-height:114px;
  }
- .active-line > .field-note:first-child{
-  text-align:right;
- }
- .field-note{
+ .active-line:not(.has-mon) .field-note{visibility:hidden}
+ .active-line.has-mon .field-note{
   width:auto;
   min-width:0;
+  padding:5px 7px;
+  border-radius:10px;
+  background:rgba(7,16,24,.68);
+  border:1px solid rgba(255,255,255,.11);
+  backdrop-filter:blur(4px);
   font-size:10px;
-  line-height:1.4;
+  line-height:1.35;
   overflow-wrap:anywhere;
  }
- .field-note b{font-size:11px;display:inline-block}
- .active-unit,.slot.active-slot{
-  width:82px;
-  height:114px;
+ .active-line.has-mon .field-note-left{text-align:right}
+ .active-line.has-mon .field-note-right{text-align:left}
+ .active-line.has-mon .fn-name{
+  font-size:11px;
+  color:#f0faf7;
  }
+ .active-line.has-mon .fn-hp{
+  font-size:11px;
+  color:#6ef0ba;
+ }
+ .active-opp.has-mon .fn-hp{color:#ffb482}
+ .active-line.has-mon .fn-sub{
+  font-size:9.5px;
+  color:#9bb6c2;
+ }
+ .active-line.has-mon .fn-tool-empty{display:none}
+ .active-unit,
+ .slot.active-slot,
  .active-unit .card{
-  width:82px;
-  height:114px;
+  height:clamp(88px,14.2dvh,124px);
+  width:auto;
+  aspect-ratio:5/7;
+  min-height:0;
  }
- .active-line .card-art{height:52px}
+ .slot.active-slot{
+  border:1px solid rgba(168,236,198,.26);
+  border-radius:10px;
+  background:radial-gradient(ellipse at center,rgba(94,242,182,.1),rgba(7,16,24,.52));
+  box-shadow:inset 0 2px 10px rgba(0,0,0,.5);
+ }
+ .slot.active-slot:before{
+  content:'出战';
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:2px;
+  color:rgba(168,236,198,.48);
+ }
+ .active-me.has-mon .active-unit .card{
+  filter:drop-shadow(0 0 10px rgba(94,242,182,.34)) drop-shadow(0 6px 12px rgba(0,0,0,.65));
+ }
+ .active-opp.has-mon .active-unit .card{
+  filter:drop-shadow(0 0 10px rgba(255,148,92,.3)) drop-shadow(0 6px 12px rgba(0,0,0,.65));
+ }
+ .active-unit .card.is-selected,
+ .bench .card.is-selected{
+  filter:drop-shadow(0 0 10px rgba(110,240,186,.9)) drop-shadow(0 4px 10px rgba(0,0,0,.7));
+  transform:scale(1.04);
+ }
+ .active-line .card-art{height:50%}
 
- .battle-divider{height:22px;gap:6px}
- .stadium-btn{font-size:10px;padding:3px 9px}
+ /* Center Glowing Energy Divider + Stadium Gem Pill */
+ .battle-divider{
+  flex:0 0 auto;
+  height:20px;
+  gap:8px;
+  margin:0;
+ }
+ .battle-divider:before,
+ .battle-divider:after{
+  height:1px;
+  background:linear-gradient(90deg,transparent,rgba(110,240,186,.38),transparent);
+ }
+ .stadium-btn{
+  font-size:10px;
+  font-weight:700;
+  padding:2px 11px;
+  border-radius:999px;
+  background:rgba(9,22,30,.86);
+  border:1px solid rgba(168,236,198,.22);
+  color:#8fb0bc;
+ }
+ .stadium-btn.has-stadium{
+  background:linear-gradient(135deg,#1b5446,#133b35);
+  border-color:#6ef0ba;
+  color:#dcffef;
+  box-shadow:0 0 12px rgba(94,242,182,.34);
+ }
 
- /* Bench: crisp 5-up cards (or 4-up for Area Zero) */
+ /* Bench Pedestals (Clean glowing slots, no text clutter) */
  .bench{
-  gap:4px;
-  min-height:66px;
+  flex:0 0 auto;
+  width:100%;
+  gap:5px;
+  min-height:0;
+  align-items:center;
+  justify-items:center;
+ }
+ .bench .slot{
+  width:100%;
+  height:clamp(50px,7.8dvh,68px);
+  min-height:0;
+  border-radius:8px;
+  border:1px solid rgba(168,236,198,.16);
+  background:radial-gradient(ellipse at center,rgba(168,236,198,.06),rgba(6,15,22,.5));
+  box-shadow:inset 0 2px 6px rgba(0,0,0,.48);
+  position:relative;
+ }
+ .bench .card{
+  height:clamp(52px,8.0dvh,70px);
+  width:auto;
+  max-width:100%;
+  aspect-ratio:5/7;
+  min-height:0;
+  border-radius:6px;
+  padding:0;
+ }
+ .bench .slot > span{display:none}
+ .bench .slot:after{
+  content:'';
+  width:6px;
+  height:6px;
+  transform:rotate(45deg);
+  border-radius:1px;
+  background:rgba(168,236,198,.18);
  }
  .bench.expanded{
   grid-template-columns:repeat(4,minmax(0,1fr));
-  row-gap:5px;
+  gap:3px;
  }
- .slot{min-height:66px;font-size:9px;border-radius:6px}
- .bench .card{
-  height:66px;
-  padding:2px;
-  border-radius:6px;
+ .bench.expanded .slot,
+ .bench.expanded .card{
+  height:clamp(38px,5.4dvh,48px);
  }
- .bench .card-art{height:26px}
+ .bench .card-art{height:24px}
  .bench .card-name{font-size:8px}
  .bench .card-foot{font-size:7px}
  .bench .energy-dot{width:11px;height:11px;min-width:11px;font-size:7px}
- .card.scan .damage-badge{top:10px;right:2px;font-size:9px;padding:2px 4px}
- .bench .card.scan .damage-badge{top:6px;right:1px;font-size:8px;padding:1px 2px}
+ .card.scan .damage-badge{top:8px;right:2px;font-size:9px;padding:2px 4px;border-radius:5px;font-weight:800}
+ .bench .card.scan .damage-badge{top:3px;right:1px;font-size:8px;padding:1px 3px}
  .card.scan .attachments{bottom:5px;left:2px;right:2px}
- .bench .card.scan .attachments{bottom:2px;left:1px;right:1px;gap:1px}
+ .bench .card.scan .attachments{bottom:3px;left:1px;right:1px;gap:1px}
  .bench .tool-badge{font-size:7px;padding:1px 2px}
+ .bench .card.scan .hpbar{left:3px;right:3px;bottom:0;height:3px}
 
- /* Hand tray: smooth thumb-friendly horizontal scroll right above bottom dock */
- .hand-area{padding:7px 0 2px}
- .hand-header{margin-bottom:4px;font-size:12px}
- .hand-header strong{font-size:13px}
+ /* Tactile Overlapping Card Hand Dock (Game-style card fan!) */
+ .hand-area{
+  flex:0 0 auto;
+  width:calc(100% + 14px);
+  max-width:calc(100% + 14px);
+  min-width:0;
+  padding:2px 0 0;
+  margin:2px -7px 0;
+  background:linear-gradient(180deg,transparent 0%,rgba(8,19,28,.75) 35%,rgba(8,19,28,.95) 100%);
+  overflow:hidden;
+ }
+ .hand-header{display:none}
  .hand{
-  gap:6px;
-  min-height:118px;
-  padding:3px 2px 6px;
+  display:flex;
+  align-items:flex-end;
+  gap:0;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  min-height:0;
+  height:clamp(94px,13.6dvh,118px);
+  padding:12px 14px 4px;
+  overflow-x:auto;
+  overflow-y:hidden;
+  scrollbar-width:none;
   -webkit-overflow-scrolling:touch;
-  scroll-snap-type:x proximity;
+  scroll-snap-type:none;
  }
+ .hand::-webkit-scrollbar{display:none}
+ .hand.hand-compact{justify-content:center}
  .hand .card{
-  width:78px;
-  height:109px;
-  scroll-snap-align:start;
+  height:clamp(80px,11.8dvh,102px);
+  width:auto;
+  aspect-ratio:5/7;
+  margin-left:-10px;
+  position:relative;
+  transition:transform .16s ease,filter .16s ease;
+  filter:drop-shadow(-3px 4px 8px rgba(0,0,0,.68));
  }
- .empty-hand{padding:14px 8px;font-size:12px}
+ .hand .card:first-child{margin-left:0}
+ .hand .card.is-selected{
+  transform:translateY(-11px) scale(1.07);
+  z-index:8;
+  filter:drop-shadow(0 0 10px rgba(94,242,182,.85)) drop-shadow(0 8px 14px rgba(0,0,0,.75));
+ }
+ .empty-hand{
+  width:100%;
+  text-align:center;
+  padding:18px 8px;
+  font-size:12px;
+  color:#7e98a6;
+ }
 
- /* 7. Mobile Bottom-Sheet Inspector Drawer! */
+ /* 7. Mobile Native-Game Bottom-Sheet Card Action Overlay! */
  .inspect-backdrop{
   display:block;
   position:fixed;
   inset:0;
   z-index:39;
-  background:#061118a8;
-  backdrop-filter:blur(3px);
+  background:rgba(4,10,16,.72);
+  backdrop-filter:blur(4px);
   opacity:0;
   pointer-events:none;
-  transition:opacity .2s ease;
+  transition:opacity .18s ease;
  }
  body[data-inspect-open=true] .inspect-backdrop{
   opacity:1;
   pointer-events:auto;
  }
 
- /* When closed on mobile: compact log preview block at bottom of page */
- .inspector{
-  border-left:0;
-  border-top:1px solid var(--line);
-  padding:12px 12px 18px;
-  background:#14212c;
- }
- .inspector:not(.sheet-open) > h2,
- .inspector:not(.sheet-open) .inspect-placeholder{
+ /* Hide webpage log preview under hand on mobile (accessed cleanly via Top HUD 记录 button) */
+ .inspector:not(.sheet-open){
   display:none;
  }
- .inspector:not(.sheet-open) .log-preview{
-  margin-top:0;
-  padding-top:0;
-  border-top:0;
- }
 
- /* When a card is tapped on mobile: slides up as a native bottom sheet! */
+ /* When a card is tapped on mobile: tactile dark-glass game action overlay */
  .inspector.sheet-open{
   position:fixed;
   left:0;
   right:0;
   bottom:0;
   z-index:40;
-  max-height:78dvh;
+  max-height:80dvh;
   overflow-y:auto;
   -webkit-overflow-scrolling:touch;
-  border-top:1px solid #a8ecc64d;
-  border-radius:18px 18px 0 0;
-  background:#172733;
-  box-shadow:0 -14px 44px #000a;
+  border-left:0;
+  border-top:1px solid rgba(110,240,186,.45);
+  border-radius:22px 22px 0 0;
+  background:linear-gradient(180deg,#162936 0%,#0e1c26 100%);
+  box-shadow:0 -16px 50px rgba(0,0,0,.85);
   padding:10px 14px calc(18px + env(safe-area-inset-bottom));
   animation:mobileSheetUp .18s ease-out;
  }
  .inspector.sheet-open .sheet-handle{
   display:block;
-  width:40px;
+  width:42px;
   height:4px;
   border-radius:999px;
-  background:#ffffff30;
+  background:rgba(255,255,255,.32);
   margin:0 auto 10px;
  }
  .inspector.sheet-open .inspect-head{
@@ -767,6 +1130,7 @@ html,body{max-width:100%;overflow-x:clip}
  .inspector.sheet-open .inspect-head h2{
   margin:0;
   font-size:13px;
+  color:#8eb5aa;
  }
  .inspector.sheet-open .inspect-card{
   float:left;
@@ -774,11 +1138,11 @@ html,body{max-width:100%;overflow-x:clip}
  }
  .inspector.sheet-open .inspect-card .card,
  .inspector.sheet-open .inspect-card .card.scan{
-  width:84px;
-  height:117px;
+  width:88px;
+  height:123px;
  }
  .inspector.sheet-open .inspect-title{
-  font-size:17px;
+  font-size:18px;
   margin-bottom:4px;
  }
  .inspector.sheet-open .inspect-sub{display:none}
@@ -788,6 +1152,7 @@ html,body{max-width:100%;overflow-x:clip}
   padding:7px 10px;
   font-size:12px;
   line-height:1.45;
+  border-radius:11px;
  }
  .inspector.sheet-open .attached-energy.empty span{display:none}
  .inspector.sheet-open .inspect-actions{
@@ -799,6 +1164,20 @@ html,body{max-width:100%;overflow-x:clip}
   padding:7px 9px;
   font-size:12px;
   margin-top:6px;
+ }
+ .inspector.sheet-open .inspect-actions button.primary{
+  background:linear-gradient(180deg,#a6fad3 0%,#4cd99e 100%);
+  color:#0a2a20;
+  border-radius:12px;
+  font-weight:800;
+  box-shadow:0 4px 14px rgba(76,217,158,.32);
+ }
+ .inspector.sheet-open .attack-row button.orange{
+  background:linear-gradient(180deg,#ffb27e 0%,#ef773d 100%);
+  color:#2b1206;
+  border-radius:12px;
+  font-weight:800;
+  box-shadow:0 4px 14px rgba(239,119,61,.38);
  }
  .inspector.sheet-open .inspect-actions button,
  .inspector.sheet-open .attack-row button{
@@ -949,21 +1328,24 @@ html,body{max-width:100%;overflow-x:clip}
 /* ==================== Compact Phones (<= 380px) ==================== */
 @media(max-width:380px){
  .active-unit,.slot.active-slot,.active-unit .card{
-  width:74px;
-  height:104px;
+  height:clamp(78px,13.2dvh,104px);
  }
- .active-line{min-height:104px;gap:4px}
- .field-note{font-size:9px}
- .field-note b{font-size:10px}
- .bench{min-height:58px}
- .bench .card{height:58px}
- .slot{min-height:58px}
- .hand .card{width:72px;height:100px}
- .hand{min-height:108px}
- .side > button{font-size:12px;padding:6px 6px}
+ .active-line.has-mon .field-note{padding:4px 5px;font-size:9px}
+ .active-line.has-mon .fn-name,.active-line.has-mon .fn-hp{font-size:10px}
+ .bench .slot,.bench .card{height:clamp(44px,6.8dvh,56px)}
+ .hand{height:clamp(84px,12.6dvh,104px)}
+ .hand .card{height:clamp(72px,10.8dvh,90px)}
+ .side .rule-flags .flag{width:26px;height:26px}
+ .side > button{font-size:12px;padding:0 10px}
+ .prize-pips{gap:2px}
+ .prize-pips i{width:5px;height:5px}
 }
 
 @keyframes mobileSheetUp{
  from{transform:translateY(24px);opacity:.6}
  to{transform:translateY(0);opacity:1}
+}
+@keyframes gamePulse{
+ 0%,100%{opacity:1;transform:scale(1)}
+ 50%{opacity:.45;transform:scale(.82)}
 }

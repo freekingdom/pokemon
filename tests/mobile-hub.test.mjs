@@ -141,10 +141,10 @@ test('a completed game is reviewable but is not offered as unfinished',async t=>
  assert.equal(f.store.get(key),JSON.stringify(game.s));
 });
 
-for(const mobile of [true,false])test((mobile?'phone':'desktop')+' shows all three saves and isolates the two mode pages',async t=>{
+test('phone shows all three saves on the hub and isolates the two mode pages',async t=>{
  const rooms={multiplayer:{code:'123456',seat:0,token:'multi',active:true},ai:{mode:'ai',aiEngine:'ppo',code:'987654',seat:0,token:'ai',active:true,suspended:true}};
  const save=JSON.stringify(new Game().newGame(1));
- const f=await browser(t,{save,mobile,rooms});
+ const f=await browser(t,{save,mobile:true,rooms});
  const hub=()=>{
   assert.match(f.app.innerHTML,/继续上次单人练习/);
   assert.match(f.app.innerHTML,/房间 123456/);
@@ -168,8 +168,29 @@ for(const mobile of [true,false])test((mobile?'phone':'desktop')+' shows all thr
  assert.equal(f.store.get(key),save);
 });
 
-test('desktop without saves opens the hub with no resume buttons',async t=>{
+test('desktop skips the hub page, hides 对战大厅 from sidebar, and keeps all three mode saves isolated',async t=>{
+ const rooms={multiplayer:{code:'123456',seat:0,token:'multi',active:true},ai:{mode:'ai',aiEngine:'ppo',code:'987654',seat:0,token:'ai',active:true,suspended:true}};
+ const save=JSON.stringify(new Game().newGame(1));
+ const f=await browser(t,{save,mobile:false,rooms});
+ assert.doesNotMatch(f.app.innerHTML,/mobile-hub|对战大厅/);
+ assert.match(f.app.innerHTML,/练习，从这里开始/);
+ assert.match(f.app.innerHTML,/继续练习/);
+ assert.doesNotMatch(f.app.innerHTML,/restoreRoom/);
+ await f.click('multiplayer');
+ assert.match(f.app.innerHTML,/data-cmd="restoreRoom" data-mode="multiplayer"/);
+ assert.doesNotMatch(f.app.innerHTML,/data-mode="ai"|987654/);
+ await f.click('ai');
+ assert.match(f.app.innerHTML,/data-cmd="restoreRoom" data-mode="ai"/);
+ assert.doesNotMatch(f.app.innerHTML,/123456|987654/);
+ await f.click('hub');
+ assert.doesNotMatch(f.app.innerHTML,/mobile-hub/);
+ assert.match(f.app.innerHTML,/练习，从这里开始/);
+ assert.equal(f.store.get(key),save);
+});
+
+test('desktop without saves opens practice directly with no hub or resume buttons',async t=>{
  const f=await browser(t,{mobile:false});
- assert.match(f.app.innerHTML,/mobile-hub/);
+ assert.doesNotMatch(f.app.innerHTML,/mobile-hub|对战大厅/);
+ assert.match(f.app.innerHTML,/练习，从这里开始/);
  assert.doesNotMatch(f.app.innerHTML,/data-cmd="(?:resume|restoreRoom)"/);
 });
