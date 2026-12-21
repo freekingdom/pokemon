@@ -1384,6 +1384,243 @@ export async function assessPublicOpponentThreat(postTurnState, seat, {
 }
 
 /**
+ * Score a Basic Pokemon card as an opening Turn-0 Active lead during setup.
+ * Strictly penalizes heavy-retreat / late-game finisher traps (Bloodmoon Ursaluna ex,
+ * Iron Hands ex, 3-cost 2-prize support exs) so the setup guardrail only overrides
+ * genuinely catastrophic opening leads without interfering with normal starter choices.
+ */
+export function setupLeadScore(cardDef) {
+  if (!cardDef || cardDef.kind !== 'pokemon' || cardDef.stage !== 0) return -999;
+  const attacks = Array.isArray(cardDef.attacks) ? cardDef.attacks : [];
+  const minAtkCost = attacks.length ? Math.min(...attacks.map(a => (a.cost || '').length)) : 99;
+  const retreat = Number.isFinite(cardDef.retreat) ? cardDef.retreat : 1;
+  const abilityEff = cardDef.ability?.effect || null;
+
+  // Late-game finisher that costs 5 energy at 0 opponent prizes and 3 retreat.
+  if (abilityEff === 'seasoned') return -100;
+  // Heavy-retreat (3+) Pokemon that also cannot attack for < 3 energy (e.g. Iron Hands ex).
+  if (retreat >= 3 && minAtkCost >= 3) return -80;
+  // 2-prize support ex that needs 3+ energy to attack (e.g. Fezandipiti ex, Latias ex).
+  if (cardDef.ex && minAtkCost >= 3) return -50;
+  // Heavy-retreat (3+) Pokemon needing 2+ energy to attack.
+  if (retreat >= 3 && minAtkCost >= 2) return -35;
+
+  let score = 0;
+  if (retreat === 0) score += 20;
+  else if (retreat === 1 && !cardDef.ex) score += 15;
+  else if (retreat === 1) score += 8;
+  if (minAtkCost === 0) score += 12;
+  else if (minAtkCost === 1) score += 10;
+  if (cardDef.ex) score -= 10;
+  return score;
+}
+
+/**
+ * Setup-phase active-lead guardrail:
+ * When choosing the very first Active Pokemon in setup, prevent leading with a trapped
+ * late-game/heavy-retreat Pokemon (e.g. Bloodmoon Ursaluna ex, Iron Hands ex, Fezandipiti ex)
+ * whenever a clean low-retreat / normal starter Basic exists in hand.
+ */
+export function guardSetupActiveLead(game, seat, candidates, policyAction) {
+  if (!game || game.s?.phase !== 'setup') return {overridden: false, chosenAction: policyAction, reason: 'not_setup'};
+  const own = game.p(seat);
+  if (!own || own.active) return {overridden: false, chosenAction: policyAction, reason: 'active_already_set'};
+  if (!policyAction || policyAction.type !== 'play') return {overridden: false, chosenAction: policyAction, reason: 'not_play'};
+
+  const playCands = (candidates || [])
+    .map(c => c?.action || c)
+    .filter(a => a && a.type === 'play' && a.id)
+    .map(action => {
+      const card = own.hand.find(h => h.id === action.id);
+      const cardDef = card ? def(card) : null;
+      return {action, card, cardDef, score: setupLeadScore(cardDef)};
+    })
+    .filter(x => x.cardDef && x.cardDef.kind === 'pokemon' && x.cardDef.stage === 0);
+
+  if (playCands.length < 2) return {overridden: false, chosenAction: policyAction, reason: 'single_basic'};
+  const chosen = playCands.find(x => actionEqual(x.action, policyAction));
+  if (!chosen) return {overridden: false, chosenAction: policyAction, reason: 'chosen_not_found'};
+
+  // Only intervene when PPO selected a genuinely trapped/bad opening lead (<= -40).
+  if (chosen.score > -40) return {overridden: false, chosenAction: policyAction, reason: 'policy_lead_acceptable'};
+
+  const sorted = [...playCands].sort((a, b) => b.score - a.score);
+  const best = sorted[0];
+  if (!best || best.score < 0 || actionEqual(best.action, policyAction)) {
+    return {overridden: false, chosenAction: policyAction, reason: 'no_better_basic'};
+  }
+  return {
+    overridden: true,
+    chosenAction: best.action,
+    reason: 'setup_avoid_trapped_lead',
+    chosenCardKey: chosen.card?.key || null,
+    replacementCardKey: best.card?.key || null,
+  };
+}
+
+/**
+ * Determine whether `seat`'s current Active Pokemon is genuinely trapped:
+ * - High retreat cost that cannot be paid with attached energy right now, AND
+ * - Cannot attack now or even with 1 more energy attachment (e.g. Bloodmoon Ursaluna ex
+ *   at 0-3 opponent prizes, Iron Hands ex at 0 energy, or a heavy-retreat support/wall).
+ */
+export function isTrappedActive(game, seat) {
+  if (!game || game.s?.phase !== 'play') return false;
+  const p = game.p(seat);
+  const m = p?.active;
+  if (!m) return false;
+  const c = top(m);
+  if (!c) return false;
+
+  const retreatCost = game.retreatCost(m);
+  const eCount = game.energyCount(m);
+  if (retreatCost < 2 || retreatCost <= eCount) return false;
+
+  // Self-accelerating engine actives (e.g. Gardevoir ex Psychic Embrace) are not trapped.
+  if (game.abilityEffect(m) === 'psychicEmbrace') return false;
+
+  const blockedNow = m.attackBlockedTurn === game.s.turn;
+  const attacks = [...(c.attacks || [])];
+  const tmAtk = game.toolAttack(m);
+  if (tmAtk) attacks.push(tmAtk);
+
+  if (!blockedNow) {
+    for (const a of attacks) {
+      const cost = game.attackCost(m, a);
+      if (game.energyOK(m, cost)) return false;
+    }
+  }
+
+  const minActualCost = attacks.length
+    ? Math.min(...attacks.map(a => (game.attackCost(m, a) || '').length))
+    : 99;
+
+  if (game.abilityEffect(m) === 'seasoned') {
+    return blockedNow || minActualCost >= eCount + 2;
+  }
+  if (retreatCost >= 3) {
+    return blockedNow || minActualCost >= eCount + 2;
+  }
+  // For retreat 2, only treat as trapped when blocked or 3+ energy away from any attack.
+  return blockedNow || minActualCost >= eCount + 3;
+}
+
+/**
+ * Check whether a hand card can rescue `seat`'s currently trapped Active Pokemon.
+ */
+export function isEscapeCardForTrappedActive(game, seat, cardDef) {
+  if (!game || !cardDef) return false;
+  const p = game.p(seat);
+  const m = p?.active;
+  if (!m) return false;
+  const c = top(m);
+  const key = cardDef.key;
+  if (!key) return false;
+
+  if (['turo', 'switch', 'prime', 'jet'].includes(key)) return true;
+  if (key === 'latias' && c.stage === 0) return true;
+  if (key === 'nCastle' && c.n) return true;
+  const jamming = game.s.stadium?.card?.key === 'jamming';
+  const retreatCost = game.retreatCost(m);
+  const eCount = game.energyCount(m);
+  if (key === 'balloon' && !jamming && !m.tool && Math.max(0, retreatCost - 2) <= eCount + 1) return true;
+  if (key === 'beachCourt' && c.stage === 0 && Math.max(0, retreatCost - 1) <= eCount) return true;
+  return false;
+}
+
+/**
+ * Hand-discard cost guardrail when Active Pokemon is trapped:
+ * Prevents PPO from discarding life-saving escape cards (e.g. Professor Turo's Scenario,
+ * Switch, Prime Catcher, Jet Energy, Latias ex) during Secret Box / Ultra Ball / Trade /
+ * Earthen Vessel discard costs whenever non-escape hand cards are available.
+ */
+export function guardTrappedDiscardChoice(game, seat, spec, orderedOptions, policyIds) {
+  if (!game || !spec || !Array.isArray(orderedOptions) || !Array.isArray(policyIds)) {
+    return {overridden: false, chosenIds: policyIds, reason: 'invalid_input'};
+  }
+  if (game.s?.phase !== 'play' || spec.hidden || spec.owner !== seat) {
+    return {overridden: false, chosenIds: policyIds, reason: 'not_applicable'};
+  }
+  if (!spec.min || policyIds.length < spec.min) {
+    return {overridden: false, chosenIds: policyIds, reason: 'not_discard_cost'};
+  }
+  if (!/弃掉.*手牌/.test(spec.title || '')) {
+    return {overridden: false, chosenIds: policyIds, reason: 'not_hand_discard'};
+  }
+  if (!orderedOptions.every(o => o?.card && !o.mon)) {
+    return {overridden: false, chosenIds: policyIds, reason: 'not_card_options'};
+  }
+  if (!isTrappedActive(game, seat)) {
+    return {overridden: false, chosenIds: policyIds, reason: 'active_not_trapped'};
+  }
+
+  const aliasToIndex = alias => {
+    const m = /^o(\d+)$/.exec(String(alias));
+    return m ? Number(m[1]) : -1;
+  };
+  const isOptEscape = idx => {
+    const opt = orderedOptions[idx];
+    if (!opt?.card?.key) return false;
+    return isEscapeCardForTrappedActive(game, seat, def(opt.card));
+  };
+
+  const chosenSet = new Set(policyIds);
+  const badAliases = policyIds.filter(alias => {
+    const idx = aliasToIndex(alias);
+    return idx >= 0 && isOptEscape(idx);
+  });
+  if (!badAliases.length) {
+    return {overridden: false, chosenIds: policyIds, reason: 'no_escape_discarded'};
+  }
+
+  // Collect all unselected non-escape alternatives.
+  const replacementPool = [];
+  for (let i = 0; i < orderedOptions.length; i++) {
+    const alias = `o${i}`;
+    if (chosenSet.has(alias)) continue;
+    if (isOptEscape(i)) continue;
+    replacementPool.push({alias, idx: i, card: orderedOptions[i].card, def: def(orderedOptions[i].card)});
+  }
+  if (!replacementPool.length) {
+    return {overridden: false, chosenIds: policyIds, reason: 'no_non_escape_alternative'};
+  }
+
+  // Prefer discarding lowest-impact cards first (duplicate stadiums/tools/items/basics over draw supporters & evolutions).
+  const discardValue = d => {
+    if (!d) return 5;
+    if (d.ace) return 90;
+    if (d.kind === 'supporter') return ['lillie', 'iono', 'arven', 'boss', 'cilan', 'hilda', 'sada', 'crispin'].includes(d.key) ? 75 : 55;
+    if (d.kind === 'pokemon' && d.stage > 0) return 70;
+    if (d.kind === 'energy') return 45;
+    if (d.kind === 'tool') return 30;
+    if (d.kind === 'stadium') return 25;
+    if (d.kind === 'item') return ['candy', 'stretcher', 'rod', 'catcher'].includes(d.key) ? 60 : 28;
+    return 35;
+  };
+  replacementPool.sort((a, b) => discardValue(a.def) - discardValue(b.def) || a.idx - b.idx);
+
+  const nextIds = [...policyIds];
+  let swapped = 0;
+  for (const bad of badAliases) {
+    const rep = replacementPool.shift();
+    if (!rep) break;
+    const pos = nextIds.indexOf(bad);
+    if (pos >= 0) {
+      nextIds[pos] = rep.alias;
+      swapped++;
+    }
+  }
+  if (!swapped) {
+    return {overridden: false, chosenIds: policyIds, reason: 'no_swap'};
+  }
+  return {
+    overridden: true,
+    chosenIds: nextIds,
+    reason: 'trapped_active_protect_escape',
+  };
+}
+
+/**
  * Detect whether `spec` is a post-KO active promotion choice for `seat`.
  */
 export function isPromotionChoice(game, seat, spec) {
@@ -1924,6 +2161,20 @@ export async function searchWithinTurn(rawState, seat, ppoClient, options = {}) 
       if (cand) rootToExpand.unshift({action: cand.action, id: cand.id, prob: policyTopProb});
     }
   }
+  // When our Active is trapped, guarantee any deterministic escape action in hand is included in root expansion.
+  if (isTrappedActive(rootSim, seat)) {
+    const ownHand = rootSim.p(seat).hand;
+    for (const cand of rootBuilt.candidates) {
+      if (cand.action.type !== 'play' || !cand.action.id) continue;
+      const card = ownHand.find(h => h.id === cand.action.id);
+      if (!card || !isEscapeCardForTrappedActive(rootSim, seat, def(card))) continue;
+      if (!isDeterministicAction(rootSim, seat, cand.action)) continue;
+      if (!rootToExpand.some(x => actionEqual(x.action, cand.action))) {
+        const scored = sortedRootPolicy.find(s => actionEqual(s.action, cand.action));
+        rootToExpand.push({action: cand.action, id: cand.id, prob: scored?.probability ?? 0.001});
+      }
+    }
+  }
 
   const baseOwnPrizes = rootState.players[seat].prizes.length;
   const baseOppPrizes = rootState.players[1 - seat].prizes.length;
@@ -2341,6 +2592,43 @@ export async function searchWithinTurn(rawState, seat, ppoClient, options = {}) 
               chosenAction = cand.rootAction;
               overridden = true;
               reason = 'avoid_public_opp_ko';
+              break;
+            }
+          }
+        }
+
+        // 4d. Trapped-active escape guard: if our Active is genuinely trapped (e.g. Bloodmoon Ursaluna ex
+        //     at 0 energy, retreat 3) and PolicyTop ends the turn without attacking or escaping, prefer
+        //     a deterministic line that actually escapes the trapped Active or unlocks an attack.
+        const rootTrapped = isTrappedActive(rootSim, seat);
+        const policyHasAttack = policyLine.sequence.some(s => s.startsWith('attack:'));
+        const policyStillTrapped = rootTrapped && !policyHasAttack && policyLine.state && isTrappedActive(makeSim(policyLine.state, null, {knownDeckTop, seat}), seat);
+        if (!overridden && policyStillTrapped && !policyUnlocksDraw && polNetPrizes <= 0) {
+          for (const cand of actionableLines.slice(0, 8)) {
+            if (actionEqual(cand.rootAction, policyTopAction)) continue;
+            if (cand.terminal === -1) continue;
+            const candNetPrizes = cand.prizesTaken - cand.prizesGiven;
+            if (candNetPrizes < polNetPrizes) continue;
+            const candHasAttack = cand.sequence.some(s => s.startsWith('attack:'));
+            const candEscaped = candHasAttack || (cand.state && !isTrappedActive(makeSim(cand.state, null, {knownDeckTop, seat}), seat));
+            if (!candEscaped) continue;
+            if (cand.value < policyLine.value - (candHasAttack ? 0.12 : 0.08)) continue;
+            const candThreat = await ensureOppThreat(cand);
+            if (candThreat.oppPublicWin && !polThreat.oppPublicWin) continue;
+            let riskOk = true;
+            if (cand.hadCoinFlip || cand.hadNonTrivialOppChoice) {
+              const safety = await verifyPrizeOverrideSafety(rootState, seat, cand.actionPath, {
+                baseOwnPrizes,
+                baseOppPrizes,
+                stats,
+                maxSimulations,
+              });
+              riskOk = safety.safe;
+            }
+            if (riskOk) {
+              chosenAction = cand.rootAction;
+              overridden = true;
+              reason = 'trapped_active_escape';
               break;
             }
           }

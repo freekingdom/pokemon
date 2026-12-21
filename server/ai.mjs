@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {actionKey} from './rooms.mjs';
 import {OllamaClient,AI_PLAN_LIMIT} from './ai-client.mjs';
 import {PPOClient,isPpoSupportedDeck,isStage6Deck,buildPpoPacket} from './ai-ppo.mjs';
-import {searchWithinTurn,searchPromotionChoice,isPromotionChoice,actionEqual} from '../training/search.mjs';
+import {searchWithinTurn,searchPromotionChoice,isPromotionChoice,guardSetupActiveLead,guardTrappedDiscardChoice,actionEqual} from '../training/search.mjs';
 import {observation,legalActions,rankActions,actionDescription,validAnswer,fallbackAnswer} from './ai-policy.mjs';
 import {attackPlan} from './ai-tactics.mjs';
 import {ownDeckInfo,phaseRules} from './ai-observation.mjs';
@@ -34,6 +34,9 @@ const SEARCH_REASON_LABELS={
  promotion_avoid_checkup_loss:'补位防检查判负',
  promotion_avoid_checkup_ko:'补位防检查昏厥',
  promotion_avoid_exposed_ex:'避开送出残血ex',
+ setup_avoid_trapped_lead:'起手避开高撤退卡死前排',
+ trapped_active_protect_escape:'前排卡死保留脱困卡',
+ trapped_active_escape:'前排卡死优先脱困',
 };
 
 function publicActionNotice(g,action,seat){
@@ -438,6 +441,22 @@ export class AIPlayers{
        console.warn('[PPO补位搜索回退]',err?.message||err);
       }
      }
+     if(!usedSearchPlan&&decision.source==='PPO模型'&&this.ppoSearch&&(decision.value?.operation??'select')==='select'&&Array.isArray(decision.value?.ids)){
+      const guardRes=guardTrappedDiscardChoice(r.game,seat,pending.spec,built.ordered,decision.value.ids);
+      if(guardRes?.overridden&&Array.isArray(guardRes.chosenIds)){
+       const altSelection={decisionId,operation:'select',ids:guardRes.chosenIds};
+       if(validate(altSelection)){
+        decision.value=altSelection;
+        usedSearchPlan=true;
+        const tag=SEARCH_REASON_LABELS[guardRes.reason]||guardRes.reason;
+        decision.reason=decision.reason?`${decision.reason}；战术护栏修正（${tag}）`:`战术护栏修正（${tag}）`;
+        if(decision.metrics){
+         decision.metrics.searchOverride=true;
+         decision.metrics.searchReason=guardRes.reason;
+        }
+       }
+      }
+     }
      const result=decision.value,op=result.operation??'select';
      const executedSelection={decisionId,operation:op,ids:op==='select'?[...result.ids]:[]};
      e.ppoSuppressNotify=true;
@@ -524,6 +543,23 @@ export class AIPlayers{
     let chosen=candidates.find(c=>c.id===decision.value.actionId),action=decision.source==='规则回退'?decision.value.fallbackAction:chosen.action;
     let searchOverridden=false;
     let searchPlan=null;
+    if(decision.source==='PPO模型'&&phase==='setup'&&this.ppoSearch&&candidates.length>1){
+     const setupGuardRes=guardSetupActiveLead(game,seat,candidates,action);
+     if(setupGuardRes?.overridden&&setupGuardRes.chosenAction){
+      const overrideCand=candidates.find(c=>actionEqual(c.action,setupGuardRes.chosenAction));
+      if(overrideCand&&overrideCand.id!==chosen.id){
+       chosen=overrideCand;
+       action=overrideCand.action;
+       searchOverridden=true;
+       const tag=SEARCH_REASON_LABELS[setupGuardRes.reason]||setupGuardRes.reason;
+       decision.reason=decision.reason?`${decision.reason}；战术护栏修正（${tag}）`:`战术护栏修正（${tag}）`;
+       if(decision.metrics){
+        decision.metrics.searchOverride=true;
+        decision.metrics.searchReason=setupGuardRes.reason;
+       }
+      }
+     }
+    }
     if(decision.source==='PPO模型'&&phase==='play'&&game.s.current===seat&&candidates.length>1&&this.ppoSearch&&typeof this.ppoClient?.scoreBatch==='function'&&typeof this.ppoClient?.valueBatch==='function'){
      try{
       const searchRes=await this.searchFn(game.s,seat,this.ppoClient,{

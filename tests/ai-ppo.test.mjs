@@ -10,6 +10,7 @@ import {DECKS} from '../dist/data.js';
 import {Rooms} from '../server/rooms.mjs';
 import {AIPlayers,safeFallbackAnswer} from '../server/ai.mjs';
 import {PPOClient,DEFAULT_PPO_CHECKPOINT,DEFAULT_PPO_PYTHON,isPpoSupportedDeck,matchPpoDeckId,buildPpoPacket} from '../server/ai-ppo.mjs';
+import {guardSetupActiveLead,guardTrappedDiscardChoice,isTrappedActive,searchWithinTurn} from '../training/search.mjs';
 import {fallbackAnswer} from '../server/ai-policy.mjs';
 import {createGameServer} from '../server.mjs';
 
@@ -809,4 +810,158 @@ test('PPO hidden prize fallback and Snorunt iceshard do not crash when opponent 
  assert.equal(g2.p(1).prizes.length,5,'AI must successfully take 1 prize card');
  assert.equal(r.pending?.spec.owner,0,'Match must advance cleanly to human active promotion');
  rooms.cancel(r,0);
+});
+
+test('setup active-lead guardrail prevents leading Bloodmoon Ursaluna ex when a starter Basic is in hand and syncs via recordExternal',async t=>{
+ const nZoro=DECKS.find(d=>d.id==='preset-n-zoroark');
+ const dragapult=DECKS.find(d=>d.id==='preset-selfdestruct-dragapult');
+ const mk=(key,id)=>({key,id});
+
+ // 1) Unit checks: overrides Bloodmoon -> nZorua; leaves normal starters alone; leaves sole Bloodmoon alone.
+ const gUnit=new Game(null,()=>0.25);
+ gUnit.newGame(0,[dragapult,nZoro]);
+ gUnit.p(1).active=null;
+ gUnit.p(1).bench=[];
+ gUnit.p(1).hand=[mk('bloodmoon','u-bm'),mk('nZorua','u-zr'),mk('nDarumaka','u-dm'),mk('dark','u-d1')];
+ const cands=[
+  {id:'a0',action:{type:'play',id:'u-bm'}},
+  {id:'a1',action:{type:'play',id:'u-zr'}},
+  {id:'a2',action:{type:'play',id:'u-dm'}},
+ ];
+ const resBad=guardSetupActiveLead(gUnit,1,cands,{type:'play',id:'u-bm'});
+ assert.equal(resBad.overridden,true);
+ assert.equal(resBad.reason,'setup_avoid_trapped_lead');
+ assert.equal(resBad.chosenAction.id,'u-zr');
+ const resNormal=guardSetupActiveLead(gUnit,1,cands,{type:'play',id:'u-dm'});
+ assert.equal(resNormal.overridden,false,'Must not interfere when PPO picks a normal starter');
+ gUnit.p(1).hand=[mk('bloodmoon','u-bm'),mk('dark','u-d1')];
+ const resSole=guardSetupActiveLead(gUnit,1,[{id:'a0',action:{type:'play',id:'u-bm'}}],{type:'play',id:'u-bm'});
+ assert.equal(resSole.overridden,false,'Must not override when Bloodmoon is the sole Basic');
+
+ // 2) End-to-end AIPlayers setup flow: PPO proposes Bloodmoon -> guardrail places nZorua in Active and syncs via recordExternal.
+ const commits=[],externals=[];
+ const mockPpo={
+  model:'ppo:mock-setup-guard',
+  supportsAllDecks:()=>true,
+  status:async()=>({available:true,model:'ppo:mock-setup-guard',allowAllDecks:true}),
+  closeRoom(){},rollback(){},notify(){},
+  commit(_r,id){commits.push(id);},
+  recordExternal(_r,_pkt,sel,pid){externals.push({sel,pid});},
+  async decide(_roomId,packet){
+   const d=packet.decision;
+   const bm=d.candidates.find(c=>c.action.type==='play'&&c.features?.cardKey==='bloodmoon');
+   if(bm&&!packet.observation.state.players[1].active){
+    return {proposalId:'p-bm-lead',selection:{decisionId:d.id,actionId:bm.id},automatic:false,loopStop:false,modelSteps:1,chosenProbability:0.93,value:0.05,elapsedMs:1};
+   }
+   const ready=d.candidates.find(c=>c.action.type==='ready')||d.candidates[0];
+   return {proposalId:'p-ready',selection:{decisionId:d.id,actionId:ready.id},automatic:false,loopStop:false,modelSteps:1,chosenProbability:1,value:0.05,elapsedMs:1};
+  },
+ };
+ const rooms=new Rooms();
+ const ai=new AIPlayers(rooms,{client:dummyQwen,ppoClient:mockPpo,ppoSearch:true,report:()=>{}});
+ t.after(()=>ai.close());
+ const seat=ai.create('u-setup-guard',dragapult,nZoro,{engine:'ppo'});
+ const r=rooms.get(seat.code);
+ r.coin=0;r.phase='battle';
+ const g2=new Game(null,()=>0.25);
+ g2.newGame(0,[dragapult,nZoro]);
+ g2.p(1).active=null;g2.p(1).bench=[];
+ g2.p(1).hand=[mk('bloodmoon','a-bm'),mk('nZorua','a-zr'),mk('dark','a-d1'),mk('lillie','a-l1')];
+ r.game=g2;
+ rooms.bump(r);
+
+ await until(()=>g2.s.setupDone[1]||r.aiStatus?.state==='error',5000);
+ assert.equal(g2.p(1).active?.stack.at(-1).key,'nZorua','Setup guardrail must lead nZorua instead of Bloodmoon Ursaluna ex');
+ assert.equal(commits.includes('p-bm-lead'),false,'Overridden setup proposal must NOT be committed');
+ assert.ok(externals.some(x=>x.pid==='p-bm-lead'),'Overridden setup action must sync via recordExternal');
+ assert.ok(g2.s.logs.some(l=>l.text.includes('起手避开高撤退卡死前排')));
+ rooms.cancel(r,0);
+});
+
+test('trapped-active discard guardrail protects Turo during Secret Box discard cost and searchWithinTurn escapes trapped Bloodmoon',async t=>{
+ const nZoro=DECKS.find(d=>d.id==='preset-n-zoroark');
+ const dragapult=DECKS.find(d=>d.id==='preset-selfdestruct-dragapult');
+ const mk=(key,id)=>({key,id});
+
+ // 1) Unit check: Bloodmoon at 0 energy (0 opp prizes) is trapped; at 4 opp prizes it is ready (1 energy) -> not trapped.
+ const g=new Game(null,()=>0.25);
+ g.newGame(0,[dragapult,nZoro]);
+ Object.assign(g.s,{phase:'play',turn:3,current:1});
+ g.p(0).active=g.makeMon(mk('dreepyM2b','h-dr'));
+ g.p(0).prizes=Array.from({length:6},(_,i)=>mk('psychic',`hp-${i}`));
+ g.p(1).active=g.makeMon(mk('bloodmoon','a-bm'));
+ g.p(1).bench=[g.makeMon(mk('nZoroark','a-zr')),g.makeMon(mk('nReshiram','a-rs'))];
+ g.p(1).bench[0].energies=[mk('dark','d1'),mk('dark','d2')];
+ g.p(1).hand=[mk('turo','c-turo'),mk('ultra','c-ultra'),mk('poffin','c-poffin'),mk('defiance','c-def'),mk('nCastle','c-castle')];
+ assert.equal(isTrappedActive(g,1),true,'0-energy Bloodmoon at 0 opp prizes must be detected as trapped');
+
+ const discardSpec={
+  owner:1,
+  title:'秘密箱：选择必须弃掉的3张手牌',
+  min:3,
+  max:3,
+  hidden:false,
+  options:g.p(1).hand.map(c=>({id:c.id,card:c})),
+ };
+ // PPO proposes discarding [c-turo (o0), c-ultra (o1), c-castle (o4)] -> guardrail must protect c-turo (o0)!
+ const dGuard=guardTrappedDiscardChoice(g,1,discardSpec,discardSpec.options,['o0','o1','o4']);
+ assert.equal(dGuard.overridden,true);
+ assert.equal(dGuard.reason,'trapped_active_protect_escape');
+ assert.equal(dGuard.chosenIds.includes('o0'),false,'Professor Turo must be protected from Secret Box discard when Bloodmoon is trapped');
+ assert.equal(dGuard.chosenIds.length,3);
+
+ // When opponent has already taken 4 prizes (2 left), Bloodmoon costs only C (1 energy) -> not trapped.
+ g.p(0).prizes=g.p(0).prizes.slice(0,2);
+ assert.equal(isTrappedActive(g,1),false,'Bloodmoon at 4 opponent prizes (cost C) must NOT be marked trapped');
+
+ // 2) searchWithinTurn Step 4d: Bloodmoon trapped in Active, N's Zoroark ex (2 Dark) + N's Reshiram on bench,
+ //    Turo in hand; mock PPO prefers `end` (98%) -> searchWithinTurn must override to play Turo and attack!
+ const gEsc=new Game(null,()=>0.25);
+ gEsc.newGame(0,[dragapult,nZoro]);
+ Object.assign(gEsc.s,{phase:'play',turn:5,current:1});
+ gEsc.p(0).turns=2;gEsc.p(1).turns=3;
+ gEsc.p(0).active=gEsc.makeMon(mk('dragapult','h-dp'));
+ gEsc.p(0).bench=[gEsc.makeMon(mk('drakloakM2b','h-dk'))];
+ gEsc.p(0).prizes=Array.from({length:6},(_,i)=>mk('psychic',`hp-${i}`));
+ gEsc.p(1).active=gEsc.makeMon(mk('bloodmoon','a-bm'));
+ const zoro=gEsc.makeMon(mk('nZoroark','a-zr'));
+ zoro.energies=[mk('dark','d1'),mk('dark','d2')];
+ gEsc.p(1).bench=[zoro,gEsc.makeMon(mk('nReshiram','a-rs'))];
+ gEsc.p(1).hand=[mk('turo','c-turo')];
+ gEsc.p(1).prizes=Array.from({length:6},(_,i)=>mk('dark',`ap-${i}`));
+
+ const mockSearchPpo={
+  async scoreBatch(packets){
+   return {
+    results:packets.map(pkt=>{
+     const d=pkt.decision;
+     if(d.kind==='action'){
+      const endC=d.candidates.find(c=>c.action.type==='end');
+      const atkC=d.candidates.find(c=>c.action.type==='attack');
+      return {
+       value:-0.2,
+       candidates:d.candidates.map(c=>({
+        ...c,
+        kind:'action',
+        probability:atkC?(c.id===atkC.id?0.9:0.1/(Math.max(1,d.candidates.length-1))):(endC&&c.id===endC.id?0.98:0.02/Math.max(1,d.candidates.length-1)),
+       })),
+      };
+     }
+     return {
+      value:-0.2,
+      candidates:(d.choice?.options||[]).map((o,idx)=>({id:o.id,kind:'choice',probability:idx===0?0.9:0.1})),
+     };
+    }),
+   };
+  },
+  async valueBatch(packets){
+   return {values:packets.map(()=>-0.2)};
+  },
+ };
+
+ const searchRes=await searchWithinTurn(gEsc.s,1,mockSearchPpo,{strictGuardrail:true});
+ assert.equal(searchRes.overridden,true,'Trapped-active guardrail must override passive end turn');
+ assert.equal(searchRes.chosenAction.type,'play');
+ assert.equal(searchRes.chosenAction.id,'c-turo','Must play Professor Turo to free trapped Bloodmoon Ursaluna ex');
+ assert.equal(searchRes.reason,'trapped_active_escape');
 });
