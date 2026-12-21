@@ -31,9 +31,9 @@ test('KO condition tracks previous opponent turn only, not an earlier own-turn K
 test('many complete setup and pass-turn games conserve 120 cards',async()=>{for(let seed=1;seed<35;seed++){const g=new Game(null,rng(seed));g.newGame(seed%2);for(let i=0;i<2;i++){const c=g.p().hand.find(c=>def(c).stage===0);await g.act({type:'play',id:c.id},choose);await g.act({type:'ready'},choose);}let n=0;while(g.s.phase==='play'&&n++<130){assert.equal(cardCount(g),120);await g.act({type:'end'},choose);}assert.equal(g.s.phase,'finished');assert.equal(cardCount(g),120);}});
 test('all collected prints match retained Chinese source stats, attack text, and local PNGs',()=>{
  const source=JSON.parse(fs.readFileSync(new URL('../dist/card-source.json',import.meta.url),'utf8'));
- assert.equal(Object.keys(source.cards).length,210);
- for(const [key,c]of Object.entries(CARDS)){
-  const r=source.cards[key],d=r.data,p=d.pokemonAttr;
+ assert.equal(Object.keys(source.cards).length,239);
+ for(const key of Object.keys(source.cards)){
+  const c=CARDS[key],r=source.cards[key],d=r.data,p=d.pokemonAttr;
   assert.equal(c.name,d.name,key);assert.equal(c.set,r.setCode,key);assert.equal(c.cardIndex,r.cardIndex,key);
   assert.ok(c.image.startsWith('./assets/cards/'),key);
   const png=fs.readFileSync(new URL('../dist/'+c.image.slice(2),import.meta.url));assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a',key);

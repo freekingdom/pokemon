@@ -1681,6 +1681,238 @@
       "imageWebp": "./assets/cards/webp/ancientBooster.315686314079.webp",
       "width": 300,
       "height": 419
+    },
+    "magnemite": {
+      "sourceHash": "f6da0e7aef3d9f0cac228454cdc3e978eff533b13cc249ea81ffb05cc271d739",
+      "webpHash": "5b7a06135e3e6936f82a222163f2b3dd76fa8aac007a91c2a86f0ee594ae0156",
+      "imageOriginal": "./assets/cards/magnemite.png?v=f6da0e7aef3d",
+      "imageWebp": "./assets/cards/webp/magnemite.5b7a06135e3e.webp",
+      "width": 300,
+      "height": 419
+    },
+    "magneton": {
+      "sourceHash": "6921be51c02a049dfe5381f4a745ec06554ddcedcfabf2845ca56c3d3ec56cb4",
+      "webpHash": "1b2766a1eff9fcd779b5e499fe9691700c2ecca7d7e14135a240dc8d76e885a8",
+      "imageOriginal": "./assets/cards/magneton.png?v=6921be51c02a",
+      "imageWebp": "./assets/cards/webp/magneton.1b2766a1eff9.webp",
+      "width": 300,
+      "height": 419
+    },
+    "dunsparce": {
+      "sourceHash": "77fb27ba10243a6d8c2e29563682272c115226409241185a485a773d270d5ab6",
+      "webpHash": "57e017c80653524e9dd6c5f68b29df1e7e223f9432b9948cd624c512fa6db6ca",
+      "imageOriginal": "./assets/cards/dunsparce.png?v=77fb27ba1024",
+      "imageWebp": "./assets/cards/webp/dunsparce.57e017c80653.webp",
+      "width": 300,
+      "height": 419
+    },
+    "dudunsparce": {
+      "sourceHash": "50d646056e15fa4d1f2975caf93e8f4820ff0632ef3cfb7c0b58590b93c81bec",
+      "webpHash": "699db8da7712fb37d1ce938ae0675f644ae5232bb652051905e4a183352d8454",
+      "imageOriginal": "./assets/cards/dudunsparce.png?v=50d646056e15",
+      "imageWebp": "./assets/cards/webp/dudunsparce.699db8da7712.webp",
+      "width": 300,
+      "height": 419
+    },
+    "chansey": {
+      "sourceHash": "10c980bf666e836ebb5fb60cfde9f357056e019f1882c63494fec0a7e8577936",
+      "webpHash": "f8192d6ef6dc7a5f41dda6a4321b447a8d227cc5702fc219e88d47d43513f3f3",
+      "imageOriginal": "./assets/cards/chansey.png?v=10c980bf666e",
+      "imageWebp": "./assets/cards/webp/chansey.f8192d6ef6dc.webp",
+      "width": 300,
+      "height": 419
+    },
+    "blissey": {
+      "sourceHash": "8130ec64058c32eb16b756f38386ea713f87af4923de50b407028a78687cdeb1",
+      "webpHash": "9ba87d3dae15f4192ffe36bf58b3cd2d5f55d74c477d255f68d970c8af003a8b",
+      "imageOriginal": "./assets/cards/blissey.png?v=8130ec64058c",
+      "imageWebp": "./assets/cards/webp/blissey.9ba87d3dae15.webp",
+      "width": 300,
+      "height": 419
+    },
+    "timburr": {
+      "sourceHash": "c6cf227ec59e4f6e6cbf5c2a4e6ac44af4ac53abb4da2d261688227fb5267883",
+      "webpHash": "e4a251dd30056efcda3d9d420af62321ded123112512117b1200650f9ed8eac0",
+      "imageOriginal": "./assets/cards/timburr.png?v=c6cf227ec59e",
+      "imageWebp": "./assets/cards/webp/timburr.e4a251dd3005.webp",
+      "width": 300,
+      "height": 419
+    },
+    "gurdurr": {
+      "sourceHash": "89d57d388285052032ea408dad58c5dbb2d7f4b9ecb6ccdc597ff53830fa2e3b",
+      "webpHash": "daf229c2b52ef88ceb9f376ba1cee4de48636cc1a9e23a0a5363cf647f9fef77",
+      "imageOriginal": "./assets/cards/gurdurr.png?v=89d57d388285",
+      "imageWebp": "./assets/cards/webp/gurdurr.daf229c2b52e.webp",
+      "width": 300,
+      "height": 419
+    },
+    "conkeldurr": {
+      "sourceHash": "c8c31164d603bf8e6d04f15fa28b4f3adc9e661502951566746cca4597115b22",
+      "webpHash": "945b5ae173e3418d914351ecff07e838349ecb48254cc81c9b914df9b44802de",
+      "imageOriginal": "./assets/cards/conkeldurr.png?v=c8c31164d603",
+      "imageWebp": "./assets/cards/webp/conkeldurr.945b5ae173e3.webp",
+      "width": 300,
+      "height": 419
+    },
+    "bruteBonnet": {
+      "sourceHash": "6a89a30581882a7a7935d6f58ba9e6f1b9ffa0c65c560860de53d596d4d36546",
+      "webpHash": "df9f333983a81844002ef164d931a59fdfd65ede4e2b821bdfd8420c54c57500",
+      "imageOriginal": "./assets/cards/bruteBonnet.png?v=6a89a3058188",
+      "imageWebp": "./assets/cards/webp/bruteBonnet.df9f333983a8.webp",
+      "width": 300,
+      "height": 419
+    },
+    "abra": {
+      "sourceHash": "91ed4ed6b164f7ea2eace6cd9500b69431cd3b055f698ddea3bf13795ea9620d",
+      "webpHash": "88c668356763eb9968f984f8e5715b338088546270e43997b82388a463b85b91",
+      "imageOriginal": "./assets/cards/abra.png?v=91ed4ed6b164",
+      "imageWebp": "./assets/cards/webp/abra.88c668356763.webp",
+      "width": 300,
+      "height": 419
+    },
+    "kadabra": {
+      "sourceHash": "f034a23f110d3896f8c7ae4b99854ac587d2500936c12c89b6bcd0ac888b2f6a",
+      "webpHash": "6c2d3f9a854aa3807ccef704be36926b9c2c01a97ff37f5bd0f1fdbeacfca4ea",
+      "imageOriginal": "./assets/cards/kadabra.png?v=f034a23f110d",
+      "imageWebp": "./assets/cards/webp/kadabra.6c2d3f9a854a.webp",
+      "width": 300,
+      "height": 419
+    },
+    "alakazam": {
+      "sourceHash": "348445e0b065668b154a74ff65899ed89c70295189f1088b4c5f5199deee1101",
+      "webpHash": "954e00ad9521ec706f8c6749212eea4a02367427113192dce03304c1cf342efc",
+      "imageOriginal": "./assets/cards/alakazam.png?v=348445e0b065",
+      "imageWebp": "./assets/cards/webp/alakazam.954e00ad9521.webp",
+      "width": 300,
+      "height": 419
+    },
+    "electricGenerator": {
+      "sourceHash": "3aa2ada9da9a65bd1ef76fdc5acc3ad5fbea4ce30fa0a98788a996b0a8af8f62",
+      "webpHash": "b988caa5375fb825aa133caf3f40ae1b9bc127ea786de81ddfaafde9c576d42d",
+      "imageOriginal": "./assets/cards/electricGenerator.png?v=3aa2ada9da9a",
+      "imageWebp": "./assets/cards/webp/electricGenerator.b988caa5375f.webp",
+      "width": 300,
+      "height": 419
+    },
+    "sacredAsh": {
+      "sourceHash": "6704eafe9273bf9fda5738c5389838411ca79fb884cd660953b032e5d34b7474",
+      "webpHash": "d8b2dbe3234d726ca7ccd5296bd84f9c6c6f8a07a029d174a75aa27ab0e8b9bf",
+      "imageOriginal": "./assets/cards/sacredAsh.png?v=6704eafe9273",
+      "imageWebp": "./assets/cards/webp/sacredAsh.d8b2dbe3234d.webp",
+      "width": 300,
+      "height": 419
+    },
+    "brock": {
+      "sourceHash": "75d7c7a63bd2101439d83c4b62b448715bea3508c7dbafffd190be60ec03ce20",
+      "webpHash": "2f9a021d2ab8a46196b6adfd89bfe077ad7db15184c59c811da66745690ae7fd",
+      "imageOriginal": "./assets/cards/brock.png?v=75d7c7a63bd2",
+      "imageWebp": "./assets/cards/webp/brock.2f9a021d2ab8.webp",
+      "width": 300,
+      "height": 419
+    },
+    "eri": {
+      "sourceHash": "715fed05b330081b395397cdd8c4d8ff88c6de73b2d92c49b93cce4227f96c05",
+      "webpHash": "a2952dd18d626c57d2df0b57877e19d33e8e45148b2d974d2d5f08eb7287a2ce",
+      "imageOriginal": "./assets/cards/eri.png?v=715fed05b330",
+      "imageWebp": "./assets/cards/webp/eri.a2952dd18d62.webp",
+      "width": 300,
+      "height": 419
+    },
+    "rockyHelmet": {
+      "sourceHash": "4c50372a299e4f884a91654bee9091e621adb30b673a114d9b85f19baa77dd37",
+      "webpHash": "4e21d58a5bb69019ae180ac2c0cb67fa64bb1f5abb44876144e3fd5b0dd2d497",
+      "imageOriginal": "./assets/cards/rockyHelmet.png?v=4c50372a299e",
+      "imageWebp": "./assets/cards/webp/rockyHelmet.4e21d58a5bb6.webp",
+      "width": 300,
+      "height": 419
+    },
+    "rockChestplate": {
+      "sourceHash": "d55f41256c38ac27e29c4f732c0c734ecf73ffeb7027b0e94feb73cf96f0f33f",
+      "webpHash": "86788ccc3507804f4dda41863a0ab45d732984b78de4c9d751899824d47706c8",
+      "imageOriginal": "./assets/cards/rockChestplate.png?v=d55f41256c38",
+      "imageWebp": "./assets/cards/webp/rockChestplate.86788ccc3507.webp",
+      "width": 300,
+      "height": 419
+    },
+    "rigidBand": {
+      "sourceHash": "dc4f43005538a53dcb3f61e94bdd7a0acadb2dcd2377fb7e51cb24b1611dc956",
+      "webpHash": "ea0f6e31054451c309f4f578ecf9d26c58c89d8fd5752f87f95b6d557139c05e",
+      "imageOriginal": "./assets/cards/rigidBand.png?v=dc4f43005538",
+      "imageWebp": "./assets/cards/webp/rigidBand.ea0f6e310544.webp",
+      "width": 300,
+      "height": 419
+    },
+    "bindingMochi": {
+      "sourceHash": "8cfb6793f1f27ddf8c42011170602e59de9d7756c7e4a7ba0d2dab9158c09f0b",
+      "webpHash": "9d90b69157d4a997939cccd39762d401004d6297020e437a7eeae56c851e5009",
+      "imageOriginal": "./assets/cards/bindingMochi.png?v=8cfb6793f1f2",
+      "imageWebp": "./assets/cards/webp/bindingMochi.9d90b69157d4.webp",
+      "width": 300,
+      "height": 419
+    },
+    "gravityGem": {
+      "sourceHash": "523ec504d84c65a77fc4129738526c98ce1dd784e48d0cbd6c7f6eed4c42bb40",
+      "webpHash": "05ac60a761592c32f050e368f2e04821f08429286067c97a52a7d639269d17bd",
+      "imageOriginal": "./assets/cards/gravityGem.png?v=523ec504d84c",
+      "imageWebp": "./assets/cards/webp/gravityGem.05ac60a76159.webp",
+      "width": 300,
+      "height": 419
+    },
+    "beachCourt": {
+      "sourceHash": "fe7217780fcc0a463b6502004a502858c6762c326e81efbcdf9f20fc66a04789",
+      "webpHash": "96e54efc17b52da85d686a9d892a78f4b7e2d4177a9049bb38026fde3016f2f6",
+      "imageOriginal": "./assets/cards/beachCourt.png?v=fe7217780fcc",
+      "imageWebp": "./assets/cards/webp/beachCourt.96e54efc17b5.webp",
+      "width": 300,
+      "height": 419
+    },
+    "townStore": {
+      "sourceHash": "c287d4e3bb18d1bd508c96e7694627d3da6f092786dbe4777b54edaf88311b1c",
+      "webpHash": "f0bd81b55d9f800b1352b3e3ee9ebceca69b94dc6cfc5f22f697921191dd34df",
+      "imageOriginal": "./assets/cards/townStore.png?v=c287d4e3bb18",
+      "imageWebp": "./assets/cards/webp/townStore.f0bd81b55d9f.webp",
+      "width": 300,
+      "height": 419
+    },
+    "nightAcademy": {
+      "sourceHash": "08c6cf4182c7e9ea403030d785ee54328219e5444b960e77d39c3426073abfd3",
+      "webpHash": "353c1e0f1dcf1daf16a6d931bd2a59d721bc7c4001ac2d5ae01a6d6ae179e5bb",
+      "imageOriginal": "./assets/cards/nightAcademy.png?v=08c6cf4182c7",
+      "imageWebp": "./assets/cards/webp/nightAcademy.353c1e0f1dcf.webp",
+      "width": 300,
+      "height": 419
+    },
+    "grandTree": {
+      "sourceHash": "99511695b9e92688c186219aa677e7f6fb38935cc6b4ad42625cba091b470f56",
+      "webpHash": "b43482ee1ee97ea025f287d608fe86171e3f26eb21dd1b48e2dccddbc78a68e5",
+      "imageOriginal": "./assets/cards/grandTree.png?v=99511695b9e9",
+      "imageWebp": "./assets/cards/webp/grandTree.b43482ee1ee9.webp",
+      "width": 300,
+      "height": 419
+    },
+    "prismEnergy": {
+      "sourceHash": "575866de1d8c26725da9f355b8b595fa65dec42b2f18243d89be78b4dec1040d",
+      "webpHash": "5626a28b689d6cc89f54a954d27e2053a58dba707f799261746acbfb3af566ed",
+      "imageOriginal": "./assets/cards/prismEnergy.png?v=575866de1d8c",
+      "imageWebp": "./assets/cards/webp/prismEnergy.5626a28b689d.webp",
+      "width": 300,
+      "height": 419
+    },
+    "spikyEnergy": {
+      "sourceHash": "e7a0f453c5170bf0c6c9975e382cd8eca8b85abeca889f0717909665c5398ac0",
+      "webpHash": "6f1316b81997f74e909e19d2099d618f769deb891e3e5efd33ba4c19bf97a3c8",
+      "imageOriginal": "./assets/cards/spikyEnergy.png?v=e7a0f453c517",
+      "imageWebp": "./assets/cards/webp/spikyEnergy.6f1316b81997.webp",
+      "width": 300,
+      "height": 419
+    },
+    "enrichingEnergy": {
+      "sourceHash": "8e8ef0dceeea6ab819c47cec401f49c96a8ca478e4ab4adc3eebc9f82180f3e2",
+      "webpHash": "cd9ae8d4686cfe8cdb1773390eab2bfeb62d579dbef9d5d39140641fcb34c5d4",
+      "imageOriginal": "./assets/cards/enrichingEnergy.png?v=8e8ef0dceeea",
+      "imageWebp": "./assets/cards/webp/enrichingEnergy.cd9ae8d4686c.webp",
+      "width": 300,
+      "height": 419
     }
   }
 }

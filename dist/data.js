@@ -1,3 +1,4 @@
+import {CATALOG_RULES} from './catalog-rules.js';
 import {NEW_CARDS} from './new-cards.js';
 import {CARD_PRINTS} from './card-prints.js';
 const P=(name,set,num,type,hp,stage,from,retreat,attacks,ability=null,extra={})=>({name,set,num,type,hp,stage,from,retreat,attacks,ability,kind:'pokemon',...extra});
@@ -190,11 +191,12 @@ CARDS.hawlucha95=structuredClone(CARDS.hawlucha);
 CARDS.gardevoirL1=structuredClone(CARDS.gardevoir);
 CARDS.munkidoriCBB6=structuredClone(CARDS.munkidori);
 CARDS.munkidori95=structuredClone(CARDS.munkidori);
-Object.assign(CARDS,NEW_CARDS);
+Object.assign(CARDS,NEW_CARDS,CATALOG_RULES);
 for(const [key,c] of Object.entries(CARDS)){
  const print=CARD_PRINTS[key];
  if(print){
   const {attacks,ability,...metadata}=print;Object.assign(c,metadata);
+  if(c.textOnly&&c.image)c.textOnly=false;
   if(attacks)c.attacks=attacks.map((a,i)=>{const original=c.attacks[i]||{}, {damageBase,...rest}=a;return {...original,...rest,damage:damageBase??original.damage??0};});
   if(c.kind==='pokemon')c.ability=ability?{...c.ability,...ability}:null;
  }

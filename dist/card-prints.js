@@ -4907,5 +4907,647 @@ export const CARD_PRINTS = {
     "imageWidth": 300,
     "imageHeight": 419,
     "text": "身上放有这张卡牌的「古代」宝可梦，最大HP「+60」，那只宝可梦，不会陷入特殊状态，已经处于的特殊状态，也全部恢复。"
+  },
+  "magnemite": {
+    "name": "小磁怪",
+    "set": "CSV9C",
+    "cardIndex": "055",
+    "image": "./assets/cards/magnemite.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9C/055",
+    "rawText": "【雷】 光亮弹 20\n\n\n",
+    "imageWebp": "./assets/cards/webp/magnemite.5b7a06135e3e.webp",
+    "imageOriginal": "./assets/cards/magnemite.png?v=f6da0e7aef3d",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "hp": 60,
+    "type": "L",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "F",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "光亮弹",
+        "cost": "L",
+        "damageText": "20",
+        "damageBase": 20,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "magneton": {
+    "name": "三合一磁怪",
+    "set": "CSV9C",
+    "cardIndex": "056",
+    "image": "./assets/cards/magneton.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9C/056",
+    "rawText": "特性: 过量放电\n在自己的回合可以使用1次，如果使用了，则令这只宝可梦【昏厥】。选择自己弃牌区中最多3张基本能量，以任意方式附着于自己的【雷】宝可梦身上。\n\n【雷】【无】 雷电球 40\n\n\n",
+    "imageWebp": "./assets/cards/webp/magneton.1b2766a1eff9.webp",
+    "imageOriginal": "./assets/cards/magneton.png?v=6921be51c02a",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "hp": 100,
+    "type": "L",
+    "stage": 1,
+    "from": "小磁怪",
+    "retreat": 1,
+    "weak": "F",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "雷电球",
+        "cost": "LC",
+        "damageText": "40",
+        "damageBase": 40,
+        "text": ""
+      }
+    ],
+    "ability": {
+      "name": "过量放电",
+      "text": "在自己的回合可以使用1次，如果使用了，则令这只宝可梦【昏厥】。选择自己弃牌区中最多3张基本能量，以任意方式附着于自己的【雷】宝可梦身上。"
+    }
+  },
+  "dunsparce": {
+    "name": "土龙弟弟",
+    "set": "CSV3C",
+    "cardIndex": "098",
+    "image": "./assets/cards/dunsparce.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV3C/098",
+    "rawText": "【无】 找朋友 \n选择自己牌库中的1张宝可梦，在给对手看过之后，加入手牌。并重洗牌库。\n\n【无】【无】【无】 咬住 50\n\n\n",
+    "imageWebp": "./assets/cards/webp/dunsparce.57e017c80653.webp",
+    "imageOriginal": "./assets/cards/dunsparce.png?v=77fb27ba1024",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "hp": 70,
+    "type": "C",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "F",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "找朋友",
+        "cost": "C",
+        "damageText": "",
+        "damageBase": null,
+        "text": "选择自己牌库中的1张宝可梦，在给对手看过之后，加入手牌。并重洗牌库。"
+      },
+      {
+        "name": "咬住",
+        "cost": "CCC",
+        "damageText": "50",
+        "damageBase": 50,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "dudunsparce": {
+    "name": "土龙节节",
+    "set": "CSV7C",
+    "cardIndex": "162",
+    "image": "./assets/cards/dudunsparce.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV7C/162",
+    "rawText": "特性: 逃跑抽取\n在自己的回合可以使用1次。从自己牌库上方抽取3张卡牌。然后，将这只宝可梦，以及放于其身上的所有卡牌，放回牌库并重洗牌库。\n\n【无】【无】【无】 大地粉碎 90\n\n\n",
+    "imageWebp": "./assets/cards/webp/dudunsparce.699db8da7712.webp",
+    "imageOriginal": "./assets/cards/dudunsparce.png?v=50d646056e15",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "hp": 140,
+    "type": "C",
+    "stage": 1,
+    "from": "土龙弟弟",
+    "retreat": 3,
+    "weak": "F",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "大地粉碎",
+        "cost": "CCC",
+        "damageText": "90",
+        "damageBase": 90,
+        "text": ""
+      }
+    ],
+    "ability": {
+      "name": "逃跑抽取",
+      "text": "在自己的回合可以使用1次。从自己牌库上方抽取3张卡牌。然后，将这只宝可梦，以及放于其身上的所有卡牌，放回牌库并重洗牌库。"
+    }
+  },
+  "chansey": {
+    "name": "吉利蛋",
+    "set": "CSV8C",
+    "cardIndex": "164",
+    "image": "./assets/cards/chansey.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV8C/164",
+    "rawText": "【无】 幸运附着 \n选择自己手牌中的1张基本能量，附着于自己的宝可梦身上。\n\n【无】【无】【无】 潜力 80\n在下一个自己的回合，这只宝可梦无法使用招式。\n\n",
+    "imageWebp": "./assets/cards/webp/chansey.f8192d6ef6dc.webp",
+    "imageOriginal": "./assets/cards/chansey.png?v=10c980bf666e",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "hp": 120,
+    "type": "C",
+    "stage": 0,
+    "from": null,
+    "retreat": 2,
+    "weak": "F",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "幸运附着",
+        "cost": "C",
+        "damageText": "",
+        "damageBase": null,
+        "text": "选择自己手牌中的1张基本能量，附着于自己的宝可梦身上。"
+      },
+      {
+        "name": "潜力",
+        "cost": "CCC",
+        "damageText": "80",
+        "damageBase": 80,
+        "text": "在下一个自己的回合，这只宝可梦无法使用招式。"
+      }
+    ],
+    "ability": null
+  },
+  "blissey": {
+    "name": "幸福蛋ex",
+    "set": "CSV8C",
+    "cardIndex": "230",
+    "image": "./assets/cards/blissey.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV8C/230",
+    "rawText": "特性: 幸福切换\n在自己的回合可以使用1次。选择自己场上宝可梦身上附着的1个基本能量，转附于自己其他宝可梦身上。\n\n【无】【无】【无】 报恩 180\n若希望，可从牌库上方抽取卡牌，直到自己的手牌数量变为6张为止。\n\n",
+    "imageWebp": "./assets/cards/webp/blissey.9ba87d3dae15.webp",
+    "imageOriginal": "./assets/cards/blissey.png?v=8130ec64058c",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "hp": 300,
+    "type": "C",
+    "stage": 1,
+    "from": "吉利蛋",
+    "retreat": 4,
+    "weak": "F",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "报恩",
+        "cost": "CCC",
+        "damageText": "180",
+        "damageBase": 180,
+        "text": "若希望，可从牌库上方抽取卡牌，直到自己的手牌数量变为6张为止。"
+      }
+    ],
+    "ability": {
+      "name": "幸福切换",
+      "text": "在自己的回合可以使用1次。选择自己场上宝可梦身上附着的1个基本能量，转附于自己其他宝可梦身上。"
+    }
+  },
+  "timburr": {
+    "name": "搬运小匠",
+    "set": "CSV10.5C",
+    "cardIndex": "131",
+    "image": "./assets/cards/timburr.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10.5C/131",
+    "rawText": "【斗】 踢倒 10\n\n\n【斗】【无】【无】 怪力 50\n\n\n",
+    "imageWebp": "./assets/cards/webp/timburr.e4a251dd3005.webp",
+    "imageOriginal": "./assets/cards/timburr.png?v=c6cf227ec59e",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "hp": 70,
+    "type": "F",
+    "stage": 0,
+    "from": null,
+    "retreat": 2,
+    "weak": "P",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "踢倒",
+        "cost": "F",
+        "damageText": "10",
+        "damageBase": 10,
+        "text": ""
+      },
+      {
+        "name": "怪力",
+        "cost": "FCC",
+        "damageText": "50",
+        "damageBase": 50,
+        "text": ""
+      }
+    ],
+    "ability": null
+  },
+  "gurdurr": {
+    "name": "铁骨土人",
+    "set": "CSV10.5C",
+    "cardIndex": "132",
+    "image": "./assets/cards/gurdurr.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10.5C/132",
+    "rawText": "【斗】 踢倒 30\n\n\n【斗】【无】【无】 臂锤 60\n将对手牌库上方1张卡牌放于弃牌区。\n\n",
+    "imageWebp": "./assets/cards/webp/gurdurr.daf229c2b52e.webp",
+    "imageOriginal": "./assets/cards/gurdurr.png?v=89d57d388285",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "hp": 100,
+    "type": "F",
+    "stage": 1,
+    "from": "搬运小匠",
+    "retreat": 3,
+    "weak": "P",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "踢倒",
+        "cost": "F",
+        "damageText": "30",
+        "damageBase": 30,
+        "text": ""
+      },
+      {
+        "name": "臂锤",
+        "cost": "FCC",
+        "damageText": "60",
+        "damageBase": 60,
+        "text": "将对手牌库上方1张卡牌放于弃牌区。"
+      }
+    ],
+    "ability": null
+  },
+  "conkeldurr": {
+    "name": "修建老匠",
+    "set": "CSV8C",
+    "cardIndex": "112",
+    "image": "./assets/cards/conkeldurr.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV8C/112",
+    "rawText": "【斗】 暴走 80\n令这只宝可梦陷入【混乱】状态。\n\n【斗】【无】【无】【无】 坚毅挥打 250\n这个招式，如果这只宝可梦处于特殊状态的话，则即使这只宝可梦身上没有附着满足使用这个招式所需能量，依然可以使用。\n\n",
+    "imageWebp": "./assets/cards/webp/conkeldurr.945b5ae173e3.webp",
+    "imageOriginal": "./assets/cards/conkeldurr.png?v=c8c31164d603",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "hp": 180,
+    "type": "F",
+    "stage": 2,
+    "from": "铁骨土人",
+    "retreat": 3,
+    "weak": "P",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "暴走",
+        "cost": "F",
+        "damageText": "80",
+        "damageBase": 80,
+        "text": "令这只宝可梦陷入【混乱】状态。"
+      },
+      {
+        "name": "坚毅挥打",
+        "cost": "FCCC",
+        "damageText": "250",
+        "damageBase": 250,
+        "text": "这个招式，如果这只宝可梦处于特殊状态的话，则即使这只宝可梦身上没有附着满足使用这个招式所需能量，依然可以使用。"
+      }
+    ],
+    "ability": null
+  },
+  "bruteBonnet": {
+    "name": "猛恶菇",
+    "set": "CSV9.5C",
+    "cardIndex": "113",
+    "image": "./assets/cards/bruteBonnet.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/113",
+    "rawText": "特性: 烈毒粉尘\n如果这只宝可梦身上放有「驱劲能量 古代」的话，则在自己的回合可以使用1次。令双方的战斗宝可梦，各陷入【中毒】状态。\n\n【恶】【恶】【无】 暴走重锤 120\n在下一个自己的回合，这只宝可梦无法使用招式。\n\n",
+    "imageWebp": "./assets/cards/webp/bruteBonnet.df9f333983a8.webp",
+    "imageOriginal": "./assets/cards/bruteBonnet.png?v=6a89a3058188",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "hp": 120,
+    "type": "D",
+    "stage": 0,
+    "from": null,
+    "retreat": 3,
+    "weak": "G",
+    "resist": null,
+    "attacks": [
+      {
+        "name": "暴走重锤",
+        "cost": "DDC",
+        "damageText": "120",
+        "damageBase": 120,
+        "text": "在下一个自己的回合，这只宝可梦无法使用招式。"
+      }
+    ],
+    "ability": {
+      "name": "烈毒粉尘",
+      "text": "如果这只宝可梦身上放有「驱劲能量 古代」的话，则在自己的回合可以使用1次。令双方的战斗宝可梦，各陷入【中毒】状态。"
+    }
+  },
+  "abra": {
+    "name": "凯西",
+    "set": "CSV9.5C",
+    "cardIndex": "062",
+    "image": "./assets/cards/abra.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/062",
+    "rawText": "特性: 传送者\n如果这只宝可梦在战斗场上的话，则在自己的回合可以使用1次。将这只宝可梦，以及放于其身上的所有卡牌，放回自己的牌库并重洗牌库。\n\n【超】 光束 10\n\n\n",
+    "imageWebp": "./assets/cards/webp/abra.88c668356763.webp",
+    "imageOriginal": "./assets/cards/abra.png?v=91ed4ed6b164",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "hp": 40,
+    "type": "P",
+    "stage": 0,
+    "from": null,
+    "retreat": 1,
+    "weak": "D",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "光束",
+        "cost": "P",
+        "damageText": "10",
+        "damageBase": 10,
+        "text": ""
+      }
+    ],
+    "ability": {
+      "name": "传送者",
+      "text": "如果这只宝可梦在战斗场上的话，则在自己的回合可以使用1次。将这只宝可梦，以及放于其身上的所有卡牌，放回自己的牌库并重洗牌库。"
+    }
+  },
+  "kadabra": {
+    "name": "勇基拉",
+    "set": "CSV9.5C",
+    "cardIndex": "063",
+    "image": "./assets/cards/kadabra.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/063",
+    "rawText": "【超】 精神强念 10+\n追加造成对手战斗宝可梦身上附着的能量数量×30伤害。\n\n",
+    "imageWebp": "./assets/cards/webp/kadabra.6c2d3f9a854a.webp",
+    "imageOriginal": "./assets/cards/kadabra.png?v=f034a23f110d",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "hp": 80,
+    "type": "P",
+    "stage": 1,
+    "from": "凯西",
+    "retreat": 1,
+    "weak": "D",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "精神强念",
+        "cost": "P",
+        "damageText": "10+",
+        "damageBase": 10,
+        "text": "追加造成对手战斗宝可梦身上附着的能量数量×30伤害。"
+      }
+    ],
+    "ability": null
+  },
+  "alakazam": {
+    "name": "胡地",
+    "set": "CSV9.5C",
+    "cardIndex": "064",
+    "image": "./assets/cards/alakazam.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9.5C/064",
+    "rawText": "【超】 奇异侵入 \n令对手的战斗宝可梦陷入【混乱】状态。选择对手场上宝可梦身上放置的任意数量的伤害指示物，以任意方式转放于对手场上的宝可梦身上。\n\n【超】 精神强念 10+\n追加造成对手战斗宝可梦身上附着的能量数量×50伤害。\n\n",
+    "imageWebp": "./assets/cards/webp/alakazam.954e00ad9521.webp",
+    "imageOriginal": "./assets/cards/alakazam.png?v=348445e0b065",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "hp": 140,
+    "type": "P",
+    "stage": 2,
+    "from": "勇基拉",
+    "retreat": 1,
+    "weak": "D",
+    "resist": "F",
+    "attacks": [
+      {
+        "name": "奇异侵入",
+        "cost": "P",
+        "damageText": "",
+        "damageBase": null,
+        "text": "令对手的战斗宝可梦陷入【混乱】状态。选择对手场上宝可梦身上放置的任意数量的伤害指示物，以任意方式转放于对手场上的宝可梦身上。"
+      },
+      {
+        "name": "精神强念",
+        "cost": "P",
+        "damageText": "10+",
+        "damageBase": 10,
+        "text": "追加造成对手战斗宝可梦身上附着的能量数量×50伤害。"
+      }
+    ],
+    "ability": null
+  },
+  "electricGenerator": {
+    "name": "电气发生器",
+    "set": "CSV1C",
+    "cardIndex": "107",
+    "image": "./assets/cards/electricGenerator.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV1C/107",
+    "rawText": "查看自己牌库上方5张卡牌，选择其中最多2张「基本【雷】能量」，以任意方式附着于备战区的【雷】宝可梦身上。将剩余的卡牌放回牌库并重洗牌库。",
+    "imageWebp": "./assets/cards/webp/electricGenerator.b988caa5375f.webp",
+    "imageOriginal": "./assets/cards/electricGenerator.png?v=3aa2ada9da9a",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "text": "查看自己牌库上方5张卡牌，选择其中最多2张「基本【雷】能量」，以任意方式附着于备战区的【雷】宝可梦身上。将剩余的卡牌放回牌库并重洗牌库。"
+  },
+  "sacredAsh": {
+    "name": "圣灰",
+    "set": "CSVH6C",
+    "cardIndex": "033",
+    "image": "./assets/cards/sacredAsh.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVH6C/033",
+    "rawText": "选择自己弃牌区中最多5张宝可梦，在给对手看过之后放回牌库并重洗牌库。",
+    "imageWebp": "./assets/cards/webp/sacredAsh.d8b2dbe3234d.webp",
+    "imageOriginal": "./assets/cards/sacredAsh.png?v=6704eafe9273",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "text": "选择自己弃牌区中最多5张宝可梦，在给对手看过之后放回牌库并重洗牌库。"
+  },
+  "brock": {
+    "name": "小刚的发掘",
+    "set": "CSVM2bC",
+    "cardIndex": "025",
+    "image": "./assets/cards/brock.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVM2bC/025",
+    "rawText": "选择自己牌库中最多2张【基础】宝可梦或1张进化宝可梦，在给对手看过之后加入手牌。并重洗牌库。",
+    "imageWebp": "./assets/cards/webp/brock.2f9a021d2ab8.webp",
+    "imageOriginal": "./assets/cards/brock.png?v=75d7c7a63bd2",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "text": "选择自己牌库中最多2张【基础】宝可梦或1张进化宝可梦，在给对手看过之后加入手牌。并重洗牌库。"
+  },
+  "eri": {
+    "name": "枇琶",
+    "set": "CSV7C",
+    "cardIndex": "248",
+    "image": "./assets/cards/eri.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV7C/248",
+    "rawText": "查看对手的手牌，选择其中最多2张物品，放于弃牌区。",
+    "imageWebp": "./assets/cards/webp/eri.a2952dd18d62.webp",
+    "imageOriginal": "./assets/cards/eri.png?v=715fed05b330",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "text": "查看对手的手牌，选择其中最多2张物品，放于弃牌区。"
+  },
+  "rockyHelmet": {
+    "name": "凸凸头盔",
+    "set": "CSVH3aC",
+    "cardIndex": "013",
+    "image": "./assets/cards/rockyHelmet.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVH3aC/013",
+    "rawText": "身上放有这张卡牌的宝可梦，在战斗场上受到对手宝可梦的招式的伤害时，给使用了招式的宝可梦身上放置2个伤害指示物。",
+    "imageWebp": "./assets/cards/webp/rockyHelmet.4e21d58a5bb6.webp",
+    "imageOriginal": "./assets/cards/rockyHelmet.png?v=4c50372a299e",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "text": "身上放有这张卡牌的宝可梦，在战斗场上受到对手宝可梦的招式的伤害时，给使用了招式的宝可梦身上放置2个伤害指示物。"
+  },
+  "rockChestplate": {
+    "name": "岩石胸甲",
+    "set": "CSV1C",
+    "cardIndex": "114",
+    "image": "./assets/cards/rockChestplate.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV1C/114",
+    "rawText": "身上放有这张卡牌的【斗】宝可梦，受到对手宝可梦的招式的伤害「-30」。",
+    "imageWebp": "./assets/cards/webp/rockChestplate.86788ccc3507.webp",
+    "imageOriginal": "./assets/cards/rockChestplate.png?v=d55f41256c38",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "text": "身上放有这张卡牌的【斗】宝可梦，受到对手宝可梦的招式的伤害「-30」。"
+  },
+  "rigidBand": {
+    "name": "坚硬束带",
+    "set": "CSV2C",
+    "cardIndex": "114",
+    "image": "./assets/cards/rigidBand.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV2C/114",
+    "rawText": "身上放有这张卡牌的【1阶进化】宝可梦，受到对手宝可梦的招式的伤害「-30」。",
+    "imageWebp": "./assets/cards/webp/rigidBand.ea0f6e310544.webp",
+    "imageOriginal": "./assets/cards/rigidBand.png?v=dc4f43005538",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "text": "身上放有这张卡牌的【1阶进化】宝可梦，受到对手宝可梦的招式的伤害「-30」。"
+  },
+  "bindingMochi": {
+    "name": "锁链粘糕",
+    "set": "CSVNC",
+    "cardIndex": "033",
+    "image": "./assets/cards/bindingMochi.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSVNC/033",
+    "rawText": "身上放有这张卡牌的处于【中毒】状态的宝可梦所使用的招式，给对手的战斗宝可梦造成的伤害「+40」。",
+    "imageWebp": "./assets/cards/webp/bindingMochi.9d90b69157d4.webp",
+    "imageOriginal": "./assets/cards/bindingMochi.png?v=8cfb6793f1f2",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "text": "身上放有这张卡牌的处于【中毒】状态的宝可梦所使用的招式，给对手的战斗宝可梦造成的伤害「+40」。"
+  },
+  "gravityGem": {
+    "name": "重力之玉",
+    "set": "CSV9C",
+    "cardIndex": "192",
+    "image": "./assets/cards/gravityGem.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9C/192",
+    "rawText": "只要身上放有这张卡牌的宝可梦在战斗场上，双方战斗宝可梦【撤退】所需能量，各增加1个。",
+    "imageWebp": "./assets/cards/webp/gravityGem.05ac60a76159.webp",
+    "imageOriginal": "./assets/cards/gravityGem.png?v=523ec504d84c",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "text": "只要身上放有这张卡牌的宝可梦在战斗场上，双方战斗宝可梦【撤退】所需能量，各增加1个。"
+  },
+  "beachCourt": {
+    "name": "海滩场地",
+    "set": "CSV4C",
+    "cardIndex": "165",
+    "image": "./assets/cards/beachCourt.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV4C/165",
+    "rawText": "双方所有【基础】宝可梦【撤退】所需能量，各减少1个。",
+    "imageWebp": "./assets/cards/webp/beachCourt.96e54efc17b5.webp",
+    "imageOriginal": "./assets/cards/beachCourt.png?v=fe7217780fcc",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "text": "双方所有【基础】宝可梦【撤退】所需能量，各减少1个。"
+  },
+  "townStore": {
+    "name": "城镇百货",
+    "set": "CSV5C",
+    "cardIndex": "128",
+    "image": "./assets/cards/townStore.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV5C/128",
+    "rawText": "双方玩家，每次在自己的回合有1次机会，可选择自己牌库中的1张「宝可梦道具」，在给对手看过之后，加入手牌。并重洗牌库。",
+    "imageWebp": "./assets/cards/webp/townStore.f0bd81b55d9f.webp",
+    "imageOriginal": "./assets/cards/townStore.png?v=c287d4e3bb18",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "text": "双方玩家，每次在自己的回合有1次机会，可选择自己牌库中的1张「宝可梦道具」，在给对手看过之后，加入手牌。并重洗牌库。"
+  },
+  "nightAcademy": {
+    "name": "夜间学院",
+    "set": "CSV8C",
+    "cardIndex": "205",
+    "image": "./assets/cards/nightAcademy.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV8C/205",
+    "rawText": "双方玩家，每次在自己的回合有1次机会，可选择自己的1张手牌，放回牌库上方。",
+    "imageWebp": "./assets/cards/webp/nightAcademy.353c1e0f1dcf.webp",
+    "imageOriginal": "./assets/cards/nightAcademy.png?v=08c6cf4182c7",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "text": "双方玩家，每次在自己的回合有1次机会，可选择自己的1张手牌，放回牌库上方。"
+  },
+  "grandTree": {
+    "name": "伟大巨树",
+    "set": "CSV9C",
+    "cardIndex": "205",
+    "image": "./assets/cards/grandTree.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9C/205",
+    "rawText": "双方玩家，每次在自己的回合有1次机会，可选择自己牌库中的1张，从自己场上1只【基础】宝可梦进化而来的【1阶进化】宝可梦，放于那只宝可梦身上进行进化。如果进化了的话，则可以继续选择1张【2阶进化】宝可梦，使其进化。并重洗牌库。（在自己最初的回合，以及在这个回合刚出场的【基础】宝可梦无法因此效果进化。）",
+    "imageWebp": "./assets/cards/webp/grandTree.b43482ee1ee9.webp",
+    "imageOriginal": "./assets/cards/grandTree.png?v=99511695b9e9",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "text": "双方玩家，每次在自己的回合有1次机会，可选择自己牌库中的1张，从自己场上1只【基础】宝可梦进化而来的【1阶进化】宝可梦，放于那只宝可梦身上进行进化。如果进化了的话，则可以继续选择1张【2阶进化】宝可梦，使其进化。并重洗牌库。（在自己最初的回合，以及在这个回合刚出场的【基础】宝可梦无法因此效果进化。）"
+  },
+  "prismEnergy": {
+    "name": "棱镜能量",
+    "set": "CSV10.5C",
+    "cardIndex": "086",
+    "image": "./assets/cards/prismEnergy.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10.5C/086",
+    "rawText": "只要这张卡牌被附着于宝可梦身上，就被视作1个【无】能量。\n\n如果被附着于【基础】宝可梦身上的话，则被视作1个全部的属性的能量。",
+    "imageWebp": "./assets/cards/webp/prismEnergy.5626a28b689d.webp",
+    "imageOriginal": "./assets/cards/prismEnergy.png?v=575866de1d8c",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "text": "只要这张卡牌被附着于宝可梦身上，就被视作1个【无】能量。\n\n如果被附着于【基础】宝可梦身上的话，则被视作1个全部的属性的能量。"
+  },
+  "spikyEnergy": {
+    "name": "尖钉能量",
+    "set": "CSV10C",
+    "cardIndex": "287",
+    "image": "./assets/cards/spikyEnergy.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV10C/287",
+    "rawText": "只要这张卡牌被附着于宝可梦身上，就被视作1个【无】能量。\n\n身上附着了这张卡牌的宝可梦在战斗场上受到对手宝可梦的招式的伤害时，给使用了招式的宝可梦身上放置2个伤害指示物。",
+    "imageWebp": "./assets/cards/webp/spikyEnergy.6f1316b81997.webp",
+    "imageOriginal": "./assets/cards/spikyEnergy.png?v=e7a0f453c517",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "text": "只要这张卡牌被附着于宝可梦身上，就被视作1个【无】能量。\n\n身上附着了这张卡牌的宝可梦在战斗场上受到对手宝可梦的招式的伤害时，给使用了招式的宝可梦身上放置2个伤害指示物。"
+  },
+  "enrichingEnergy": {
+    "name": "富裕能量",
+    "set": "CSV9C",
+    "cardIndex": "208",
+    "image": "./assets/cards/enrichingEnergy.png",
+    "sourceUrl": "https://tcg.mik.moe/card/CSV9C/208",
+    "rawText": "只要这张卡牌，被附着于宝可梦身上，就被视作1个【无】能量。 \n\n当将这张卡牌从手牌附着于宝可梦身上时，从自己牌库上方抽取4张卡牌。",
+    "imageWebp": "./assets/cards/webp/enrichingEnergy.cd9ae8d4686c.webp",
+    "imageOriginal": "./assets/cards/enrichingEnergy.png?v=8e8ef0dceeea",
+    "imageWidth": 300,
+    "imageHeight": 419,
+    "text": "只要这张卡牌，被附着于宝可梦身上，就被视作1个【无】能量。 \n\n当将这张卡牌从手牌附着于宝可梦身上时，从自己牌库上方抽取4张卡牌。"
   }
 };

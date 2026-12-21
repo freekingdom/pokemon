@@ -19,7 +19,7 @@ class Stage6CardPoolTests(unittest.TestCase):
         before=hashlib.sha256(CHECKPOINT.read_bytes()).hexdigest()
         with PokemonEnv(size=1,max_steps=40,max_turns=20) as env:
             expanded=env.catalog()
-            self.assertEqual(len(expanded['cards']),210)
+            self.assertEqual(len(expanded['cards']),239)
             old=PPOInferenceService(CHECKPOINT)
             new=PPOInferenceService(CHECKPOINT)
             old.init(FROZEN)
@@ -37,6 +37,7 @@ class Stage6CardPoolTests(unittest.TestCase):
                     x=old.model.analyze([a], 'cpu',True,0)
                     y=new.model.analyze([b], 'cpu',True,0)
                 self.assertEqual(x[0],y[0])
-            with self.assertRaisesRegex(ValueError,'Unknown card key'):
-                new.encoder.key({'key':'drifloon'})
+            for key in ('drifloon','magneton','blissey','grandTree','spikyEnergy'):
+                with self.assertRaisesRegex(ValueError,'Unknown card key'):
+                    new.encoder.key({'key':key})
         self.assertEqual(before,hashlib.sha256(CHECKPOINT.read_bytes()).hexdigest())

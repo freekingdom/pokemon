@@ -14,6 +14,9 @@ export function survivalFacts(g,seat){
 
 function stadiumUse(g,seat,key){
  const p=g.p(seat),slots=Math.max(0,g.benchLimit(p)-p.bench.length);
+ if(key==='nightAcademy')return {summary:'手牌1张放回己方牌库顶，不洗牌。',destination:'deckTop',maxCards:1,shufflesDeck:false};
+ if(key==='townStore')return {summary:'从牌库找1张宝可梦道具加入手牌并洗牌。',destination:'hand',maxCards:1,searchResultUnknown:true,shufflesDeck:true};
+ if(key==='grandTree')return {summary:'可从牌库将已在场的基础宝可梦进化至1阶，再选2阶。随后洗牌。',destination:'field',maxCards:2,searchResultUnknown:true,shufflesDeck:true};
  if(key==='artazon')return {summary:'检索最多1只无规则框基础宝可梦直接放入备战区，然后洗牌；不经过手牌，不触发从手牌登场的特性。',destination:'bench',maxBenchAdded:Math.min(1,slots),searchResultUnknown:true,shufflesDeck:true};
  if(key==='levincia'){const n=p.discard.filter(c=>def(c).kind==='energy'&&def(c).basic&&def(c).energy==='L').length;return {summary:'从弃牌区回收最多2张基本雷能量到手牌，不附能，不增加场上宝可梦。',destination:'hand',eligibleInDiscard:n,maxRecovered:Math.min(2,n),fieldPokemonDelta:0};}
  if(key==='spikemuth')return {summary:'检索最多1张玛俐的宝可梦加入手牌，然后洗牌；不直接放入场上。',destination:'hand',maxCards:1,fieldPokemonDelta:0,searchResultUnknown:true,shufflesDeck:true};
@@ -22,7 +25,7 @@ function stadiumUse(g,seat,key){
 
 function viewWithCard(g,seat,card,stadium=false){
  // Sharing read-only zones is safe: Game.check does not execute or mutate an action.
- const p=g.p(seat),player={...p,hand:p.hand.some(c=>c.id===card.id)?p.hand:[...p.hand,card]};
+ const p=g.p(seat),player={...p,hand:stadium?p.hand.filter(c=>c.id!==card.id):p.hand.some(c=>c.id===card.id)?p.hand:[...p.hand,card]};
  return new Game({...g.s,current:seat,players:g.s.players.map((p,i)=>i===seat?player:p),...(stadium?{stadium:{card,owner:seat,usedTurn:-1}}:{})});
 }
 function checkAction(g,action){try{g.check(action);return {legal:true};}catch(e){return {legal:false,reason:e.message};}}
@@ -36,6 +39,10 @@ export function cardUseEffect(g,seat,card){
   const view=viewWithCard(g,seat,card,true),use=stadiumUse(view,seat,key),availability=use?checkAction(view,{type:'stadium'}):null;
   return {summary:'替换场上的竞技场；出牌本身不会自动发动竞技场的主动检索或回收效果。',fieldPokemonDelta:0,replaces:g.s.stadium?def(g.s.stadium.card).name:null,...(use?{separateActivation:{...use,availableAfterPlay:availability.legal,...(!availability.legal?{unavailableReason:availability.reason}:{})}}:{})};
  }
+ if(key==='electricGenerator')return {summary:c.text,destination:'bench',maxBasicEnergy:2,manualEnergyUses:0,shufflesDeck:true};
+ if(key==='brock')return {summary:c.text,destination:'hand',maxCards:2,searchResultUnknown:true,shufflesDeck:true};
+ if(key==='sacredAsh')return {summary:c.text,destination:'deck',maxCards:5,shufflesDeck:true};
+ if(key==='eri')return {summary:c.text,destination:'opponentDiscard',maxCards:2};
  if(key==='poffin'||key==='nest')return {summary:key==='poffin'?'检索最多2只HP不超过70的基础宝可梦直接放入备战区，然后洗牌。':'检索最多1只基础宝可梦直接放入备战区，然后洗牌。',destination:'bench',maxBenchAdded:Math.min(key==='poffin'?2:1,slots),searchResultUnknown:true,shufflesDeck:true};
  if(['ultra','pad','cilan','technoRadar','hilda','bug'].includes(key))return {summary:'按卡面条件检索并加入手牌，然后洗牌；拿到基础宝可梦后仍需另行从手牌摆放，进化卡仍需另行进化。',destination:'hand',fieldPokemonDelta:0,searchResultUnknown:true,shufflesDeck:true,...(key==='ultra'?{discardOtherHandCards:2}:key==='technoRadar'?{discardOtherHandCards:1}:{})};
  if(key==='arven')return {summary:'检索最多1张物品和1张宝可梦道具加入手牌，然后洗牌；取得的牌不会在本动作中自动使用。',destination:'hand',fieldPokemonDelta:0,maxItems:1,maxTools:1,shufflesDeck:true};
