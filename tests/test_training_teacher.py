@@ -10,6 +10,7 @@ import torch
 from training.evaluate_ppo import parse_eval_opponents
 from training.pokemon_env import PokemonEnv
 from training.rl.bc import bc_lineup, collect_demos
+from training.rl.checkpoint import save_checkpoint
 from training.rl.config import load_config, validate_config
 from training.rl.encoding import Encoder
 from training.rl.network import PolicyNetwork
@@ -29,6 +30,21 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class TrainingTeacherTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # CLI training needs a current-schema checkpoint. The deployed Stage1
+        # model is evaluation-only and is covered by the legacy inference suite.
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.init_path = Path(tmp.name) / 'v8-fixture.pt'
+        with PokemonEnv() as env, torch.random.fork_rng(devices=[]):
+            torch.manual_seed(2718)
+            enc = Encoder(env.catalog())
+            cfg = load_config()
+            model = PolicyNetwork(enc, cfg['hidden'], cfg['embedding'])
+            save_checkpoint(cls.init_path, model, torch.optim.Adam(model.parameters()),
+                            enc, cfg, {'steps': 0, 'updates': 0})
+
     def test_teacher_client_and_bc_collection_preserve_fingerprints(self):
         cfg = load_config()
         cfg['max_steps'] = 400
@@ -36,12 +52,12 @@ class TrainingTeacherTests(unittest.TestCase):
         with PokemonEnv(size=1, max_steps=cfg['max_steps'], max_turns=cfg['max_turns']) as env:
             catalog = env.catalog()
             self.assertTrue(
-                catalog['rulesFingerprint'].startswith('d8742a1e'),
+                catalog['rulesFingerprint'].startswith('3148609a'),
                 f"rulesFingerprint changed unexpectedly: {catalog['rulesFingerprint']}",
             )
             encoder = Encoder(catalog)
             self.assertTrue(
-                encoder.metadata['layoutFingerprint'].startswith('5f6db241'),
+                encoder.metadata['layoutFingerprint'].startswith('9dffc9ba'),
                 f"layoutFingerprint changed unexpectedly: {encoder.metadata['layoutFingerprint']}",
             )
             with TeacherClient() as teacher:
@@ -73,7 +89,7 @@ class TrainingTeacherTests(unittest.TestCase):
         self.assertEqual(payload['mode'], 'bc_check_only')
         self.assertEqual(payload['sourcePolicy'], 'teacher')
         self.assertFalse(payload['trainingStarted'])
-        self.assertTrue(payload['rulesFingerprint'].startswith('d8742a1e'))
+        self.assertTrue(payload['rulesFingerprint'].startswith('3148609a'))
 
     def test_opponent_mix_schedule_and_lr_decay_validation(self):
         mix = parse_opponent_mix('self_play=0.45,teacher=0.25,fallback=0.2,random=0.1')
@@ -320,7 +336,7 @@ class TrainingTeacherTests(unittest.TestCase):
         good_chk = subprocess.run(
             [
                 sys.executable, '-m', 'training.train_ppo', '--check',
-                '--init-weights', str(ROOT / 'models' / 'ppo-stage1-best.pt'),
+                '--init-weights', str(self.init_path),
                 '--opponent-mix', 'self_play=0.45,teacher=0.30,fallback=0.15,random=0.10',
                 '--lr', '0.00006', '--lr-end', '0.000015', '--include-mirrors',
             ],
@@ -329,8 +345,8 @@ class TrainingTeacherTests(unittest.TestCase):
         payload = json.loads(good_chk.stdout.strip().splitlines()[-1])
         self.assertTrue(payload['includeMirrors'])
         self.assertTrue(payload['initWeightsValidated'])
-        self.assertTrue(payload['rulesFingerprint'].startswith('d8742a1e'))
-        self.assertTrue(payload['layoutFingerprint'].startswith('5f6db241'))
+        self.assertTrue(payload['rulesFingerprint'].startswith('3148609a'))
+        self.assertTrue(payload['layoutFingerprint'].startswith('9dffc9ba'))
 
         # 4) evaluate_ppo --opponents fallback --include-mirrors runs 16 games across all 4 matchups
         with tempfile.TemporaryDirectory() as tmp:
@@ -338,7 +354,7 @@ class TrainingTeacherTests(unittest.TestCase):
             subprocess.run(
                 [
                     sys.executable, '-m', 'training.evaluate_ppo',
-                    '--checkpoint', str(ROOT / 'models' / 'ppo-stage1-best.pt'),
+                    '--checkpoint', str(self.init_path),
                     '--opponents', 'fallback',
                     '--include-mirrors',
                     '--games-per-case', '1', '--deterministic', '--no-trace', '--seed', '2026',
@@ -395,7 +411,7 @@ class TrainingTeacherTests(unittest.TestCase):
         ppo_chk = subprocess.run(
             [
                 sys.executable, '-m', 'training.train_ppo', '--check',
-                '--init-weights', str(ROOT / 'models' / 'ppo-stage1-best.pt'),
+                '--init-weights', str(self.init_path),
                 '--opponent-mix', 'self_play=0.45,teacher=0.30,fallback=0.15,random=0.10',
                 '--mirror-ratio', '0.2',
             ],
@@ -467,8 +483,8 @@ class TrainingTeacherTests(unittest.TestCase):
         bc_payload = json.loads(bc_chk.stdout.strip().splitlines()[-1])
         self.assertEqual(bc_payload['decks'], list(decks4))
         self.assertAlmostEqual(bc_payload['mirrorRatio'], 0.2)
-        self.assertTrue(bc_payload['rulesFingerprint'].startswith('d8742a1e'))
-        self.assertTrue(bc_payload['layoutFingerprint'].startswith('5f6db241'))
+        self.assertTrue(bc_payload['rulesFingerprint'].startswith('3148609a'))
+        self.assertTrue(bc_payload['layoutFingerprint'].startswith('9dffc9ba'))
 
         bad_deck = subprocess.run(
             [sys.executable, '-m', 'training.bc_ppo', '--check', '--decks', 'preset-festival,no-such-deck'],
@@ -479,7 +495,7 @@ class TrainingTeacherTests(unittest.TestCase):
         ppo_chk = subprocess.run(
             [
                 sys.executable, '-m', 'training.train_ppo', '--check',
-                '--init-weights', str(ROOT / 'models' / 'ppo-stage1-best.pt'),
+                '--init-weights', str(self.init_path),
                 '--decks', decks4_arg,
                 '--opponent-mix', 'self_play=0.45,teacher=0.30,fallback=0.15,random=0.10',
                 '--mirror-ratio', '0.2', '--eval-games-per-case', '1',
@@ -489,8 +505,8 @@ class TrainingTeacherTests(unittest.TestCase):
         ppo_payload = json.loads(ppo_chk.stdout.strip().splitlines()[-1])
         self.assertEqual(ppo_payload['decks'], list(decks4))
         self.assertTrue(ppo_payload['initWeightsValidated'])
-        self.assertTrue(ppo_payload['rulesFingerprint'].startswith('d8742a1e'))
-        self.assertTrue(ppo_payload['layoutFingerprint'].startswith('5f6db241'))
+        self.assertTrue(ppo_payload['rulesFingerprint'].startswith('3148609a'))
+        self.assertTrue(ppo_payload['layoutFingerprint'].startswith('9dffc9ba'))
 
         bad_ppo_no_mix = subprocess.run(
             [sys.executable, '-m', 'training.train_ppo', '--check', '--decks', decks4_arg],
@@ -629,7 +645,7 @@ class TrainingTeacherTests(unittest.TestCase):
                 [
                     sys.executable, '-m', 'training.train_ppo', '--check',
                     '--config', str(cfg_file),
-                    '--init-weights', str(ROOT / 'models' / 'ppo-stage1-best.pt'),
+                    '--init-weights', str(self.init_path),
                     '--decks', decks4_arg,
                     '--learner-decks', 'preset-gholdengo',
                     '--opponent-mix', 'self_play=0.45,teacher=0.30,fallback=0.15,random=0.10',
@@ -640,15 +656,15 @@ class TrainingTeacherTests(unittest.TestCase):
             chk_data = json.loads(chk.stdout.strip().splitlines()[-1])
             self.assertEqual(chk_data['decks'], list(decks4))
             self.assertEqual(chk_data['learnerDecks'], ['preset-gholdengo'])
-            self.assertTrue(chk_data['rulesFingerprint'].startswith('d8742a1e'))
-            self.assertTrue(chk_data['layoutFingerprint'].startswith('5f6db241'))
+            self.assertTrue(chk_data['rulesFingerprint'].startswith('3148609a'))
+            self.assertTrue(chk_data['layoutFingerprint'].startswith('9dffc9ba'))
 
             # Tiny --train (1 update = 8 steps, triggers periodic eval + vs-anchor)
             subprocess.run(
                 [
                     sys.executable, '-m', 'training.train_ppo', '--train',
                     '--config', str(cfg_file),
-                    '--init-weights', str(ROOT / 'models' / 'ppo-stage1-best.pt'),
+                    '--init-weights', str(self.init_path),
                     '--output', str(run_dir),
                     '--decks', decks4_arg,
                     '--learner-decks', 'preset-gholdengo',
@@ -724,7 +740,7 @@ class TrainingTeacherTests(unittest.TestCase):
             subprocess.run(
                 [
                     sys.executable, '-m', 'training.evaluate_ppo',
-                    '--checkpoint', str(ROOT / 'models' / 'ppo-stage1-best.pt'),
+                    '--checkpoint', str(self.init_path),
                     '--decks', 'preset-festival,preset-gholdengo',
                     '--learner-decks', 'preset-gholdengo',
                     '--opponents', 'fallback', '--include-mirrors',
@@ -742,7 +758,7 @@ class TrainingTeacherTests(unittest.TestCase):
                 [
                     sys.executable, '-m', 'training.evaluate_ppo',
                     '--checkpoint', str(run_dir / 'latest.pt'),
-                    '--opponent-checkpoint', str(ROOT / 'models' / 'ppo-stage1-best.pt'),
+                    '--opponent-checkpoint', str(self.init_path),
                     '--decks', 'preset-festival,preset-gholdengo', '--include-mirrors',
                     '--games-per-case', '1', '--deterministic', '--no-trace', '--seed', '2026',
                     '--output', str(ev2_out),

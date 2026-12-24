@@ -68,7 +68,9 @@ class EffectsTests(unittest.TestCase):
         self.assertEqual(encoded.candidates[0,enc.effect_offset+9],1)
         legacy=PolicySession(Encoder(catalog(),legacy=True),load_config())
         old,_=legacy.prepare(p)
-        self.assertEqual(old.candidates.shape[1],enc.effect_offset)
+        # V8 adds three attack-index features before the effect block.
+        self.assertEqual(old.candidates.shape[1],legacy.encoder.effect_offset)
+        self.assertEqual(enc.effect_offset,legacy.encoder.effect_offset+3)
         self.assertEqual(legacy.controller.menu()[0][0].kind,'option')
 
     def test_basic_hand_cost_includes_partial_selection_and_finish(self):

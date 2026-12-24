@@ -266,7 +266,7 @@ export class AIPlayers{
    if(result.automatic){
     return {value:selection,source:'PPO自动确认',reason:'唯一必选或零费撤退合并确认',metrics,proposalId};
    }
-   return {value:selection,source:'PPO模型',metrics,proposalId};
+   return {value:selection,source:'PPO模型',metrics,proposalId,cancelGuardIds:result.cancelGuardIds};
   }catch(error){
    if(e.controller.signal.aborted){
     if(proposalId)this.ppoClient?.rollback?.(e.r.code,proposalId);
@@ -578,7 +578,8 @@ export class AIPlayers{
       if(searchRes?.chosenAction){
        if(searchRes.overridden){
         const overrideCand=candidates.find(c=>actionEqual(c.action,searchRes.chosenAction));
-        if(overrideCand){
+        // Search cannot reopen a transaction the acting policy just skipped.
+        if(overrideCand&&!decision.cancelGuardIds?.includes(overrideCand.id)){
          if(overrideCand.id!==chosen.id){
           chosen=overrideCand;
           action=overrideCand.action;

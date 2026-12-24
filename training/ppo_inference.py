@@ -17,10 +17,14 @@ from .rl.config import resolve_device
 from .rl.encoding import Encoder
 from .rl.architectures import build_policy_network
 from .rl.root_resources import RootResourceEncoder, RootResourceSession
-from .rl.session import PolicySession
+from .rl.cancel_guard import CancelGuard, GuardedSession
 
 MAX_SUBSTEPS = 64
 MAX_ROOMS = 128
+
+
+class GuardedRootSession(CancelGuard, RootResourceSession):
+    pass
 
 
 def _checkpoint_label(path):
@@ -128,8 +132,8 @@ class PPOInferenceService:
 
     def _make_session(self):
         if self.use_root_resources:
-            return RootResourceSession(self.encoder, self.config)
-        return PolicySession(self.encoder, self.config)
+            return GuardedRootSession(self.encoder, self.config)
+        return GuardedSession(self.encoder, self.config)
 
     def _get_room(self, room_id):
         key = str(room_id)
@@ -404,6 +408,7 @@ class PPOInferenceService:
                     'value': step_info['value'],
                     'legalCandidateCount': step_info['legalCandidateCount'],
                     'topCandidates': step_info['topCandidates'],
+                    'cancelGuardIds': trace.get('cancelGuardIds', []),
                     'steps': steps,
                     'elapsedMs': round((time.perf_counter() - started) * 1000, 2),
                 }
@@ -521,6 +526,11 @@ class PPOInferenceService:
                 self.encoder.encode(packets[i], controllers[i], histories[i])
                 for i in pending
             ]
+            for i, sample in zip(pending, encoded):
+                if histories[i] is not None:
+                    blocked = histories[i].exclusions(packets[i], sample.mask)
+                    if blocked:
+                        sample.mask[blocked] = False
             actions, _logps, values, details = self.model.analyze(
                 encoded, self.device, deterministic=det, top_k=int(top_k)
             )

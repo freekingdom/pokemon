@@ -39,7 +39,7 @@ class EntityAttentionTests(unittest.TestCase):
             cls.sample = cls.encoder.encode(p, ChoiceController(p, allow_concede=False))
 
     def test_fingerprints_unchanged_and_config_validation(self):
-        self.assertTrue(self.catalog['coreFingerprint'].startswith('6e7d0a1e'))
+        self.assertTrue(self.catalog['coreFingerprint'].startswith('081b9c36'))
         self.assertEqual(self.encoder.metadata['encoderVersion'], 8)
         self.assertEqual(Encoder(self.catalog, encoder_version=5).candidate_dim, 698)
         self.assertEqual(Encoder(self.catalog, encoder_version=7).candidate_dim, 717)

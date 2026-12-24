@@ -114,7 +114,7 @@ class DeckVariantsTest(unittest.TestCase):
         cfg['max_steps'] = 600
         cfg['max_turns'] = 100
         encoder = Encoder(self.catalog)
-        self.assertTrue(self.catalog['coreFingerprint'].startswith('6e7d0a1e'))
+        self.assertTrue(self.catalog['coreFingerprint'].startswith('081b9c36'))
         self.assertEqual(encoder.metadata['encoderVersion'], 8)
 
         with PokemonEnv(size=1, max_steps=cfg['max_steps'], max_turns=cfg['max_turns']) as env, TeacherClient() as teacher:

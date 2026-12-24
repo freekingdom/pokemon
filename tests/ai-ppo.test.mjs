@@ -543,7 +543,8 @@ test('web PPO guardrail search overrides action, executes plannedChoices, syncs 
    onMetrics?.({callId:`ppo-s-${decideKinds.length}`,engine:'ppo',model:'ppo:search-web-mock',decisionKind:d.kind,decisionId:d.id,status:'ok',chosenProbability:0.8,value:0.1,elapsedMs:1});
    if(d.kind==='action'){
     const endCand=d.candidates.find(c=>c.action.type==='end')||d.candidates[0];
-    return {proposalId:`p-${decideKinds.length}`,selection:{decisionId:d.id,actionId:endCand.id},automatic:false,loopStop:false,modelSteps:1,chosenProbability:0.8,value:0.1,elapsedMs:1};
+    const cancelGuardIds=mode==='blocked_override'?d.candidates.filter(c=>c.action.type==='play').map(c=>c.id):[];
+    return {cancelGuardIds,proposalId:`p-${decideKinds.length}`,selection:{decisionId:d.id,actionId:endCand.id},automatic:false,loopStop:false,modelSteps:1,chosenProbability:0.8,value:0.1,elapsedMs:1};
    }
    return {proposalId:`p-${decideKinds.length}`,selection:{decisionId:d.id,operation:'select',ids:['o0']},automatic:false,loopStop:false,modelSteps:1,chosenProbability:0.8,value:0.1,elapsedMs:1};
   },
@@ -551,7 +552,7 @@ test('web PPO guardrail search overrides action, executes plannedChoices, syncs 
 
  const searchStub=async(state,seat,client,opts)=>{
   searchCalls.push({seat,roomId:opts.roomId,strictGuardrail:opts.strictGuardrail,hasKnownDeckTop:Boolean(opts.knownDeckTop),hasSignal:Boolean(opts.signal)});
-  if(mode==='override_with_plan'){
+  if(mode==='override_with_plan'||mode==='blocked_override'){
    const bossCard=state.players[seat].hand.find(c=>c.key==='boss');
    if(bossCard){
     return {
@@ -621,6 +622,18 @@ test('web PPO guardrail search overrides action, executes plannedChoices, syncs 
   assert.equal(commits.includes('p-1'),false,'overridden proposal p-1 must NOT be committed');
   assert.ok(r.game.s.logs.some(l=>l.text.includes('战术护栏搜索修正（更优拿奖路线）')));
   assert.ok(r.game.s.logs.some(l=>l.text.includes('战术护栏搜索计划目标')));
+  rooms.cancel(r,0);
+ }
+
+ // The search must not reopen a transaction skipped after repeated rollbacks.
+ {
+  mode='blocked_override';
+  const prevExternals=externals.length;
+  const r=setupAiTurnRoom('u-search-cancelled');
+  await until(()=>!r.busy&&r.game.s.current===0,5000);
+  assert.equal(r.game.p(0).active.id,'h-act');
+  assert.ok(r.game.p(1).hand.some(c=>c.id==='a-boss'));
+  assert.equal(externals.length,prevExternals);
   rooms.cancel(r,0);
  }
 

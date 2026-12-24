@@ -3,6 +3,7 @@ import hashlib
 import json
 import pathlib
 import subprocess
+import sys
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 _TEACHER_SOURCE_FILES = (
@@ -17,6 +18,10 @@ def teacher_fingerprint():
     for path in _TEACHER_SOURCE_FILES:
         digest.update(path.read_bytes())
     return digest.hexdigest()
+
+
+class _TeacherDisconnected(RuntimeError):
+    """The worker did not deliver a complete JSONL response."""
 
 
 class _TeacherWorker:
@@ -36,14 +41,27 @@ class _TeacherWorker:
         self._serial += 1
         req_id = self._serial
         request = {'requestId': req_id, 'command': command, **fields}
-        self._process.stdin.write(json.dumps(request, ensure_ascii=False) + '\n')
-        self._process.stdin.flush()
+        try:
+            self._process.stdin.write(json.dumps(request, ensure_ascii=False) + '\n')
+            self._process.stdin.flush()
+        except ConnectionError as exc:
+            raise self._disconnected() from exc
         return req_id
 
+    def _disconnected(self):
+        try:
+            code = self._process.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            code = 'unknown'
+        return _TeacherDisconnected(f'Teacher worker exited (pid={self._process.pid}, returncode={code})')
+
     def _recv(self, req_id):
-        line = self._process.stdout.readline()
-        if not line:
-            raise RuntimeError('Teacher worker exited')
+        try:
+            line = self._process.stdout.readline()
+        except ConnectionError as exc:
+            raise self._disconnected() from exc
+        if not line.endswith('\n'):
+            raise self._disconnected()
         response = json.loads(line)
         if response.get('requestId') != req_id:
             raise RuntimeError('Teacher worker response out of sequence')
@@ -54,12 +72,12 @@ class _TeacherWorker:
     def _call(self, command, **fields):
         return self._recv(self._send(command, **fields))
 
-    def close(self):
+    def close(self, *, graceful=True):
         process = getattr(self, '_process', None)
         if process is None:
             return
         try:
-            if process.poll() is None:
+            if graceful and process.poll() is None:
                 try:
                     self._call('shutdown')
                 except (BrokenPipeError, RuntimeError, ValueError, OSError):
@@ -85,6 +103,7 @@ class TeacherClient:
 
     def __init__(self, node='node', workers=1):
         count = max(1, int(workers))
+        self._node = node
         self._workers = []
         try:
             for _ in range(count):
@@ -98,31 +117,48 @@ class TeacherClient:
             self.close()
             raise
 
-    def _call(self, command, **fields):
-        return self._workers[0]._call(command, **fields)
+    def _retry(self, index, command, fields, error):
+        # Teacher decisions are stateless. Replay only the interrupted request,
+        # once, without advancing an environment or switching opponent policy.
+        print(f'{error} worker={index} command={command}, retrying once', file=sys.stderr, flush=True)
+        self._workers[index].close(graceful=False)
+        worker = _TeacherWorker(node=self._node)
+        self._workers[index] = worker
+        if index == 0:
+            self._process = worker._process
+        if worker._call('info')['teacherFingerprint'] != self.fingerprint:
+            raise RuntimeError('Teacher worker fingerprint mismatch on restart')
+        return worker._call(command, **fields)
 
     def decide(self, packet):
-        return self._workers[0]._call('decide', packet=packet)
+        try:
+            return self._workers[0]._call('decide', packet=packet)
+        except _TeacherDisconnected as exc:
+            return self._retry(0, 'decide', {'packet': packet}, exc)
 
     def decide_many(self, items):
         """Batch-query teacher decisions for [(env_id, packet), ...] -> {env_id: selection}."""
         if not items:
             return {}
-        if len(self._workers) == 1 or len(items) == 1:
-            payload = [{'id': env_id, 'packet': packet} for env_id, packet in items]
-            rows = self._workers[0]._call('decide_batch', items=payload)
-            return {row['id']: row['selection'] for row in rows}
         buckets = [[] for _ in range(min(len(self._workers), len(items)))]
         for idx, (env_id, packet) in enumerate(items):
             buckets[idx % len(buckets)].append({'id': env_id, 'packet': packet})
-        pending = [
-            (self._workers[i], self._workers[i]._send('decide_batch', items=bucket))
-            for i, bucket in enumerate(buckets)
-        ]
+        pending = []
         out = {}
-        for worker, req_id in pending:
-            for row in worker._recv(req_id):
-                out[row['id']] = row['selection']
+        for i, bucket in enumerate(buckets):
+            try:
+                req_id = self._workers[i]._send('decide_batch', items=bucket)
+            except _TeacherDisconnected as exc:
+                rows = self._retry(i, 'decide_batch', {'items': bucket}, exc)
+                out.update((row['id'], row['selection']) for row in rows)
+            else:
+                pending.append((i, req_id))
+        for i, req_id in pending:
+            try:
+                rows = self._workers[i]._recv(req_id)
+            except _TeacherDisconnected as exc:
+                rows = self._retry(i, 'decide_batch', {'items': buckets[i]}, exc)
+            out.update((row['id'], row['selection']) for row in rows)
         return out
 
     def close(self):

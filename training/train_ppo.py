@@ -29,6 +29,10 @@ from .rl.self_play import (
     parse_opponent_mix, resolve_mirror_ratio, summarize_by_opponent,
 )
 from .rl.session import PolicySession
+from .rl import stage7
+from .rl.stage7_audit import AuditSession
+from .rl.stage7_eval import run_panel, load_reference
+from .rl.guarded_stage7 import GuardedCollector, guard_fingerprint, guard_summary, run_guarded_panel
 from .rl.teacher import TeacherClient, teacher_fingerprint
 
 
@@ -51,7 +55,7 @@ def check_worker(env, encoder):
 
 
 def main(argv=None):
-    parser=argparse.ArgumentParser(description='Stage-one PPO: fixed Festival/Gholdengo decks; requires --train to update weights')
+    parser=argparse.ArgumentParser(description='PPO for preset decks and Stage7 custom pools; requires --train to update weights')
     mode=parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--check',action='store_true',help='validate dependencies, encoding and checkpoint; no optimizer or training')
     mode.add_argument('--train',action='store_true',help='explicitly start rollout collection and PPO updates')
@@ -173,6 +177,8 @@ def main(argv=None):
         if init_loaded and (init_loaded.get('formatVersion')!=5 or init_loaded.get('encoder')!=encoder.metadata):
             raise ValueError('init-weights requires a checkpoint matching the current encoder schema')
         if loaded:
+            if loaded.get('initializationOnly'):
+                raise ValueError('Migrated files are for --init-weights, not --resume')
             cfg=dict(loaded['config'])
             if cfg.get('learning_rate_end') is not None and cfg.get('learning_rate_decay_steps') is None:
                 cfg['learning_rate_decay_steps']=cfg['total_steps']
@@ -230,20 +236,46 @@ def main(argv=None):
             model.load_state_dict(loaded['model'],strict=True)
         elif init_loaded:
             model.load_state_dict(init_loaded['model'],strict=True)
+        curriculum = reference = None
+        guarded = False
+        if 'stage7' in cfg:
+            if arm or not (loaded or init_loaded):
+                raise ValueError('Stage7 requires --init-weights or a Stage7 --resume, without ablation')
+            if not loaded:
+                stage7.bind_plan(cfg, catalog)
+                cfg['stage7']['cancelGuardFingerprint'] = guard_fingerprint()
+                cfg['stage7']['initialization'] = init_loaded.get('migration', {
+                    'sourceSteps': init_loaded['progress']['steps']})
+            # Keep legacy runs on their original sampling protocol when resuming.
+            guarded = 'cancelGuardFingerprint' in cfg['stage7']
+            if guarded and cfg['stage7']['cancelGuardFingerprint'] != guard_fingerprint():
+                raise ValueError('Cancellation guard changed since checkpoint')
+            curriculum = stage7.Curriculum(cfg, catalog)
+            reference = load_reference(cfg, encoder, device, resume=bool(loaded))
+            if loaded and loaded['progress'].get('stage7Fingerprint') != stage7.fingerprint(cfg['stage7']):
+                raise ValueError('Stage7 sampling, evaluation or audit code changed since checkpoint')
         if args.check:
             shapes=[]
             check_variants=0
             check_mix=parse_opponent_mix(cfg['opponent_mix']) if use_self_play else {'fallback':1.0}
             v_ratio=float(cfg.get('variant_ratio',0.0) or 0.0)
             v_edits=int(cfg.get('variant_edits',6) or 6)
+            if curriculum:
+                for custom in curriculum.custom.values():
+                    p = env.reset(seed=cfg['seed'], decks=[custom, active_decks[0]], first=0)
+                    model.act([encoder.encode(p, ChoiceController(p, allow_concede=False))],device,deterministic=True)
+
             for index in range(8):
-                spec=(mixed_lineup(index,cfg['seed'],check_mix,mirror_ratio=effective_mirror_ratio,
-                                   decks=active_decks,learner_decks=active_learner_decks)
-                      if active_decks!=DECK_IDS or active_learner_decks!=active_decks else lineup(index,cfg['seed']))
-                env_decks,var_meta=resolve_match_decks(
-                    spec['decks'],catalog,seed=cfg['seed'],episode_index=index,
-                    variant_ratio=v_ratio,max_edits=v_edits,
-                )
+                if curriculum:
+                    spec,env_decks,var_meta=curriculum.match(index,check_mix)
+                else:
+                    spec=(mixed_lineup(index,cfg['seed'],check_mix,mirror_ratio=effective_mirror_ratio,
+                                       decks=active_decks,learner_decks=active_learner_decks)
+                          if active_decks!=DECK_IDS or active_learner_decks!=active_decks else lineup(index,cfg['seed']))
+                    env_decks,var_meta=resolve_match_decks(
+                        spec['decks'],catalog,seed=cfg['seed'],episode_index=index,
+                        variant_ratio=v_ratio,max_edits=v_edits,
+                    )
                 check_variants+=sum(1 for flag in var_meta['variantsUsed'] if flag)
                 p=env.reset(seed=spec['seed'],decks=env_decks,first=spec['first'])
                 encoded=encoder.encode(p,ChoiceController(p,allow_concede=cfg.get('allow_concede',True)))
@@ -251,6 +283,9 @@ def main(argv=None):
                 shapes.append(len(encoded.mask))
             arch_info=architecture_summary(cfg)
             print(json.dumps({'mode':'check_only','optimizerCreated':False,'trainingStarted':False,
+                              **({'stage7Decks':list(curriculum.custom), 'cancelGuard':guarded, 'missing':curriculum.missing,
+                                  'newCards':len(cfg['stage7']['new_keys']), 'reference':reference[0],
+                                  'weights':cfg['stage7']['weights']} if curriculum else {}),
                               'pythonArchitecture':platform.machine(),'torch':str(torch.__version__),
                               'cudaAvailable':torch.cuda.is_available(),
                               'cudaDeviceName':torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
@@ -316,6 +351,10 @@ def main(argv=None):
                 raise ValueError('Manifest teacherFingerprint mismatch on resume')
         else:
             progress['teacherFingerprint']=current_teacher_fp
+    if curriculum:
+        progress['stage7Fingerprint'] = stage7.fingerprint(cfg['stage7'])
+        if not loaded:
+            atomic_json(output/'catalog.json', catalog)
     pool=None
     pool_dir=output/'self_play_pool'
     saved_collector_rng=None
@@ -382,7 +421,10 @@ def main(argv=None):
             if teacher is not None and teacher.fingerprint!=current_teacher_fp:
                 raise ValueError('Teacher worker fingerprint mismatch; use a consistent checkout')
             if pool is not None:
-                collector=SelfPlayCollector(env,encoder,model,cfg,pool,device,progress['nextEpisode'],teacher=teacher)
+                collector_class=GuardedCollector if guarded else SelfPlayCollector
+                collector=collector_class(env,encoder,model,cfg,pool,device,progress['nextEpisode'],teacher=teacher,
+                    session_factory=AuditSession if curriculum else PolicySession,
+                    curriculum=curriculum,reference=reference)
                 if saved_collector_rng is not None:
                     collector.rng.setstate(saved_collector_rng)
                 else:
@@ -426,6 +468,10 @@ def main(argv=None):
                 if pool is not None:
                     metrics['byOpponent']=summarize_by_opponent(episodes)
                     metrics['selfPlayPoolSize']=len(pool.entries())
+                if curriculum:
+                    metrics['stage7'] = stage7.summary(episodes)
+                    if guarded:
+                        metrics['cancelGuard'] = guard_summary(episodes)
                 if arm:
                     metrics['rootResources']=summarize_root_resources(episodes)
                 if progress['updates']%checkpoint_every==0 or progress['steps']>=cfg['total_steps']:
@@ -442,7 +488,12 @@ def main(argv=None):
                         for row in rows:
                             stream.write(json.dumps(row,ensure_ascii=False,allow_nan=False)+'\n')
                 print(json.dumps(metrics,ensure_ascii=False,allow_nan=False),flush=True)
-                if cfg['eval_every'] and progress['updates']%cfg['eval_every']==0:
+                if curriculum:
+                    if cfg['eval_every'] and (progress['updates']%cfg['eval_every']==0 or progress['steps']>=cfg['total_steps']):
+                        panel = run_guarded_panel if guarded else run_panel
+                        panel(env,encoder,model,cfg,curriculum,pool.anchor[1],reference[1],teacher,
+                                  device,progress,output/'evaluations',seed=cfg['stage7']['eval_seed'])
+                elif cfg['eval_every'] and progress['updates']%cfg['eval_every']==0:
                     with make_env(max_steps=cfg['max_steps'],max_turns=cfg['max_turns']) as evaluation_env:
                         check_worker(evaluation_env,encoder)
                         base=output/'evaluations'/f"{progress['steps']:09d}"

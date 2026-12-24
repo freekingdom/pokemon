@@ -479,6 +479,7 @@ class SelfPlayCollector:
         *,
         session_factory=PolicySession,
         teacher=None,
+        curriculum=None, reference=None,
     ):
         self.env = env
         self.encoder = encoder
@@ -489,6 +490,8 @@ class SelfPlayCollector:
         self.episode_index = episode_index
         self.session_factory = session_factory
         self.teacher = teacher
+        self.curriculum = curriculum
+        self.reference = reference
         self.decks = parse_decks(config.get('decks'))
         self.learner_decks = parse_learner_decks(config.get('learner_decks'), self.decks)
         self.mirror_ratio = resolve_mirror_ratio(config.get('include_mirrors', False), config.get('mirror_ratio'))
@@ -502,24 +505,29 @@ class SelfPlayCollector:
 
     def new_slot(self, env_id):
         ep_idx = self.episode_index
-        spec = mixed_lineup(
-            ep_idx, self.config['seed'], self.mix,
-            mirror_ratio=self.mirror_ratio, decks=self.decks, learner_decks=self.learner_decks,
-        )
         self.episode_index += 1
-        env_decks, var_meta = resolve_match_decks(
-            spec['decks'],
-            self.encoder.catalog,
-            seed=self.config['seed'],
-            episode_index=ep_idx,
-            variant_ratio=self.variant_ratio,
-            max_edits=self.variant_edits,
-        )
+        if self.curriculum is not None:
+            spec, env_decks, var_meta = self.curriculum.match(ep_idx, self.mix)
+        else:
+            spec = mixed_lineup(
+                ep_idx, self.config['seed'], self.mix,
+                mirror_ratio=self.mirror_ratio, decks=self.decks, learner_decks=self.learner_decks,
+            )
+            env_decks, var_meta = resolve_match_decks(
+                spec['decks'],
+                self.encoder.catalog,
+                seed=self.config['seed'],
+                episode_index=ep_idx,
+                variant_ratio=self.variant_ratio,
+                max_edits=self.variant_edits,
+            )
         packet = self.env.reset(seed=spec['seed'], decks=env_decks, first=spec['first'], env_id=env_id)
         opp_model, opp_label, opp_session = None, spec['opponent'], None
         if spec['opponent'] == 'self_play':
             opp_deck = spec['decks'][1 - spec['learner']]
-            if opp_deck not in self.learner_decks and self.pool.anchor is not None:
+            if spec.get('reference'):
+                opp_label, opp_model = self.reference
+            elif opp_deck not in self.learner_decks and self.pool.anchor is not None:
                 # Learner snapshots never train on decks outside learner_decks;
                 # use the frozen multi-deck anchor so cross-deck self_play opponents stay intact.
                 opp_label, opp_model = self.pool.anchor
@@ -542,8 +550,10 @@ class SelfPlayCollector:
             'opponent_looped': False,
         }
 
-    def collect(self, target_steps):
-        slots = {i: self.new_slot(i) for i in range(self.config['envs'])}
+    def collect(self, target_steps, *, evaluation_games=None):
+        evaluating = evaluation_games is not None
+        first_batch = min(self.config['envs'], evaluation_games) if evaluating else self.config['envs']
+        slots = {i: self.new_slot(i) for i in range(first_batch)}
         settled, episodes = [], []
         attempted, engine_steps = 0, 0
         self.model.eval()
@@ -637,7 +647,7 @@ class SelfPlayCollector:
 
             if learner_rows:
                 actions, logps, values, details = policy_decisions(
-                    self.model, [encoded for _, encoded in learner_rows], self.device, top_k=-1
+                    self.model, [encoded for _, encoded in learner_rows], self.device, deterministic=evaluating, top_k=-1
                 )
                 for (env_id, encoded), action, logp, value, diag in zip(
                     learner_rows, actions, logps, values, details
@@ -648,7 +658,8 @@ class SelfPlayCollector:
                     d = p['decision']
                     tx = d['id'] if d['kind'] == 'action' else p['info'].get('engineActionId', d['id'])
                     row = Transition(encoded, action, logp, value, tx)
-                    slot['records'].append(row)
+                    if not evaluating:
+                        slot['records'].append(row)
                     slot['policy_steps'] += 1
                     attempted += 1
                     if d['kind'] == 'action' and d['candidates'][action]['action']['type'] == 'concede':
@@ -729,7 +740,7 @@ class SelfPlayCollector:
                     if loop
                     else 0.0
                 )
-                if p['terminated'] or loop:
+                if evaluating or p['terminated'] or loop:
                     bootstrap = 0.0
                 else:
                     final = self.env.final_view(learner, env_id=env_id)
@@ -737,17 +748,19 @@ class SelfPlayCollector:
                         final, transaction if p['info'].get('interruptedAction') else None
                     )
                     bootstrap = self.model.values([encoded], self.device)[0]
-                settled.extend(finish_trajectory(
-                    records,
-                    terminal_reward,
-                    bootstrap,
-                    self.config['gamma'],
-                    self.config['gae_lambda'],
-                    policy_loop=loop,
-                    cancel_credit=self.config.get('cancel_credit_mode', 'joint'),
-                ))
+                if not evaluating:
+                    settled.extend(finish_trajectory(
+                        records,
+                        terminal_reward,
+                        bootstrap,
+                        self.config['gamma'],
+                        self.config['gae_lambda'],
+                        policy_loop=loop,
+                        cancel_credit=self.config.get('cancel_credit_mode', 'joint'),
+                    ))
                 var_meta = slot.get('variant_meta') or {'variantsUsed': [False, False], 'fingerprints': [None, None]}
                 episodes.append({
+                    **({'sampleGroup': spec['sampleGroup']} if 'sampleGroup' in spec else {}),
                     'learnerDeck': spec['decks'][learner],
                     'opponentDeck': spec['decks'][1 - learner],
                     'learnerVariant': bool(var_meta['variantsUsed'][learner]),
@@ -777,11 +790,12 @@ class SelfPlayCollector:
                     'reason': 'opponent_policy_loop' if slot['opponent_looped'] and not loop else p['info']['reason'],
                     **session.summary(),
                 })
-                if len(settled) < target_steps:
+                more = self.episode_index < evaluation_games if evaluating else len(settled) < target_steps
+                if more:
                     slots[env_id] = self.new_slot(env_id)
                 else:
                     del slots[env_id]
-            if attempted + engine_steps > max(target_steps * 100, self.config['envs'] * self.config['max_steps'] * 100):
+            if not evaluating and attempted + engine_steps > max(target_steps * 100, self.config['envs'] * self.config['max_steps'] * 100):
                 raise RuntimeError('Unable to collect settled policy data within the sampling limit')
         return settled, episodes
 
