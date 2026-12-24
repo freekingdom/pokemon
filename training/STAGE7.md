@@ -1,5 +1,35 @@
 # Stage7 · AutoDL 训练手册
 
+## 推荐新路线：冻结主干 Teacher BC 预热 56 张新卡 → 局部温和解冻 → 带 CancelGuard 的 Stage7 PPO
+
+直接从零初始化的 56 张新卡跳过 BC 开 100 万步 PPO 容易造成老 11 套卡组灾难性遗忘。推荐使用内置的两阶段预热流程（[stage7_bc_warmup.py](file:///Users/wangmenglian/Desktop/pokemon-duel/training/stage7_bc_warmup.py)）：
+
+1. **采样（默认 640 局升级版 Teacher，严格每套牌 50/50 先后手与座位均衡）**：自动把数据集落盘到 `$WARMUP_OUT/dataset.pt`，每轮 epoch 自动保存 `resume_state.pt`，支持 `bash stage7.sh warmup-resume` 断点续训不重采。
+2. **Phase 1（冻结主干 + 锁定老 183 张卡，默认 4 epoch，`lr 1e-3 → 2e-4`）**：仅训练 56 张新卡的 `card_embedding` 新行和 25 列 `card_rules_encoder` 新增效果列；每步优化后强制还原老卡与主干切片，保证**老 11 套卡组 0.0 比特级零漂移**，产出 `phase1-frozen-best.pt`。
+3. **Phase 2（局部低学习率解冻 + KL 锚定，默认 1 epoch，`UNFREEZE_SCOPE=partial`，`lr 2e-5 → 5e-6`，`anchor_kl_coef=0.25`）**：继续冻结整个状态编码器（`entity_blocks`、`board_proj`、`bag_proj`、`critic`）与老 183 张卡，仅温和微调 `cand_proj` / `cand_cross` / `actor` 与 56 张新卡（可选 `UNFREEZE_SCOPE=full` 全网解冻，或 `UNFREEZE_EPOCHS=0` 纯零漂移模式），产出 `best.pt`。
+4. **Stage 7 PPO（自动开启 `CancelGuard`，首轮默认 `TOTAL_STEPS=500000`、`lr 1.5e-5 → 5e-6`）**：先跑 50 万步看 ~5 次定期评测确认老 11 套稳住且新 8 套上涨，再 `bash stage7.sh resume --total-steps 3000000` 续训。`stage7.sh pack` 会一并打包 `self_play_pool/anchor.pt`，下载后可直接本地复测。
+
+```bash
+# 1. 预检 + 端到端短训冒烟
+bash stage7.sh warmup-check
+bash stage7.sh warmup-smoke
+
+# 2. 方式 A：先跑 BC 预热（中断可用 warmup-resume 续训），评测验收后再开 PPO
+nohup bash stage7.sh warmup > ../stage7-warmup.log 2>&1 < /dev/null &
+# 预热完直接用 stage7.sh eval 验收（已原生支持 BC 权重）：
+CKPT=../stage7-bc-warmup/best.pt RUN_DIR=../stage7-bc-warmup bash stage7.sh eval
+# 验收通过后开首轮 50 万步带 CancelGuard 的 Stage 7 PPO：
+INIT=../stage7-bc-warmup/best.pt RUN_DIR=../stage7-run-v2 \
+  nohup bash stage7.sh train --lr 1.5e-5 --lr-end 5e-6 --total-steps 500000 > ../stage7-train-v2.log 2>&1 < /dev/null &
+# 确认趋势稳健后追加到 300 万步：
+RUN_DIR=../stage7-run-v2 nohup bash stage7.sh resume --total-steps 3000000 >> ../stage7-train-v2.log 2>&1 < /dev/null &
+
+# 3. 方式 B：一步连跑「BC 预热（自动支持断点恢复）→ 首轮 50 万步带 CancelGuard 的 PPO」
+RUN_DIR=../stage7-run-v2 nohup bash stage7.sh full > ../stage7-full.log 2>&1 < /dev/null &
+```
+
+常用环境变量：`WARMUP_DIR`（默认 `../stage7-bc-warmup`）、`WARMUP_GAMES`（默认 `640`）、`FREEZE_EPOCHS`（默认 `4`）、`UNFREEZE_EPOCHS`（默认 `1`）、`UNFREEZE_SCOPE`（默认 `partial`，可选 `full`）、`TOTAL_STEPS`（默认 `500000`）、`PPO_LR`（默认 `1.5e-5`）、`PPO_LR_END`（默认 `5e-6`）。
+
 ## 已有 U165 权重时使用防循环修复版
 
 上传 `pokemon-stage7-guard.tar.gz` 到 `/root/autodl-tmp`。解压到同级新目录，直接读取原有 `stage7-run/latest.pt`。不需要重新训练或运行旧的恢复脚本。

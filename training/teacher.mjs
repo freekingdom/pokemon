@@ -10,22 +10,38 @@ const ACTIVE_ENGINE_ABILITIES=new Set([
  'quick','groove','coinBonus','flip','recon','trade','restart',
  'psychicEmbrace','tealDance','adrena','wonderkiss','freezing',
  'metalSignal','tandem','fanCall','attract',
+ 'jewelSearch','runDraw','toxicPowder','happySwitch','infernal','punk',
 ]);
-const ENGINE_ABILITIES=new Set([...ACTIVE_ENGINE_ABILITIES,'festival','fairyZone','skyline']);
+const ENGINE_ABILITIES=new Set([
+ ...ACTIVE_ENGINE_ABILITIES,
+ 'festival','fairyZone','skyline','initialization','cornerstone','safeguard','boostEvolution','rainbowDNA',
+]);
 const FREE_DRAW_NO_SHUFFLE_ABILITIES=new Set(['coinBonus','flip','recon','restart']);
 const FREE_SEARCH_SHUFFLE_ABILITIES=new Set(['quick','groove','metalSignal','tandem','fanCall','attract']);
 const DISCARD_OR_ACCEL_ABILITIES=new Set(['trade','tealDance','psychicEmbrace','adrena']);
-const GUARDED_ABILITIES=new Set(['cursedBlast','hyperBlower','subjugatingChains','transformStart']);
+const GUARDED_ABILITIES=new Set([
+ 'cursedBlast','hyperBlower','subjugatingChains','transformStart',
+ 'overvolt','happySwitch','runDraw','toxicPowder','teleportBack',
+]);
 
-const HAND_WIPE_SUPPORTERS=new Set(['research','lillie','iono','judge']);
-const DRAW_SUPPORTER_CARDS=new Set(['research','lillie','iono','judge','sada']);
+const HAND_WIPE_SUPPORTERS=new Set(['research','lillie','iono','judge','carmine','lacey']);
+const DRAW_SUPPORTER_CARDS=new Set(['research','lillie','iono','judge','sada','carmine','lacey','morty','explorer']);
 const GUST_CARDS=new Set(['boss','catcher','prime','pokemonCatcher']);
-const ENERGY_SEARCH_CARDS=new Set(['energypro','vessel','energysearch','crispin']);
+const ENERGY_SEARCH_CARDS=new Set(['energypro','vessel','energysearch','crispin','electricGenerator']);
 const ENERGY_RECOVERY_CARDS=new Set(['superretrieval','energyRetrieval','rod','lana']);
-const BENCH_BALL_CARDS=new Set(['poffin','nest']);
-const SEARCH_ITEM_CARDS=new Set(['poffin','nest','pad','bug','ultra','technoRadar','secretbox','pokegear','stretcher','energypro','vessel','energysearch']);
-const HAND_TUTOR_ITEMS=new Set(['pad','ultra','stretcher','energyRetrieval','superretrieval']);
+const BENCH_BALL_CARDS=new Set(['poffin','nest','preciousTrolley']);
+const SEARCH_ITEM_CARDS=new Set([
+ 'poffin','nest','pad','bug','ultra','technoRadar','secretbox','pokegear','stretcher',
+ 'energypro','vessel','energysearch','electricGenerator','preciousTrolley','masterBall','heavyBall','sacredAsh',
+]);
+const HAND_TUTOR_ITEMS=new Set(['pad','ultra','stretcher','energyRetrieval','superretrieval','masterBall']);
 const TM_TOOL_KEYS=new Set(['tm','tmTurbo','tmDevo']);
+const SELF_DAMAGE_ATTACK_EFFECTS=new Set(['scream','balloonBlast']);
+const STRONG_ATTACK_EFFECTS=new Set([
+ 'makeRain','festival','phantom','bellowingThunder','friend',
+ 'greenStorm','unifiedBeatdown','balloonBlast','scream','torrentialPump',
+ 'gutsSwing','psychicPlus50','amp','exRain','ghostEye','burningCharge','moonMirage',
+]);
 
 function allowed(g,action){try{g.check(action);return true;}catch{return false;}}
 
@@ -111,6 +127,7 @@ function evaluateAttackCandidate(view,seat,action){
  const festDouble=view.s.stadium?.card?.key==='grounds'&&top(m).ability?.effect==='festival'&&!preview?.noDamage&&!isChooseAny;
  let effectiveDamage=plan.damage;
  let effectiveKo=plan.ko;
+ let activeDamageKO=Boolean(activeTarget&&activeTarget.hpLoss>0&&(activeTarget.knockOut||(festDouble&&plan.damage*2>=(opp.active?Math.max(0,view.maxHP(opp.active)-opp.active.damage):Infinity))));
  let guaranteedPrizes=0;
  let selfKO=false;
  let winSafe=true;
@@ -175,9 +192,77 @@ function evaluateAttackCandidate(view,seat,action){
   winSafe=oppWinConds===0||myWinConds>oppWinConds;
   gameWinning=myWinConds>oppWinConds&&myWinConds>0;
  }
+ // Handle special noDamage/direct-effect attacks that previewAttack marks with damage=0.
+ let specialUseful=false;
+ if(resolved.effect==='moonMirage'){
+  guaranteedPrizes=Math.min(1,p.prizes.length);
+  gameWinning=p.prizes.length<=1;
+  effectiveDamage=Math.max(effectiveDamage,120);
+  specialUseful=p.prizes.length>0;
+ }else if(resolved.effect==='ghostEye'&&opp.active&&!view.protectedEffect(opp.active)){
+  const oppRem=Math.max(0,view.maxHP(opp.active)-opp.active.damage);
+  effectiveDamage=Math.min(70,oppRem);
+  effectiveKo=oppRem>0&&oppRem<=70;
+  guaranteedPrizes=effectiveKo?(top(opp.active).ex?2:1):0;
+  const oppWiped=effectiveKo&&opp.bench.length===0;
+  const myWinConds=Number(effectiveKo&&guaranteedPrizes>=p.prizes.length)+Number(oppWiped);
+  gameWinning=myWinConds>0;
+  specialUseful=oppRem>0;
+ }else if(resolved.effect==='exRain'){
+  const oppExs=inPlay(opp).filter(t=>top(t).ex);
+  let totalDmg=0,prizes=0,koCount=0,activeKo=false,activeSpikes=0;
+  for(const t of oppExs){
+   const isBench=t!==opp.active;
+   const calc=view.calculateDamage(m,t,60,isBench,{...resolved,ignoreWeakness:true});
+   totalDmg+=calc.hpLoss;
+   if(calc.knockOut&&calc.hpLoss>0){
+    koCount++;
+    prizes+=2;
+    if(!isBench){
+     activeKo=true;
+     if(p.flags.briar&&top(m).tera)prizes+=1;
+     if(view.abilityEffect(t)==='spikes')activeSpikes=60;
+    }
+   }
+  }
+  effectiveDamage=totalDmg;
+  effectiveKo=koCount>0;
+  activeDamageKO=activeKo;
+  guaranteedPrizes=prizes;
+  selfKO=activeSpikes>0&&m.damage+activeSpikes>=view.maxHP(m);
+  const oppWinConds=selfKO?(Number(opp.prizes.length<=ownPrizes)+Number(p.bench.length===0)):0;
+  const oppWiped=koCount>=inPlay(opp).length&&inPlay(opp).length>0;
+  const myWinConds=Number(prizes>=p.prizes.length&&prizes>0)+Number(oppWiped);
+  winSafe=oppWinConds===0||myWinConds>oppWinConds;
+  gameWinning=myWinConds>oppWinConds&&myWinConds>0;
+  specialUseful=totalDmg>0;
+ }else if(resolved.effect==='angelite'){
+  specialUseful=opp.bench.some(b=>!view.protectedEffect(b));
+ }else if(resolved.effect==='strangeHacking'){
+  const eligible=inPlay(opp).filter(t=>!view.protectedEffect(t));
+  const totalOppDmg=eligible.reduce((acc,t)=>acc+t.damage,0);
+  const canMoveKO=eligible.length>=2&&eligible.some(t=>{
+   const rem=Math.max(0,view.maxHP(t)-t.damage);
+   return rem>0&&(totalOppDmg-t.damage)>=rem;
+  });
+  if(canMoveKO){
+   effectiveKo=true;
+   const koMon=eligible.filter(t=>{
+    const rem=Math.max(0,view.maxHP(t)-t.damage);
+    return rem>0&&(totalOppDmg-t.damage)>=rem;
+   }).sort((a,b)=>(top(b).ex?2:1)-(top(a).ex?2:1)||view.maxHP(a)-view.maxHP(b))[0];
+   guaranteedPrizes=koMon?(top(koMon).ex?2:1):1;
+   gameWinning=guaranteedPrizes>=p.prizes.length;
+   effectiveDamage=Math.max(effectiveDamage,120);
+  }
+  const canConfuse=Boolean(opp.active&&!view.protectedEffect(opp.active)&&!view.stadiumProtect(opp.active)&&opp.active.status!=='confused');
+  specialUseful=canMoveKO||canConfuse;
+ }else if(resolved.effect==='luckyAttach'){
+  specialUseful=p.hand.some(c=>def(c).basic)||p.discard.some(c=>def(c).basic);
+ }
  const counterBenefit=['phantom','hexHurl'].includes(resolved.effect)&&opp.bench.some(b=>!view.protectedEffect(b));
  const benchFullNoEffect=resolved.effect==='family'&&(p.bench.length>=view.benchLimit(p)||p.deck.length===0);
- const useful=!benchFullNoEffect&&(plan.useful||counterBenefit);
+ const useful=!benchFullNoEffect&&(plan.useful||counterBenefit||specialUseful);
  return {
   ...plan,
   useful,
@@ -186,6 +271,7 @@ function evaluateAttackCandidate(view,seat,action){
   preview,
   effectiveDamage,
   effectiveKo,
+  activeDamageKO,
   guaranteedPrizes,
   selfKO,
   winSafe,
@@ -220,7 +306,9 @@ function utilityAttackValue(view,seat,resolved,evoIndex=null){
  const p=view.p(seat),opp=view.p(1-seat);
  if(resolved.effect==='joltCharge'){
   if(p.deck.length<2)return 0;
+  const hasReadyBenchAttacker=p.bench.some(b=>(top(b).attacks||[]).some(a=>energyGap(view,b,a)===0&&((a.damage||0)>=120||['amp','greenStorm','unifiedBeatdown'].includes(a.effect))));
   const needsCharge=p.bench.some(b=>bestEnergyGap(view,b)>0);
+  if(hasReadyBenchAttacker)return needsCharge?85:20;
   return needsCharge?155:25;
  }
  if(resolved.effect==='tm'){
@@ -243,6 +331,23 @@ function utilityAttackValue(view,seat,resolved,evoIndex=null){
   });
   return koAny?210:55;
  }
+ if(resolved.effect==='burningCharge'){
+  if(p.deck.length<2)return 0;
+  const needsCharge=inPlay(p).some(b=>bestEnergyGap(view,b)>0||(top(b).attacks||[]).some(a=>(a.damage||0)>=200&&energyGap(view,b,a)>0));
+  return needsCharge?175:130;
+ }
+ if(resolved.effect==='angelite'){
+  const shuffleTargets=opp.bench.filter(b=>!view.protectedEffect(b));
+  if(!shuffleTargets.length)return 0;
+  const evolvedOrCharged=shuffleTargets.filter(b=>top(b).stage>0||b.energies.length>0).length;
+  return evolvedOrCharged>=2?185:evolvedOrCharged>=1?135:75;
+ }
+ if(resolved.effect==='moonMirage'){
+  return p.prizes.length<=1?600:155;
+ }
+ if(resolved.effect==='luckyAttach'){
+  return 85;
+ }
  return 0;
 }
 
@@ -258,7 +363,8 @@ function teacherAttackThreat(g,seat,m){
    const ev=evaluateAttackCandidate(view,seat,sub);
    if(!ev||!ev.useful)continue;
    const utilVal=utilityAttackValue(view,seat,ev.resolved,evoIndex);
-   const val=(ev.effectiveKo?500:0)+Math.max(ev.effectiveDamage,utilVal)-(ev.selfKO&&!ev.winSafe?300:0);
+   const extraPrizeBonus=ev.effectiveKo&&ev.guaranteedPrizes>1?(ev.guaranteedPrizes-1)*120:0;
+   const val=(ev.effectiveKo?500+extraPrizeBonus:0)+Math.max(ev.effectiveDamage,utilVal)-(ev.selfKO&&!ev.winSafe?300:0);
    if(val>best)best=val;
   }
  }
@@ -300,11 +406,101 @@ function monEvolutionGoals(g,seat,m){
  return result;
 }
 
-function teacherAttachmentBase(g,seat,m,energy){
+function isSelfDamageScaler(cardDef){
+ return Boolean(cardDef?.attacks?.some(a=>SELF_DAMAGE_ATTACK_EFFECTS.has(a.effect)));
+}
+
+function hasPoisonEngine(g,seat){
+ const p=g.p(seat);
+ const hasBonnet=inPlay(p).some(m=>top(m).ability?.effect==='toxicPowder')||p.hand.some(c=>def(c)?.ability?.effect==='toxicPowder');
+ const hasBooster=inPlay(p).some(m=>m.tool?.key==='ancientBooster')||p.hand.some(c=>c.key==='ancientBooster');
+ return hasBonnet&&hasBooster;
+}
+
+// Universal matchup bonus for an attacker (or its direct evolution) against opponent's public board.
+function matchupAttackerBonus(g,seat,cardDef,mon=null){
+ if(!cardDef||cardDef.kind!=='pokemon')return 0;
+ const opp=g.p(1-seat),oppMons=inPlay(opp);
+ if(!oppMons.length)return 0;
+ const attacks=cardDef.attacks||[];
+ let bonus=0;
+
+ // 1) Weakness x2 matchup advantage (e.g. Grass Iron Leaves/Leafeon vs Charizard/Grimmsnarl/Zoroark, Fire Flareon vs Gholdengo/Festival).
+ const hasRealAttack=attacks.some(a=>(a.damage||0)>=50||['greenStorm','scream','balloonBlast','amp','fullMoon'].includes(a.effect));
+ if(hasRealAttack&&cardDef.type){
+  const activeWeak=opp.active&&top(opp.active).weak===cardDef.type;
+  const benchWeakEx=opp.bench.some(b=>top(b).weak===cardDef.type&&top(b).ex);
+  const dragonOpp=cardDef.type==='P'&&inPlay(g.p(seat)).some(x=>g.abilityEffect(x)==='fairyZone')&&oppMons.some(o=>top(o).type==='N');
+  if(activeWeak||dragonOpp)bonus+=65;
+  else if(benchWeakEx)bonus+=40;
+ }
+
+ // 2) Amp You Very Much (+1 extra prize on KO, 120 dmg / 140 with Future Booster) vs <=120/140 HP targets!
+ if(attacks.some(a=>a.effect==='amp')){
+  const hasFutBoost=mon?.tool?.key==='futureBooster'||g.p(seat).hand.some(c=>c.key==='futureBooster');
+  const threshold=hasFutBoost?140:120;
+  const activeAmpTarget=opp.active&&Math.max(0,g.maxHP(opp.active)-opp.active.damage)<=threshold;
+  const ampTargets=oppMons.filter(o=>Math.max(0,g.maxHP(o)-o.damage)<=threshold).length;
+  const allBigBench=opp.bench.length>0&&opp.bench.every(b=>g.maxHP(b)>=180);
+  if(ampTargets>=2)bonus+=activeAmpTarget?105:95;
+  else if(activeAmpTarget)bonus+=allBigBench?45:85;
+  else if(ampTargets>=1)bonus+=60;
+  // Focus bonus when Iron Hands already has partial energy so Jolt Charge completes LCCC cleanly!
+  if(mon&&mon.energies.length>0&&mon.energies.length<4&&ampTargets>=1)bonus+=35;
+ }
+
+ // 3) High-ceiling OHKO attackers: Pikachu ex (GLM 300) vs 230+ exs, Miraidon ex (LLC 220) vs 180-220 HP exs.
+ if(attacks.some(a=>(a.damage||0)>=280)){
+  const hasBigEx=oppMons.some(o=>top(o).ex&&g.maxHP(o)>=230);
+  if(hasBigEx)bonus+=65;
+ }else if(attacks.some(a=>(a.damage||0)>=200&&(a.damage||0)<280)){
+  const hasMidEx=oppMons.some(o=>top(o).ex&&g.maxHP(o)<=220);
+  if(hasMidEx)bonus+=45;
+ }
+
+ // 4) Leafeon ex (Green Storm: 60 x total opponent energies).
+ if(attacks.some(a=>a.effect==='greenStorm')){
+  const oppEnergies=oppMons.reduce((acc,o)=>acc+g.energyCount(o),0);
+  if(oppEnergies>=4)bonus+=80;
+  else if(oppEnergies>=2)bonus+=45;
+ }
+
+ // 5) Flareon ex (Burning Charge: 130 + accelerates 2 Basic energies from deck).
+ if(attacks.some(a=>a.effect==='burningCharge')&&g.p(seat).deck.length>=4){
+  bonus+=40;
+ }
+
+ // 6) Wellspring Mask Ogerpon ex (Torrential Pump: 100 + 120 bench snipe vs <=120 HP non-Tera bench).
+ if(attacks.some(a=>a.effect==='torrentialPump')){
+  const snipeTargets=opp.bench.filter(b=>!top(b).tera&&!g.protectedEffect(b)&&Math.max(0,g.maxHP(b)-b.damage)<=120).length;
+  if(snipeTargets>=2)bonus+=65;
+  else if(snipeTargets>=1)bonus+=40;
+ }
+
+ // 7) Terapagos ex (Unified Beatdown: 30 x bench, shines with Area Zero / wide bench).
+ if(attacks.some(a=>a.effect==='unifiedBeatdown')&&g.p(seat).bench.length>=4){
+  bonus+=45;
+ }
+
+ // 8) Lillie's Clefairy ex (Fairy Zone vs Dragons).
+ if(cardDef.ability?.effect==='fairyZone'&&oppMons.some(o=>top(o).type==='N')){
+  bonus+=95;
+ }
+
+ // 9) Conkeldurr (Guts Swing: 250 for 0 energy when poisoned!).
+ if(attacks.some(a=>a.effect==='gutsSwing')&&hasPoisonEngine(g,seat)){
+  bonus+=90;
+ }
+
+ return bonus;
+}
+
+function teacherAttachmentBase(g,seat,m,energy,{selfDamage=0}={}){
  let best=0;
  for(const key of monEvolutionGoals(g,seat,m)){
   const before=planningView(g,seat,m,null,key),after=planningView(g,seat,m,energy,key);
   const attacker=before.p(seat).active,afterAttacker=after.p(seat).active;
+  if(selfDamage>0&&afterAttacker)afterAttacker.damage+=selfDamage;
   const future=key!==null;
   for(const [index,a] of top(attacker).attacks.entries()){
    const gap=energyGap(before,attacker,a),next=energyGap(after,afterAttacker,a);
@@ -346,12 +542,23 @@ function teacherRecoveryValue(g,seat,card){
  return gain>0?160+Math.min(40,gain*10):-30;
 }
 
-function teacherReturnTargetValue(g,seat,m){
- if(!m.damage)return -80-m.energies.length*40;
+function teacherReturnTargetValue(g,seat,m,{keepsAttachments=false}={}){
+ const p=g.p(seat);
+ // Hard board-wipe safety: picking up our ONLY Pokemon in play immediately loses the game!
+ if(p.bench.length===0)return -1000;
+ const isActive=m.id===p.active?.id;
+ const ownThreat=teacherAttackThreat(g,seat,m);
+ const benchThreat=Math.max(0,...p.bench.filter(b=>b.id!==m.id).map(b=>teacherAttackThreat(g,seat,b)));
+ // Trapped zero-threat Active when we have a ready bench attacker!
+ if(isActive&&ownThreat===0&&benchThreat>=80&&g.retreatCost(m)>=1&&!allowed(g,{type:'retreat'})){
+  return 90+m.damage/2+(keepsAttachments?25:-m.energies.length*20);
+ }
+ if(!m.damage)return -80-(keepsAttachments?25:m.energies.length*40);
  const opponent=g.p(1-seat).active;
  const oppThreat=opponent?teacherAttackThreat(g,1-seat,opponent):0;
  const danger=oppThreat>0&&(oppThreat>=500||g.maxHP(m)-m.damage<=oppThreat);
- return m.damage/2+(top(m).ex?30:0)+(danger?100:0)-m.energies.length*40-(m.id===g.p(seat).active?.id?Math.min(100,teacherAttackThreat(g,seat,m)/3):0);
+ const energyPen=keepsAttachments?m.energies.length*12:m.energies.length*40;
+ return m.damage/2+(top(m).ex?30:0)+(danger?100:0)-energyPen-(isActive?Math.min(100,ownThreat/3):0);
 }
 
 function cardShufflesDeck(cardDef){
@@ -379,6 +586,7 @@ function damageBoostAmount(g,seat,cardDef,attacker){
  if(cardDef.text.includes('除「拥有规则的宝可梦」外')&&attacker&&top(attacker).ex)return 0;
  if(cardDef.text.includes('比对手的剩余奖赏卡张数多')&&g.p(seat).prizes.length<=g.p(1-seat).prizes.length)return 0;
  if(cardDef.text.includes('「未来」宝可梦')&&attacker&&!top(attacker).future)return 0;
+ if(cardDef.text.includes('处于【中毒】状态')&&attacker&&!attacker.poisoned)return 0;
  return bonus;
 }
 
@@ -456,16 +664,21 @@ function drawSpecForAction(g,seat,a){
   if(eff==='tealDance'||eff==='recon')return {draw:1,returnsHand:false};
   if(eff==='restart')return {draw:Math.max(0,3-p.hand.length),returnsHand:false};
   if(eff==='squawk')return {draw:6,returnsHand:false};
+  if(eff==='runDraw')return {draw:3,returnsHand:false,returnsStack:m?.stack?.length||2};
   return {draw:0,returnsHand:false};
  }
  if(a.type==='play'){
   const card=p.hand.find(c=>c.id===a.id);
   if(!card)return {draw:0,returnsHand:false};
   if(card.key==='research')return {draw:7,returnsHand:false};
+  if(card.key==='carmine')return {draw:5,returnsHand:false};
   if(card.key==='sada')return {draw:3,returnsHand:false};
+  if(card.key==='explorer')return {draw:6,returnsHand:false};
+  if(card.key==='morty')return {draw:g.p(1-seat).bench.length,returnsHand:false};
   if(card.key==='lillie')return {draw:p.prizes.length===6?8:6,returnsHand:true};
   if(card.key==='iono')return {draw:p.prizes.length,returnsHand:true};
   if(card.key==='judge')return {draw:4,returnsHand:true};
+  if(card.key==='lacey')return {draw:g.p(1-seat).prizes.length<=3?8:4,returnsHand:true};
   if(card.key==='stamp')return {draw:5,returnsHand:true};
  }
  return {draw:0,returnsHand:false};
@@ -474,7 +687,7 @@ function drawSpecForAction(g,seat,a){
 function deckAfterDraw(g,seat,drawSpec){
  const p=g.p(seat);
  const poolLen=drawSpec.returnsHand?p.deck.length+Math.max(0,p.hand.length-1):p.deck.length;
- return Math.max(0,poolLen-drawSpec.draw);
+ return Math.max(0,poolLen-drawSpec.draw)+(drawSpec.returnsStack||0);
 }
 
 function knownTopCards(knownDeckTop){
@@ -768,20 +981,109 @@ export function canSwitchToBenchNow(g,seat,benchMon){
 }
 
 // Principle 3: Accurate, universal energy attachment value (current + next-turn attack readiness).
-function teacherAttachmentValue(g,seat,m,energy,evoIndex,{fromHand=true,selfDamage=0}={}){
+function teacherAttachmentValue(g,seat,m,energy,evoIndex,{fromHand=true,selfDamage=0,multiCharge=false}={}){
  if(selfDamage>0&&m.damage+selfDamage>=g.maxHP(m))return -200;
- const p=g.p(seat),base=teacherAttachmentBase(g,seat,m,energy);
+ const p=g.p(seat),base=teacherAttachmentBase(g,seat,m,energy,{selfDamage});
  const after=hypotheticalWithEnergy(g,seat,m,energy,{fromHand,selfDamage}),afterMon=after.mon(m.id,seat);
  const gapBefore=bestEnergyGap(g,m),gapAfter=bestEnergyGap(after,afterMon);
  const isActive=p.active?.id===m.id;
  const threatBefore=teacherAttackThreat(g,seat,m),threatAfter=teacherAttackThreat(after,seat,afterMon);
  const unlocksAttack=threatAfter>threatBefore+30&&gapAfter===0;
  const handScaler=fromHand&&hasHandEnergyScaler(g,seat,evoIndex);
+ const matchupBonus=matchupAttackerBonus(g,seat,top(m),m);
+ // Compute retreat-unlock BEFORE early-return attacker guards so trapped 0-energy active
+ // Scream Tail / Drifloon / Conkeldurr can pay retreat into a ready/winning bench attacker!
+ const bestBenchForRetreat=isActive&&!p.flags.retreated&&!allowed(g,{type:'retreat'})&&allowed(after,{type:'retreat'})
+  ?Math.max(0,...p.bench.map(x=>teacherAttackThreat(g,seat,x)))
+  :0;
+ const unlocksRetreat=bestBenchForRetreat>threatBefore+40;
+ // Conkeldurr's Guts Swing costs ZERO energy when poisoned; don't dump energy onto it when poison engine is live!
+ if(!unlocksRetreat&&top(m).attacks?.some(a=>a.effect==='gutsSwing')&&hasPoisonEngine(g,seat)&&!m.poisoned&&gapAfter>0){
+  return -25;
+ }
+ // Self-damage scalers (Scream Tail / Drifloon) with 0 damage deal 0 with their scaling move from manual hand attach;
+ // in Psychic Embrace decks, save manual hand energy for other Pokemon and let Psychic Embrace fuel them with +20 dmg!
+ if(!unlocksRetreat&&fromHand&&selfDamage===0&&isSelfDamageScaler(top(m))&&m.damage===0&&threatAfter<500){
+  const hasEmbraceInDeck=[...deckCardKeys(g,seat)].some(k=>CARDS[k]?.ability?.effect==='psychicEmbrace');
+  if(hasEmbraceInDeck)return -35;
+ }
+
+ // Self-damage scaling attackers (Scream Tail / Drifloon) with Psychic Embrace (selfDamage > 0):
+ // Each Embrace adds +20 self-damage -> +40 (Scream Tail) or +60 (Drifloon) attack damage!
+ if(selfDamage>0&&isSelfDamageScaler(top(m))){
+  const opp=g.p(1-seat);
+  const availPsychic=p.discard.filter(c=>def(c).basic&&def(c).energy==='P').length;
+  const maxSafeEmbraces=Math.min(availPsychic,Math.floor((g.maxHP(m)-m.damage-10)/selfDamage));
+  const canSwitch=isActive||canSwitchToBenchNow(g,seat,m);
+  if(maxSafeEmbraces>0&&canSwitch&&opp.active){
+   // Simulate full safe embrace stack to see the true attack ceiling reachable THIS turn!
+   const fullSim=cloneGame(g,seat),fullMon=fullSim.mon(m.id,seat);
+   if(fullMon){
+    for(let k=0;k<maxSafeEmbraces;k++){
+     fullMon.energies.push(structuredClone(energy));
+     fullMon.damage+=selfDamage;
+    }
+    const fullThreat=teacherAttackThreat(fullSim,seat,fullMon);
+    const activeThreat=p.active?teacherAttackThreat(g,seat,p.active):0;
+    const isScream=top(m).attacks?.some(a=>a.effect==='scream');
+    // Check if current damage ALREADY achieves the best reachable KO (avoid needless extra self-damage!).
+    const curPlanView=planningView(g,seat,m);
+    const curAtk=activeAttackInfo(curPlanView,seat);
+    const fullPlanView=planningView(fullSim,seat,fullMon);
+    const fullAtk=activeAttackInfo(fullPlanView,seat);
+    const alreadyMaxKO=gapBefore===0&&curAtk.useful&&curAtk.ko
+     &&(curAtk.gameWinning||curAtk.guaranteedPrizes>=fullAtk.guaranteedPrizes)
+     &&(!isScream||!inPlay(opp).some(t=>{
+      const rem=Math.max(0,g.maxHP(t)-t.damage);
+      return rem>curAtk.bestDamage&&rem<=fullAtk.bestDamage&&(top(t).ex||ACTIVE_ENGINE_ABILITIES.has(top(t).ability?.effect));
+     }));
+    if(alreadyMaxKO)return -30;
+    if(fullThreat>threatBefore+20&&(isActive||fullThreat>activeThreat+25||fullAtk.ko)){
+     return (isActive?265:235)+Math.min(80,fullThreat/6);
+    }
+   }
+  }
+ }
+
+ // Multi-charge accelerators (Jolt Charge, Overvolt, Electric Generator, Burning Charge):
+ // 1) Never dump Jolt Charge energies onto 30-HP active Joltik itself when bench attackers exist!
+ // 2) Avoid dumping G/L energy onto support exs whose attacks require an unprovided color (e.g. Lillie's Clefairy PC)!
+ if(multiCharge&&!fromHand){
+  if(isActive&&top(m).attacks?.some(a=>a.effect==='joltCharge')&&p.bench.some(b=>top(b).ex||top(b).hp>=100)){
+   return -120;
+  }
+  const eCol=def(energy).energy;
+  if(eCol==='G'||eCol==='L'){
+   const usesThisOrColorlessOnly=(top(m).attacks||[]).some(a=>{
+    const cost=[...g.attackCost(m,a)];
+    const pool=g.energyPool(m);
+    for(const t of cost.filter(x=>x!=='C')){
+     const i=pool.indexOf(t);
+     if(i>=0)pool.splice(i,1);
+     else if(t!==eCol&&t!=='G'&&t!=='L'&&!(top(m).key==='pikachu'&&t==='M'))return false;
+    }
+    return true;
+   });
+   if(!usesThisOrColorlessOnly&&gapAfter>0)return -95;
+  }
+ }
 
  // Check if attaching unlocks an immediate attack on a bench mon we can switch into this turn.
  if(unlocksAttack&&isActive){
-  // If active is a low-ceiling 1-prize basic and a switchable evolved/ex main attacker on bench
-  // also unlocks an equally strong or stronger attack with this energy, prefer investing in the main attacker!
+  // If active is a low-ceiling 1-prize basic/support (non-KO, threatAfter < 100 like Fan Rotom 70 / Noctowl 60)
+  // and a real main attacker (ex / Eevee / matchup attacker) on bench can make progress with this energy,
+  // avoid starving the main attacker just to hit for 60-70!
+  const isWeakPivot=!top(m).ex&&threatAfter<100;
+  if(isWeakPivot&&!multiCharge){
+   const betterBench=p.bench.some(b=>{
+    if(!(top(b).stage>0||top(b).ex)&&!['eevee','eeveeEx'].includes(top(b).key))return false;
+    const bAfter=hypotheticalWithEnergy(g,seat,b,energy,{fromHand}),bMon=bAfter.mon(b.id,seat);
+    if(canSwitchToBenchNow(g,seat,b)&&bestEnergyGap(bAfter,bMon)===0&&teacherAttackThreat(bAfter,seat,bMon)>=threatAfter)return true;
+    // Also defer if bench main attacker (ex / Eevee) needs this energy and reduces its gap!
+    return (top(b).ex||['eevee','eeveeEx'].includes(top(b).key))&&teacherAttachmentBase(g,seat,b,energy)>=55&&bestEnergyGap(bAfter,bMon)<bestEnergyGap(g,b);
+   });
+   if(betterBench)return 115+Math.min(25,threatAfter/6);
+  }
   const isBasicPivot=!top(m).ex&&top(m).stage===0;
   if(isBasicPivot){
    const betterBench=p.bench.some(b=>{
@@ -791,24 +1093,24 @@ function teacherAttachmentValue(g,seat,m,energy,evoIndex,{fromHand=true,selfDama
    });
    if(betterBench)return 220+Math.min(40,threatAfter/8);
   }
-  return 260+Math.min(80,threatAfter/6);
+  return 260+Math.min(80,threatAfter/6)+Math.min(40,matchupBonus*0.35);
  }
  if(unlocksAttack&&!isActive){
   const canSwitch=canSwitchToBenchNow(g,seat,m);
-  return (canSwitch?230:185)+Math.min(60,threatAfter/8);
+  return (canSwitch?230:185)+Math.min(60,threatAfter/8)+Math.min(45,matchupBonus*0.4);
  }
 
  // Check if m can evolve from hand right now and this energy unlocks that evolution's attack!
- const handEvo=p.hand.find(c=>def(c).kind==='pokemon'&&def(c).from===top(m).name&&monCanEvolveNow(g,seat,m));
+ const handEvo=p.hand.find(c=>def(c).kind==='pokemon'&&(def(c).from===top(m).name||(g.abilityEffect(m)==='rainbowDNA'&&def(c).ex&&def(c).from==='伊布'))&&monCanEvolveNow(g,seat,m));
  if(handEvo&&base>0){
   const evoBase=teacherAttachmentBase(g,seat,m,energy);
-  if(evoBase>=90)return 180+Math.min(50,evoBase/3);
+  const evoMatchup=matchupAttackerBonus(g,seat,def(handEvo),m);
+  if(evoBase>=90)return 180+Math.min(50,evoBase/3)+Math.min(45,evoMatchup*0.4);
  }
 
  // Retreat unlock when active cannot attack well and a bench mon is ready to attack!
- if(isActive&&!p.flags.retreated&&!allowed(g,{type:'retreat'})&&allowed(after,{type:'retreat'})){
-  const bestBench=Math.max(0,...p.bench.map(x=>teacherAttackThreat(g,seat,x)));
-  if(bestBench>threatBefore+40)return 175;
+ if(unlocksRetreat){
+  return bestBenchForRetreat>=500?225:175;
  }
 
  // Ability unlock (e.g. Munkidori Adrena-Brain with Dark energy).
@@ -841,15 +1143,17 @@ function teacherAttachmentValue(g,seat,m,energy,evoIndex,{fromHand=true,selfDama
   }
  }
 
- // Per-attack high-ceiling charging (#5: e.g. Flareon ex Carnelian RWL 280 after Burning Charge RC is already met)
- // and future-evolution colored energy setup (#4: e.g. Fire energy onto Dreepy for Drakloak/Dragapult ex).
+ // Per-attack high-ceiling charging (#5: e.g. Flareon ex Carnelian RWL 280, Iron Hands Amp LCCC, Pikachu GLM 300)
+ // and future-evolution colored energy setup (#4: e.g. Fire/Grass/Water onto Eevee or Fire onto Dreepy).
  if(selfDamage===0&&!handScaler){
   const curBestReadyDmg=Math.max(0,...(top(m).attacks||[]).filter(a=>energyGap(g,m,a)===0).map(a=>a.damage||0));
   let strongerAtkScore=0;
   for(const a of top(m).attacks||[]){
    const oldG=energyGap(g,m,a),newG=energyGap(after,afterMon,a);
-   if(newG<oldG&&((a.damage||0)>=Math.max(160,curBestReadyDmg+60)||['phantom','bellowingThunder','makeRain'].includes(a.effect))){
-    strongerAtkScore=Math.max(strongerAtkScore,(newG===1?145:115)+Math.min(20,(a.damage||0)/15));
+   const isHighValueAtk=(a.damage||0)>=Math.max(160,curBestReadyDmg+60)||['phantom','bellowingThunder','makeRain','amp','torrentialPump','greenStorm','burningCharge','unifiedBeatdown'].includes(a.effect);
+   if(newG<oldG&&isHighValueAtk){
+    const stepBase=newG===0?210:newG===1?155:multiCharge?140:115;
+    strongerAtkScore=Math.max(strongerAtkScore,stepBase+Math.min(25,(a.damage||0)/15)+matchupBonus*0.6);
    }
   }
   let evoColoredScore=0;
@@ -859,8 +1163,9 @@ function teacherAttachmentValue(g,seat,m,energy,evoIndex,{fromHand=true,selfDama
     if(key===null)continue;
     const evoDef=CARDS[key];
     if(!evoDef)continue;
+    const evoMatchup=matchupAttackerBonus(g,seat,evoDef,m);
     for(const a of evoDef.attacks||[]){
-     const isMainAtk=(a.damage||0)>=120||['phantom','makeRain','bellowingThunder','friend'].includes(a.effect);
+     const isMainAtk=(a.damage||0)>=120||STRONG_ATTACK_EFFECTS.has(a.effect);
      if(!isMainAtk)continue;
      const costStr=a.cost||'';
      if(eColor!=='*'&&!costStr.includes(eColor))continue;
@@ -868,7 +1173,7 @@ function teacherAttachmentValue(g,seat,m,energy,evoIndex,{fromHand=true,selfDama
      const oldG=energyGap(beforeEvo,beforeEvo.p(seat).active,a);
      const newG=energyGap(afterEvo,afterEvo.p(seat).active,a);
      if(newG<oldG){
-      evoColoredScore=Math.max(evoColoredScore,(newG===0?155:newG===1?140:120)+Math.min(20,(a.damage||0)/15));
+      evoColoredScore=Math.max(evoColoredScore,(newG===0?165:newG===1?145:120)+Math.min(20,(a.damage||0)/15)+evoMatchup*0.45);
      }
     }
    }
@@ -888,16 +1193,16 @@ function teacherAttachmentValue(g,seat,m,energy,evoIndex,{fromHand=true,selfDama
  if(gapAfter>=gapBefore&&base<25)return -30;
  if(gapAfter>=2){
   // Still 2+ energies away from attacking: avoid wasting hand-scaler ammo or early attach.
-  return handScaler?-15:Math.max(15,Math.min(55,base*0.45));
+  return handScaler?-15:Math.max(15,Math.min(75,base*0.45+matchupBonus*0.4));
  }
  // gapAfter === 1 (one energy away from attacking next turn): decent bench setup.
  // In hand-energy-scaler decks, do NOT burn basic energy ammo on a non-matching bench attack!
  if(gapAfter===1&&gapBefore>1){
-  return handScaler&&!top(m).attacks.some(a=>a.effect==='makeRain')?-15:95+Math.min(40,base/4);
+  return handScaler&&!top(m).attacks.some(a=>a.effect==='makeRain')?-15:95+Math.min(40,base/4)+matchupBonus*0.35;
  }
  // In hand-energy-scaler decks, basic energy in hand is damage ammo; don't burn it on zero-threat bench moves.
  if(handScaler&&threatAfter===0)return -15;
- return Math.min(80,base*0.6);
+ return Math.min(80,base*0.6)+matchupBonus*0.25;
 }
 
 // Conservative valuation for an energy attachment whose color is genuinely unknown:
@@ -962,6 +1267,10 @@ function opponentTargetValue(g,seat,m){
   score+=canKO?400:250;
  }else if(ab&&ENGINE_ABILITIES.has(ab)){
   score+=canKO?260:160;
+ }
+ // Item-locking / stall threats (Budew, Jellicent ex) are high-priority KO targets.
+ if((c.attacks||[]).some(a=>a.effect==='itemlock')||ab==='seaCurse'){
+  score+=canKO?220:90;
  }
  // Energy investment & opponent threat.
  const oppThreat=teacherAttackThreat(g,1-seat,m);
@@ -1086,33 +1395,47 @@ function searchCardValue(g,seat,card,evoIndex,pickedKeys=new Set(),opts={}){
 
  // 1) Pokemon search valuation
  if(c.kind==='pokemon'){
+  const mBonus=matchupAttackerBonus(g,seat,c);
   // Direct evolution for an in-play Pokemon right now!
   if(c.stage>0){
    const canEvoNow=canEvolveCardIntoField(g,seat,c);
-   const hasPreInPlay=inPlay(p).some(m=>top(m).name===c.from);
+   const hasPreInPlay=inPlay(p).some(m=>top(m).name===c.from||(g.abilityEffect(m)==='rainbowDNA'&&c.ex&&c.from==='伊布'));
    const alreadyInHand=handKeys.has(key)||pickedKeys.has(key);
    const isEngine=Boolean(c.ability?.effect&&ENGINE_ABILITIES.has(c.ability.effect));
-   const isStrongAttacker=(c.attacks||[]).some(a=>(a.damage||0)>=100||['makeRain','festival','phantom','bellowingThunder','friend'].includes(a.effect));
-   if(canEvoNow&&!alreadyInHand)return 240+(isEngine?60:0)+(isStrongAttacker?50:0);
-   if(hasPreInPlay&&!alreadyInHand)return 170+(isEngine?40:0)+(isStrongAttacker?35:0);
-   if(canEvoNow)return 110;
-   return 40+(isEngine?20:0);
+   const isStrongAttacker=(c.attacks||[]).some(a=>(a.damage||0)>=100||STRONG_ATTACK_EFFECTS.has(a.effect));
+   const hasTeraOnBoard=inPlay(p).some(m=>top(m).tera);
+   const isJewel=c.ability?.effect==='jewelSearch';
+   // Jewel Search (Noctowl): huge priority when Tera is already on board OR Turn-1 Fan Call prep;
+   // on Turn 2+ WITHOUT a Tera Pokemon on board, do NOT fetch Noctowl over an actual Tera/attacker!
+   const jewelAdj=isJewel?(hasTeraOnBoard?65:p.turns<=1?55:-110):0;
+   if(canEvoNow&&!alreadyInHand)return 240+(isEngine?60:0)+(isStrongAttacker?50:0)+jewelAdj+mBonus*0.5;
+   if(hasPreInPlay&&!alreadyInHand)return 170+(isEngine?40:0)+(isStrongAttacker?35:0)+jewelAdj+mBonus*0.4;
+   if(canEvoNow)return 110+jewelAdj*0.5+mBonus*0.25;
+   return 40+(isEngine?20:0)+mBonus*0.2;
   }
   // Basic Pokemon valuation: evolution line importance + missing-line diversity!
   const desc=lineDescendants(c,evoIndex);
   const deckCount=(p.deckList?.[key]||0);
-  const onBoardCount=inPlay(p).filter(m=>m.stack.some(s=>s.key===key)||top(m).key===key).length+(pickedKeys.has(key)?1:0);
+  const onBoardCount=inPlay(p).filter(m=>m.stack.some(s=>s.key===key)||top(m).key===key||top(m).name===c.name).length+(pickedKeys.has(key)?1:0);
   const lineHasEngine=Boolean(c.ability?.effect&&ENGINE_ABILITIES.has(c.ability.effect))||desc.some(d=>d.ability?.effect&&ENGINE_ABILITIES.has(d.ability.effect));
-  const lineHasAttacker=desc.some(d=>(d.attacks||[]).some(a=>(a.damage||0)>=100||['makeRain','friend','phantom','bellowingThunder'].includes(a.effect)))||(c.attacks||[]).some(a=>(a.damage||0)>=120||['bellowingThunder'].includes(a.effect));
+  const lineHasAttacker=desc.some(d=>(d.attacks||[]).some(a=>(a.damage||0)>=100||STRONG_ATTACK_EFFECTS.has(a.effect)))||(c.attacks||[]).some(a=>(a.damage||0)>=120||STRONG_ATTACK_EFFECTS.has(a.effect));
 
-  let score=55;
+  // Never search a duplicate Fan Rotom once one is already on board (Fan Call is Turn-1 once per game!).
+  if(c.ability?.effect==='fanCall'&&onBoardCount>=1)return -25;
+
+  let score=55+mBonus*0.55;
   if(desc.length>0)score+=75; // Real evolution line in deck!
   if(lineHasEngine)score+=60;
   if(lineHasAttacker)score+=60;
   score+=Math.min(4,deckCount)*12;
+  // Turn-1 Fan Rotom (Fan Call) and early Joltik (Jolt Charge) starter bonuses!
+  if(c.ability?.effect==='fanCall'&&p.turns<=1&&!p.flags.fanCall&&onBoardCount===0)score+=110;
+  if((c.attacks||[]).some(a=>a.effect==='joltCharge')&&onBoardCount===0&&p.turns<=2)score+=95;
   // Missing-line diversity bonus: if we have 0 of this core line on board yet, strongly prioritize it!
+  const isJewelLine=desc.some(d=>d.ability?.effect==='jewelSearch');
   if(onBoardCount===0&&(desc.length>0||lineHasAttacker))score+=65;
-  else if(onBoardCount===1&&desc.length>0&&deckCount>=3)score+=30;
+  else if(onBoardCount===1&&desc.length>0&&deckCount>=3&&!isJewelLine)score+=30;
+  else if(onBoardCount===1&&isJewelLine)score-=35;
   else if(onBoardCount>=2)score-=45;
   // Don't bench fragile 2-prize support ex when bench is tight or opponent is near winning.
   if(c.ex&&desc.length===0&&!lineHasAttacker&&opp.prizes.length<=2)score-=110;
@@ -1181,13 +1504,19 @@ function searchCardValue(g,seat,card,evoIndex,pickedKeys=new Set(),opts={}){
   return (c.kind==='tool'?185:145)+Math.min(60,realGain);
  }
 
- // 4) Stadium valuation
+ // 4) Stadium valuation (never pick duplicate stadium in multi-pick like Jewel Search!)
  if(c.kind==='stadium'){
+  if(pickedKeys.has(key))return -120;
   const sameInPlay=g.s.stadium?.card?.key===key;
   if(sameInPlay)return 5;
-  if(key==='grounds'&&hasFestivalInPlay(g,seat))return 255;
-  if(g.s.stadium&&g.s.stadium.owner!==seat)return 135;
-  return 75;
+  const alreadyInHand=handKeys.has(key);
+  const dupPen=alreadyInHand?-80:0;
+  if(key==='grounds'&&hasFestivalInPlay(g,seat))return 255+dupPen;
+  if(key==='grandTree'&&inPlay(p).some(m=>top(m).stage===0&&(evoIndex.stage2ByBasic.get(top(m).name)||[]).length>0))return 240+dupPen;
+  if(key==='areaZero'&&inPlay(p).some(m=>top(m).tera)&&(p.bench.length>=4||inPlay(p).some(m=>top(m).key==='terapagos')))return 205+dupPen;
+  if(key==='perilousJungle'&&hasPoisonEngine(g,seat)&&opp.active&&top(opp.active).type!=='D')return 160+dupPen;
+  if(g.s.stadium&&g.s.stadium.owner!==seat)return 135+dupPen;
+  return 75+dupPen;
  }
 
  // 5) Rare Candy: ONLY valuable if we have (or can evolve) a real Stage-2 line!
@@ -1223,16 +1552,33 @@ function searchCardValue(g,seat,card,evoIndex,pickedKeys=new Set(),opts={}){
  }
  if(SEARCH_ITEM_CARDS.has(key))return 145;
 
- // 8) Retreat Tools (Balloon, Rescue Board, Future Booster)
+ // 8) Retreat Tools (Balloon, Rescue Board, Future Booster) & High-Synergy Tools
  if(isRetreatTool(c)){
   const activeStuck=p.active&&!p.active.tool&&g.retreatCost(p.active)>=1&&teacherAttackThreat(g,seat,p.active)===0;
   if(activeStuck)return 195;
   if(inPlay(p).some(m=>!m.tool&&g.retreatCost(m)>=2))return 125;
   return 75;
  }
- if(isHpTool(c))return 85;
+ if(key==='ancientBooster'){
+  if(inPlay(p).some(m=>!m.tool&&top(m).ability?.effect==='toxicPowder'))return 235;
+  if(inPlay(p).some(m=>!m.tool&&top(m).ancient))return 145;
+  return 40;
+ }
+ if(key==='bindingMochi'){
+  if(hasPoisonEngine(g,seat)&&inPlay(p).some(m=>!m.tool&&top(m).attacks?.some(a=>a.effect==='gutsSwing')))return 205;
+  return hasPoisonEngine(g,seat)?135:25;
+ }
+ if(key==='braveryCharm'||key==='luxuriousCape'){
+  const hasEmbrace=[...deckCardKeys(g,seat)].some(k=>CARDS[k]?.ability?.effect==='psychicEmbrace');
+  if(hasEmbrace&&inPlay(p).some(m=>!m.tool&&isSelfDamageScaler(top(m))))return 215;
+  if(key==='braveryCharm'&&inPlay(p).some(m=>!m.tool&&top(m).attacks?.some(a=>a.effect==='amp')))return 160;
+ }
+ if(isHpTool(c))return inPlay(p).some(m=>!m.tool&&toolTargetValue(g,seat,m,card,evoIndex)>=120)?135:85;
  if(key==='sparklingCrystal'||c.text?.includes('「太晶」宝可梦')){
-  return inPlay(p).some(m=>!m.tool&&top(m).tera)?145:40;
+  return inPlay(p).some(m=>!m.tool&&top(m).tera)?180:40;
+ }
+ if(key==='counterGain'){
+  return p.prizes.length>opp.prizes.length&&inPlay(p).some(m=>!m.tool&&bestEnergyGap(g,m)>0)?165:50;
  }
  if(TM_TOOL_KEYS.has(key)){
   return inPlay(p).some(m=>!m.tool&&tmUsableOnTargetThisTurn(g,seat,m,card,evoIndex))?140:20;
@@ -1255,7 +1601,13 @@ function searchCardValue(g,seat,card,evoIndex,pickedKeys=new Set(),opts={}){
  }
 
  // 10) Supporters: distinguish direct draw supporters from tutor/utility supporters
+ // Avoid picking 2 copies of the same Supporter in a single multi-pick (e.g. Jewel Search)!
  if(c.kind==='supporter'){
+  if(pickedKeys.has(key))return -120;
+  if(key==='briar'){
+   if(opp.prizes.length!==2)return -40;
+   return (!p.flags.supporter&&inPlay(p).some(m=>top(m).tera))?225:80;
+  }
   const isDrawSupporter=DRAW_SUPPORTER_CARDS.has(key);
   if(!p.flags.supporter&&p.hand.length<=4)return isDrawSupporter?185:155;
   if(!p.flags.supporter)return isDrawSupporter?125:115;
@@ -1416,13 +1768,60 @@ function tmUsableOnTargetThisTurn(g,seat,m,toolCard,evoIndex=null){
 
 // Universal Tool attachment target scoring.
 function toolTargetValue(g,seat,m,toolCard,evoIndex=null){
- const p=g.p(seat),c=def(toolCard),mc=top(m),isActive=p.active?.id===m.id;
+ const p=g.p(seat),opp=g.p(1-seat),c=def(toolCard),mc=top(m),isActive=p.active?.id===m.id;
  const jamming=g.s.stadium?.card?.key==='jamming';
  if(TM_TOOL_KEYS.has(toolCard.key)){
   if(!tmUsableOnTargetThisTurn(g,seat,m,toolCard,evoIndex))return -100;
   return isActive?145:130;
  }
  const jamPenalty=jamming?-120:0;
+ // Ancient Booster Energy Capsule: ONLY works on Ancient Pokemon! Top priority on Brute Bonnet (unlocks Toxic Powder!).
+ if(toolCard.key==='ancientBooster'){
+  if(!mc.ancient)return -120;
+  if(mc.ability?.effect==='toxicPowder')return 320+jamPenalty;
+  return (isActive?150:90)+teacherAttackThreat(g,seat,m)/3+jamPenalty;
+ }
+ // Binding Mochi: +40 dmg when Poisoned! Prioritize Conkeldurr (Guts Swing) / Active attacker with poison engine.
+ if(toolCard.key==='bindingMochi'){
+  const isGuts=Boolean(mc.attacks?.some(a=>a.effect==='gutsSwing'));
+  if(isGuts)return (isActive?240:185)+jamPenalty;
+  if(mc.poisoned||hasPoisonEngine(g,seat))return (isActive?150:60)+teacherAttackThreat(g,seat,m)/3+jamPenalty;
+  return -60;
+ }
+ // Rock Chestplate (-30 dmg taken on Fighting Pokemon) & Rigid Band (-30 dmg taken on Stage-1 Pokemon).
+ if(toolCard.key==='rockChestplate'){
+  if(mc.type!=='F')return -120;
+  return (isActive?150:70)+(mc.ex?35:0)+jamPenalty;
+ }
+ if(toolCard.key==='rigidBand'){
+  if(mc.stage!==1)return -120;
+  return (isActive?165:85)+(mc.ex?45:0)+jamPenalty;
+ }
+ // Luxurious Cape (+100 HP on non-rulebox, +1 prize on KO): amazing on Drifloon/Scream Tail with Embrace, cautious otherwise when opp <= 2 prizes!
+ if(toolCard.key==='luxuriousCape'){
+  if(mc.ex)return -120;
+  const hasEmbrace=[...deckCardKeys(g,seat)].some(k=>CARDS[k]?.ability?.effect==='psychicEmbrace');
+  if(hasEmbrace&&isSelfDamageScaler(mc))return 260+(isActive?30:0)+jamPenalty;
+  if(opp.prizes.length<=2)return -80;
+  return (isActive?110:40)+teacherAttackThreat(g,seat,m)/4+jamPenalty;
+ }
+ // Counter Gain (-1 Colorless when behind in prizes): simulate real attack unlock just like Sparkling Crystal!
+ if(toolCard.key==='counterGain'){
+  const behind=p.prizes.length>opp.prizes.length;
+  const beforeGap=bestEnergyGap(g,m),beforeThreat=teacherAttackThreat(g,seat,m);
+  const sim=cloneGame(g,seat),sm=sim.mon(m.id,seat);
+  if(sm)sm.tool=structuredClone(toolCard);
+  const afterGap=sm?bestEnergyGap(sim,sm):beforeGap;
+  const afterThreat=sm?teacherAttackThreat(sim,seat,sm):beforeThreat;
+  if(behind&&afterThreat>beforeThreat+30)return 240+(isActive?30:0)+jamPenalty;
+  if(behind&&afterGap<beforeGap)return 160+(isActive?25:0)+jamPenalty;
+  if(!behind)return -40;
+  return 30+jamPenalty;
+ }
+ // Gravity Gemstone / Rocky Helmet: prefer Active tank/wall.
+ if(toolCard.key==='rockyHelmet'||toolCard.key==='gravityGem'){
+  return (isActive?145:30)+(mc.hp>=220?35:0)+jamPenalty;
+ }
  if(isDamageBoostTool(c)){
   if(c.text?.includes('除「拥有规则的宝可梦」外')&&mc.ex)return -100;
   if(c.text?.includes('「未来」宝可梦')&&!mc.future)return -100;
@@ -1436,7 +1835,11 @@ function toolTargetValue(g,seat,m,toolCard,evoIndex=null){
  }
  if(isHpTool(c)){
   if(c.text?.includes('【基础】宝可梦')&&mc.stage>0)return -100;
-  return (isActive?120:40)+teacherAttackThreat(g,seat,m)/3+jamPenalty;
+  const hasEmbrace=[...deckCardKeys(g,seat)].some(k=>CARDS[k]?.ability?.effect==='psychicEmbrace');
+  const selfDmgBonus=hasEmbrace&&isSelfDamageScaler(mc)?185:0;
+  const ampTankBonus=mc.attacks?.some(a=>a.effect==='amp')?75:0;
+  const bigTankBonus=toolCard.key==='heroCape'&&mc.hp>=240?65:0;
+  return (isActive?120:40)+selfDmgBonus+ampTankBonus+bigTankBonus+teacherAttackThreat(g,seat,m)/3+jamPenalty;
  }
  if(toolCard.key==='sparklingCrystal'||c.text?.includes('「太晶」宝可梦')){
   if(!mc.tera)return -80;
@@ -1551,6 +1954,111 @@ function cursedBlastPlan(g,seat,m){
  return best||{useful:false,targetId:null,score:-15};
 }
 
+// Engine-aligned safe payoff evaluator for Magneton's Overvolt Discharge (self-KO for up to 3 discard basic energies to Lightning Pokemon).
+function overvoltPlan(g,seat,m){
+ const p=g.p(seat),opp=g.p(1-seat);
+ if(!m||!opp.active||inPlay(p).length<=1)return {useful:false,score:-20};
+ if(activeAttackInfo(g,seat).gameWinning||activeAttackInfo(g,seat).ko)return {useful:false,score:-20};
+ const ownActiveKO=p.active?.id===m.id;
+ const oppSurvivingWK=ownActiveKO&&inPlay(opp).some(x=>g.abilityEffect(x)==='wonderkiss');
+ const oppTaken=1+(oppSurvivingWK?1:0);
+ if(opp.prizes.length<=oppTaken)return {useful:false,score:-20};
+ const discardBasics=p.discard.filter(c=>def(c).basic);
+ if(!discardBasics.length)return {useful:false,score:-20};
+ const targets=inPlay(p).filter(x=>x.id!==m.id&&top(x).type==='L');
+ if(!targets.length)return {useful:false,score:-20};
+ const take=discardBasics.slice(0,3);
+
+ let bestGain=0,unlocksWin=false,unlocksKO=false;
+ for(const t of targets){
+  const canAttackNow=t.id===p.active?.id||ownActiveKO||canSwitchToBenchNow(g,seat,t);
+  const gapBefore=bestEnergyGap(g,t);
+  if(gapBefore<=0)continue;
+  const threatBefore=teacherAttackThreat(g,seat,t);
+  const sim=cloneGame(g,seat),st=sim.mon(t.id,seat);
+  if(!st)continue;
+  for(const e of take)st.energies.push(structuredClone(e));
+  const gapAfter=bestEnergyGap(sim,st);
+  const threatAfter=teacherAttackThreat(sim,seat,st);
+  const atk=activeAttackInfo(planningView(sim,seat,st),seat);
+  if(canAttackNow&&atk.gameWinning){unlocksWin=true;bestGain=Math.max(bestGain,900);}
+  else if(canAttackNow&&atk.ko&&(atk.guaranteedPrizes>=2||discardBasics.length>=2)){unlocksKO=true;bestGain=Math.max(bestGain,500+atk.guaranteedPrizes*100);}
+  else if(discardBasics.length>=2&&gapBefore>=2&&gapAfter===0&&threatAfter>threatBefore+120){
+   bestGain=Math.max(bestGain,threatAfter-threatBefore+(canAttackNow?80:0));
+  }
+ }
+ if(unlocksWin)return {useful:true,score:930};
+ if(unlocksKO)return {useful:true,score:235};
+ if(bestGain>=220&&discardBasics.length>=2&&opp.prizes.length>=3)return {useful:true,score:215};
+ return {useful:false,score:-20};
+}
+
+// Smart transfer planner for Blissey ex's Happy Switch and Energy Switch.
+function happySwitchPlan(g,seat,evoIndex){
+ const p=g.p(seat),mons=inPlay(p);
+ if(mons.length<2)return {useful:false,energyId:null,targetId:null,score:-20};
+ const curActiveThreat=p.active?teacherAttackThreat(g,seat,p.active):0;
+ const curActiveAtk=activeAttackInfo(g,seat);
+ let best=null;
+
+ for(const src of mons){
+  const srcThreatBefore=teacherAttackThreat(g,seat,src);
+  const srcGapBefore=bestEnergyGap(g,src);
+  const seenKey=new Set();
+  for(const e of src.energies){
+   if(!def(e).basic||seenKey.has(e.key))continue;
+   seenKey.add(e.key);
+   for(const dst of mons){
+    if(dst.id===src.id)continue;
+    const sim=cloneGame(g,seat);
+    const sSrc=sim.mon(src.id,seat),sDst=sim.mon(dst.id,seat);
+    if(!sSrc||!sDst)continue;
+    const eIdx=sSrc.energies.findIndex(x=>x.id===e.id);
+    if(eIdx<0)continue;
+    const [moved]=sSrc.energies.splice(eIdx,1);
+    sDst.energies.push(moved);
+
+    const srcThreatAfter=teacherAttackThreat(sim,seat,sSrc);
+    const dstThreatBefore=teacherAttackThreat(g,seat,dst);
+    const dstThreatAfter=teacherAttackThreat(sim,seat,sDst);
+    const dstGapBefore=bestEnergyGap(g,dst);
+    const dstGapAfter=bestEnergyGap(sim,sDst);
+    const isDstActive=p.active?.id===dst.id;
+    const isSrcActive=p.active?.id===src.id;
+
+    // Never strip energy off Active if it breaks Active's attack unless dst is switchable and strictly stronger!
+    const dstCanAttackNow=isDstActive||canSwitchToBenchNow(sim,seat,sDst);
+    if(isSrcActive&&srcThreatAfter<srcThreatBefore-20&&!(dstCanAttackNow&&dstThreatAfter>srcThreatBefore+40))continue;
+    // Never move energy from one ready attacker to break it without getting a strictly better attack!
+    if(srcThreatBefore>=80&&srcThreatAfter<srcThreatBefore-20&&!(dstCanAttackNow&&dstThreatAfter>srcThreatBefore+40))continue;
+
+    let score=-20;
+    // 1) Unlocks immediate attack / KO on Active or switchable Bench!
+    if(dstCanAttackNow&&dstThreatAfter>Math.max(dstThreatBefore,curActiveThreat)+30&&dstGapAfter===0){
+     const dstAtk=activeAttackInfo(planningView(sim,seat,sDst),seat);
+     if(dstAtk.gameWinning)score=935;
+     else if(dstAtk.ko&&!curActiveAtk.ko)score=245;
+     else score=225+Math.min(20,dstThreatAfter/20);
+    }
+    // 2) Unlocks Munkidori Adrena-Brain with Dark energy when src still keeps its attack (or is non-attacker)!
+    else if(g.abilityEffect(dst)==='adrena'&&def(e).energy==='D'&&!g.provides(dst,'D')&&srcThreatAfter>=srcThreatBefore){
+     score=inPlay(p).some(x=>x.damage>0)?220:155;
+    }
+    // 3) Consolidates spare/trapped energy from a non-attacker or heavily damaged mon onto an active/main attacker that reduces energyGap!
+    else if(dstGapAfter<dstGapBefore&&(srcThreatBefore===0||(srcGapBefore===0&&srcThreatAfter>=srcThreatBefore)||(src.damage>=g.maxHP(src)*0.6&&!isSrcActive))){
+     const dstMain=isDstActive||top(dst).ex||top(dst).stage>0;
+     if(dstMain&&(!isSrcActive||srcThreatBefore===0))score=155+(isDstActive?25:0)+(dstGapAfter===0?30:0);
+    }
+
+    if(score>0&&(!best||score>best.score)){
+     best={useful:true,energyId:e.id,targetId:dst.id,score};
+    }
+   }
+  }
+ }
+ return best||{useful:false,energyId:null,targetId:null,score:-20};
+}
+
 // =========================================================================
 // Root action ranking (Principles 2, 3, 4, 6)
 // =========================================================================
@@ -1564,10 +2072,15 @@ export function rankTeacherActions(g,seat,actions,{knownDeckTop=[]}={}){
    if(action.type==='ready')return {action,score:0,i};
    const card=p.hand.find(c=>c.id===action.id),c=def(card);
    if(!p.active){
-    // Active choice in setup: prefer non-ex pivot / attacker with low retreat over fragile 2-prize support ex!
+    // Active choice in setup: prefer low-retreat 1-prize starter / Joltik / Fan Rotom / Budew / Iron Thorns over trapped 3-4 retreat ex!
     const desc=lineDescendants(c,evoIndex);
     let score=120-(c.retreat||0)*25+(c.hp||0)/25;
-    if(c.ex&&desc.length===0&&!(c.attacks||[]).some(a=>(a.damage||0)>=120))score-=40;
+    if(c.ex&&c.ability?.effect!=='initialization'){
+     if((c.retreat||0)>=3)score-=75;
+     else if(desc.length===0&&!(c.attacks||[]).some(a=>(a.damage||0)>=120))score-=40;
+    }
+    if(c.ability?.effect==='initialization')score+=85;
+    if((c.attacks||[]).some(a=>['joltCharge','itemlock'].includes(a.effect))||c.ability?.effect==='fanCall'||c.ability?.effect==='safeguard')score+=45;
     return {action,score,i};
    }
    // Bench setup: play all useful basics!
@@ -1660,6 +2173,7 @@ export function rankTeacherActions(g,seat,actions,{knownDeckTop=[]}={}){
   }
   if(card.key==='palPad')return Math.min(2,p.discard.filter(c=>def(c).kind==='supporter').length);
   if(card.key==='rod')return Math.min(3,p.discard.filter(c=>g.recoverable(c,false)).length);
+  if(card.key==='sacredAsh')return Math.min(5,p.discard.filter(c=>def(c).kind==='pokemon').length);
   return 0;
  }
  const hasRefillInHand=pool.some(a=>deckRefillGain(a)>0);
@@ -1750,6 +2264,36 @@ export function rankTeacherActions(g,seat,actions,{knownDeckTop=[]}={}){
     const blast=cursedBlastPlan(g,seat,m);
     return blast.useful?blast.score:-15;
    }
+   if(eff==='overvolt'){
+    const ov=overvoltPlan(g,seat,m);
+    return ov.useful?ov.score:-20;
+   }
+   if(eff==='happySwitch'){
+    const hs=happySwitchPlan(g,seat,evoIndex);
+    return hs.useful?hs.score:-20;
+   }
+   if(eff==='runDraw'){
+    if(inPlay(p).length<=1)return -100;
+    if(m.id===p.active?.id&&m.energies.length>=2&&curActiveThreat>=80)return -30;
+    if(hasTopDeck&&hasFreeNoShuffleDraw)return 20;
+    return applyDeckGuard(a,245);
+   }
+   if(eff==='teleportBack'){
+    if(inPlay(p).length<=1)return -100;
+    const canEvoActive=p.hand.some(c=>def(c).kind==='pokemon'&&def(c).stage>0&&(g.canEvolve(m,c)||(p.hand.some(x=>x.key==='candy')&&g.canCandy(m,c))));
+    if(canEvoActive)return -30;
+    const bestBenchProm=Math.max(0,...p.bench.map(b=>promoteTargetValue(g,seat,b,evoIndex)));
+    return (bestFreeSwitchThreat>curActiveThreat+20||bestBenchProm>=220)?205:-20;
+   }
+   if(eff==='toxicPowder'){
+    const activeGuts=Boolean(p.active&&top(p.active).attacks?.some(x=>x.effect==='gutsSwing'));
+    const benchGutsReady=p.bench.some(b=>top(b).attacks?.some(x=>x.effect==='gutsSwing')&&canSwitchToBenchNow(g,seat,b));
+    if(!activeGuts&&benchGutsReady)return 110; // Wait until Conkeldurr switches into Active!
+    if(p.active?.poisoned&&opp.active?.poisoned)return -20;
+    const ownPoisonDmg=g.s.stadium?.card?.key==='perilousJungle'&&p.active&&top(p.active).type!=='D'?30:10;
+    if(p.active&&g.maxHP(p.active)-p.active.damage<=ownPoisonDmg&&!activeGuts)return -30;
+    return activeGuts?245:220;
+   }
    if(GUARDED_ABILITIES.has(eff))return -15;
    if(FREE_DRAW_NO_SHUFFLE_ABILITIES.has(eff)){
     // If deck top is stacked (e.g. after Cipher), draw IMMEDIATELY before anything shuffles!
@@ -1785,6 +2329,15 @@ export function rankTeacherActions(g,seat,actions,{knownDeckTop=[]}={}){
     return 168;
    }
    if(unlocksEngine)return 175;
+   // Switch into bench Conkeldurr when Brute Bonnet's Toxic Powder is ready on board!
+   const hasReadyToxic=inPlay(p).some(x=>g.abilityEffect(x)==='toxicPowder'&&x.used!==g.s.turn);
+   if(hasReadyToxic&&!top(p.active).attacks?.some(x=>x.effect==='gutsSwing')&&p.bench.some(b=>top(b).attacks?.some(x=>x.effect==='gutsSwing'))){
+    return freeRetreat?205:170;
+   }
+   // Free retreat into bench Joltik when Active cannot attack and Joltik can Jolt Charge (now or with hand energy)!
+   if(freeRetreat&&curActiveThreat===0&&p.bench.some(b=>top(b).attacks?.some(x=>x.effect==='joltCharge')&&(bestEnergyGap(g,b)===0||(!p.flags.energy&&p.hand.some(c=>def(c).kind==='energy'))))){
+    return 185;
+   }
    // Also allow free (0-cost) retreat out of an endangered 2-prize ex that cannot attack when opp <= 2 prizes!
    if(freeRetreat&&curActiveThreat===0&&opp.prizes.length<=2&&top(p.active).ex&&p.bench.some(m=>!top(m).ex))return 140;
    return -15;
@@ -1792,13 +2345,26 @@ export function rankTeacherActions(g,seat,actions,{knownDeckTop=[]}={}){
 
   // 4) Stadium effect
   if(a.type==='stadium'){
+   const stKey=g.s.stadium?.card?.key;
    if(hasTopDeck&&hasFreeNoShuffleDraw&&cardShufflesDeck(g.s.stadium?.card))return 15;
-   if(willHandWipeNow&&g.s.stadium?.card?.key==='spikemuth')return 150;
-   if(g.s.stadium?.card?.key==='artazon'){
+   if(willHandWipeNow&&stKey==='spikemuth')return 150;
+   if(stKey==='artazon'){
     if(p.bench.length>=g.benchLimit(p)||!hasUnseenMatchingCard(g,seat,c=>c.kind==='pokemon'&&c.stage===0&&!c.ex))return -15;
    }
-   if(g.s.stadium?.card?.key==='spikemuth'){
+   if(stKey==='spikemuth'){
     if(!hasUnseenMatchingCard(g,seat,c=>Boolean(c.marnie)))return -15;
+   }
+   if(stKey==='townStore'){
+    if(!hasUnseenMatchingCard(g,seat,c=>c.kind==='tool'))return -15;
+    return 225;
+   }
+   if(stKey==='grandTree'){
+    return 260;
+   }
+   if(stKey==='nightAcademy'){
+    if(p.deck.length===0)return 265;
+    const aboutToDiscardHand=!p.flags.supporter&&p.hand.some(c=>['research','carmine'].includes(c.key))&&p.hand.length>=3;
+    return aboutToDiscardHand?180:-20;
    }
    return 215;
   }
@@ -1811,12 +2377,22 @@ export function rankTeacherActions(g,seat,actions,{knownDeckTop=[]}={}){
   const shufflePenalty=hasTopDeck&&hasFreeNoShuffleDraw&&cardShufflesDeck(c)?-260:0;
 
   // Evolutions: high priority (unlocks abilities & attackers BEFORE energy attach!).
+  // Exception: Noctowl (Jewel Search) requires a Tera Pokemon on board — HOLD Noctowl in hand until a Tera Pokemon is in play!
   if(c.kind==='pokemon'&&c.stage>0){
+   if(c.ability?.effect==='jewelSearch'){
+    const hasTeraOnBoard=inPlay(p).some(m=>top(m).tera);
+    if(hasTeraOnBoard)return 285+shufflePenalty;
+    const hasTeraInDeck=[...keys].some(k=>CARDS[k]?.tera);
+    if(hasTeraInDeck)return -15;
+   }
    const isEngine=Boolean(c.ability?.effect&&ENGINE_ABILITIES.has(c.ability.effect));
    return 265+(isEngine?15:0);
   }
   // Basic Pokemon to bench
   if(c.kind==='pokemon'){
+   if(c.tera&&!inPlay(p).some(m=>top(m).tera)&&p.hand.some(x=>def(x).ability?.effect==='jewelSearch'))return 250;
+   const sameNameOnBoard=inPlay(p).filter(m=>top(m).name===c.name).length;
+   if(c.ability?.effect==='fanCall'&&sameNameOnBoard>=1&&p.bench.length>=2)return -25;
    if(p.bench.length<3)return 225;
    const val=searchCardValue(g,seat,card,evoIndex);
    const fragileExRisk=Boolean(c.ex&&opp.prizes.length<=2&&!(c.attacks||[]).some(x=>(x.damage||0)>=180));
@@ -1844,6 +2420,9 @@ export function rankTeacherActions(g,seat,actions,{knownDeckTop=[]}={}){
    }
    const bestTarget=Math.max(-100,...inPlay(p).filter(m=>!m.tool).map(m=>toolTargetValue(g,seat,m,card,evoIndex)));
    if(bestTarget<=0)return -20;
+   // High-synergy engine tools (Ancient Booster on Brute Bonnet, Bravery Charm/Luxurious Cape on Scream Tail/Drifloon) go BEFORE Embrace/Poison!
+   if(card.key==='ancientBooster'&&bestTarget>=280)return 248;
+   if(['braveryCharm','luxuriousCape'].includes(card.key)&&bestTarget>=230)return 240;
    // Retreat tool for stuck active should happen BEFORE retreat (155)!
    if(isRetreatTool(c)&&bestTarget>=200)return 190;
    // Damage boost tool that secures KO should happen BEFORE attack!
@@ -1856,6 +2435,14 @@ export function rankTeacherActions(g,seat,actions,{knownDeckTop=[]}={}){
   if(c.kind==='stadium'){
    if(g.s.stadium?.card?.key===card.key)return -20;
    if(card.key==='grounds'&&hasFestivalInPlay(g,seat))return 230;
+   if(card.key==='grandTree'&&inPlay(p).some(m=>top(m).stage===0&&m.born<g.s.turn&&p.turns>1&&(evoIndex.stage2ByBasic.get(top(m).name)||[]).length>0))return 235;
+   if(card.key==='areaZero'&&inPlay(p).some(m=>top(m).tera)&&(p.bench.length>=4||inPlay(p).some(m=>top(m).key==='terapagos')))return 225;
+   if(card.key==='perilousJungle'&&hasPoisonEngine(g,seat)&&opp.active&&top(opp.active).type!=='D')return 175;
+   if(card.key==='watchtower'){
+    const ownColorlessAb=inPlay(p).filter(m=>top(m).type==='C'&&top(m).ability).length;
+    const oppColorlessAb=inPlay(opp).filter(m=>top(m).type==='C'&&top(m).ability).length;
+    if(ownColorlessAb>oppColorlessAb)return -25;
+   }
    if(g.s.stadium&&g.s.stadium.owner!==seat)return 140;
    return 125;
   }
@@ -1866,10 +2453,50 @@ export function rankTeacherActions(g,seat,actions,{knownDeckTop=[]}={}){
    return validPair?260:-40;
   }
 
-  // Turo: only recover damaged/trapped Pokemon, NEVER burn energized healthy Pokemon!
+  // Turo / Penny / Scoop Up Cyclone: NEVER pick up our ONLY Pokemon in play (instant board-wipe loss!),
+  // and only recover damaged/trapped Pokemon, NEVER burn healthy energized Pokemon!
   if(card.key==='turo'){
+   if(p.bench.length===0)return -1000;
    const bestRet=Math.max(-120,...inPlay(p).map(m=>teacherReturnTargetValue(g,seat,m)));
    return bestRet>25?145:-40;
+  }
+  if(card.key==='penny'||card.key==='scoopCyclone'){
+   if(p.bench.length===0)return -1000;
+   const cands=inPlay(p).filter(m=>card.key==='scoopCyclone'||top(m).stage===0);
+   const bestRet=Math.max(-120,...cands.map(m=>teacherReturnTargetValue(g,seat,m,{keepsAttachments:true})));
+   return bestRet>35?150:-40;
+  }
+
+  // Tool Scrapper: ONLY play when opponent has at least 1 tool to remove!
+  if(card.key==='toolScrapper'){
+   return inPlay(opp).some(m=>m.tool)?175:-40;
+  }
+
+  // Energy Switch: guarded by happySwitchPlan so it never shuffles energy pointlessly!
+  if(card.key==='energySwitch'){
+   const es=happySwitchPlan(g,seat,evoIndex);
+   return es.useful?es.score:-30;
+  }
+
+  // Briar: ONLY play when our Tera attacker's attack DAMAGE can actually KO opponent's ACTIVE Pokemon this turn!
+  if(card.key==='briar'){
+   const teraHitsActiveKO=view=>{
+    if(!view)return false;
+    const vp=view.p(seat),vo=view.p(1-seat),am=vp.active;
+    if(!am||!top(am).tera||!vo.active)return false;
+    for(const index of [...top(am).attacks.map((_,i)=>i),99]){
+     for(const sub of expandAttackActions(view,{type:'attack',id:am.id,index})){
+      const ev=evaluateAttackCandidate(view,seat,sub);
+      if(ev?.useful&&ev.activeDamageKO)return true;
+     }
+    }
+    return false;
+   };
+   const activeTeraKO=teraHitsActiveKO(g);
+   const projTeraKO=!activeTeraKO&&projInfo.view&&projInfo.view!==g&&teraHitsActiveKO(projInfo.view);
+   if(!activeTeraKO&&!projTeraKO)return -35;
+   const oppPrizes=opp.active&&top(opp.active).ex?2:1;
+   return p.prizes.length<=oppPrizes+1?310:245;
   }
 
   // Gust Supporters / Items (Principle 4a): only play when bench target is meaningfully better than active and we can attack!
@@ -1936,8 +2563,14 @@ export function rankTeacherActions(g,seat,actions,{knownDeckTop=[]}={}){
    return applyDeckGuard(a,(rv>0?175:-30)+shufflePenalty);
   }
 
-  // Energy search items (Energy Search Pro, Earthen Vessel, Energy Search)
+  // Energy search items (Energy Search Pro, Earthen Vessel, Energy Search, Electric Generator)
   if(ENERGY_SEARCH_CARDS.has(card.key)){
+   if(card.key==='vessel'){
+    const hasEmbraceInPlay=inPlay(p).some(m=>g.abilityEffect(m)==='psychicEmbrace');
+    const discardPsychic=p.discard.filter(x=>def(x).basic&&def(x).energy==='P').length;
+    if(hasEmbraceInPlay&&discardPsychic<3)return 242+shufflePenalty;
+   }
+   if(card.key==='electricGenerator')return 222+shufflePenalty;
    return (card.key==='energypro'?235:210)+shufflePenalty;
   }
 
@@ -1947,6 +2580,10 @@ export function rankTeacherActions(g,seat,actions,{knownDeckTop=[]}={}){
   }
   if(SEARCH_ITEM_CARDS.has(card.key)){
    if(card.key==='stretcher'&&stretcherValue(g,seat,evoIndex)<=0)return -25;
+   if(card.key==='sacredAsh'){
+    const discMons=p.discard.filter(x=>def(x).kind==='pokemon').length;
+    return (discMons>=2||p.deck.length<=6)?applyDeckGuard(a,165+shufflePenalty):-20;
+   }
    if(willHandWipeNow&&HAND_TUTOR_ITEMS.has(card.key))return 150+shufflePenalty;
    return 215+shufflePenalty;
   }
@@ -2032,16 +2669,211 @@ function resolveChoiceEnergy(g,seat,spec,context){
  const titleKey=energyKeyFromTitle(title);
  if(queue.length>0){
   const key=titleKey&&queue.includes(titleKey)?titleKey:queue[0];
-  return {card:{key,id:`choice-energy-${key}`},fromHand:false,knownColor:true,discardPool:false,selfDamage};
+  // Reorder queue copy so the currently prompted energy is at index 0 for whole-bundle planning.
+  const orderedQueue=[...queue];
+  const kIdx=orderedQueue.indexOf(key);
+  if(kIdx>0){orderedQueue.splice(kIdx,1);orderedQueue.unshift(key);}
+  return {card:{key,id:`choice-energy-${key}`},fromHand:false,knownColor:true,discardPool:false,selfDamage,queue:orderedQueue};
  }
 
  // 3) Title-based fallback when selection history is absent.
  if(titleKey){
-  return {card:{key:titleKey,id:`choice-energy-${titleKey}`},fromHand:false,knownColor:true,discardPool:false,selfDamage};
+  return {card:{key:titleKey,id:`choice-energy-${titleKey}`},fromHand:false,knownColor:true,discardPool:false,selfDamage,queue:[titleKey]};
  }
 
  // 4) Color genuinely unknown: preserve uncertainty instead of fabricating a color.
- return {card:null,fromHand:false,knownColor:false,discardPool:false};
+ return {card:null,fromHand:false,knownColor:false,discardPool:false,queue:[]};
+}
+
+// Whole-bundle combinatorial energy allocation planner (Jolt Charge, Overvolt, Electric Generator, Burning Charge).
+// Evaluates complete multi-energy assignments simultaneously via memoized exact DP so 2G+2L completes
+// 2G+1L on Iron Leaves ex (360 OHKO vs Charizard) + 1L on Pikachu ex instead of splitting 1G1L / 1G1L,
+// and Overvolt Discharge strictly honors canAttackThisTurn lethal targets while excluding the self-KO'ing Magneton!
+function scoreMonWithBundle(g,seat,m,addedKeys,evoIndex,{isJoltCharge=false,isMainPhaseAccel=false,excludeMonId=null}={}){
+ if(!addedKeys.length)return 0;
+ if(excludeMonId&&m.id===excludeMonId)return -1e6;
+ const p=g.p(seat),mc=top(m),isActive=p.active?.id===m.id;
+ if(isJoltCharge&&isActive&&mc.attacks?.some(a=>a.effect==='joltCharge')&&p.bench.some(b=>top(b).ex||top(b).hp>=100)){
+  return -200*addedKeys.length;
+ }
+ // Avoid dumping G/L energy onto support exs whose attacks still require an unprovided color (e.g. Lillie's Clefairy PC)!
+ const allGL=addedKeys.every(k=>['G','L'].includes(CARDS[k]?.energy));
+ if(allGL){
+  const hasCompatibleAttack=(mc.attacks||[]).some(a=>{
+   const cost=[...g.attackCost(m,a)];
+   const pool=g.energyPool(m);
+   for(const t of cost.filter(x=>x!=='C')){
+    const i=pool.indexOf(t);
+    if(i>=0)pool.splice(i,1);
+    else if(t!=='G'&&t!=='L'&&!(mc.key==='pikachu'&&t==='M'))return false;
+   }
+   return true;
+  });
+  if(!hasCompatibleAttack)return -120*addedKeys.length;
+ }
+
+ const sim=cloneGame(g,seat),sm=sim.mon(m.id,seat);
+ if(!sm)return -100;
+ for(let i=0;i<addedKeys.length;i++){
+  sm.energies.push({key:addedKeys[i],id:`bundle-e-${i}`});
+ }
+ const beforeGap=bestEnergyGap(g,m),afterGap=bestEnergyGap(sim,sm);
+ const beforeThreat=teacherAttackThreat(g,seat,m),afterThreat=teacherAttackThreat(sim,seat,sm);
+ const matchup=matchupAttackerBonus(g,seat,mc,m);
+ const canAttackNow=isMainPhaseAccel&&(isActive||(excludeMonId&&p.active?.id===excludeMonId)||canSwitchToBenchNow(g,seat,m));
+
+ // Measure per-attack completion & gap progress across ALL real attacks (handles both 1st & 2nd attacks like Amp LCCC / Carnelian RWL).
+ let bestAttackUnlock=0,bestGapProgress=0,usefulCount=0;
+ // Count how many added energies actually reduce the gap of at least one real attack.
+ {
+  const stepSim=cloneGame(g,seat),stepMon=stepSim.mon(m.id,seat);
+  for(let i=0;i<addedKeys.length;i++){
+   const prevGaps=(mc.attacks||[]).map(a=>energyGap(stepSim,stepMon,a));
+   const prevTh=teacherAttackThreat(stepSim,seat,stepMon);
+   stepMon.energies.push({key:addedKeys[i],id:`step-e-${i}`});
+   const nextGaps=(mc.attacks||[]).map(a=>energyGap(stepSim,stepMon,a));
+   const nextTh=teacherAttackThreat(stepSim,seat,stepMon);
+   if(nextGaps.some((ng,idx)=>ng<prevGaps[idx])||nextTh>prevTh+10)usefulCount++;
+  }
+ }
+ const wastedCount=addedKeys.length-usefulCount;
+
+ for(const a of mc.attacks||[]){
+  const oldG=energyGap(g,m,a),newG=energyGap(sim,sm,a);
+  if(newG>=oldG)continue;
+  const isStrong=(a.damage||0)>=120||STRONG_ATTACK_EFFECTS.has(a.effect);
+  if(!isStrong&&mc.ex)continue;
+  if(oldG>0&&newG===0){
+   // Completed an entire attack! Evaluate actual threat/KO value on the board!
+   const atkVal=Math.max(afterThreat,a.damage||0);
+   let unlock=520+atkVal*0.85+matchup*1.15;
+   if(canAttackNow){
+    const atk=activeAttackInfo(planningView(sim,seat,sm),seat);
+    if(atk.gameWinning)unlock=Math.max(unlock,6000+atk.bestDamage);
+    else if(atk.ko)unlock=Math.max(unlock,1400+atk.guaranteedPrizes*200+atk.bestDamage);
+    else unlock+=140;
+   }
+   bestAttackUnlock=Math.max(bestAttackUnlock,unlock);
+  }else{
+   const prog=(oldG-newG)*55+(newG===1?65:0)+Math.min(35,(a.damage||0)/8)+matchup*0.45+(canAttackNow?25:0);
+   bestGapProgress=Math.max(bestGapProgress,prog);
+  }
+ }
+ // Also check direct evolutions in hand/deck for Basic starters (e.g. Eevee -> Flareon/Leafeon, Joltik -> Galvantula).
+ if(bestAttackUnlock===0&&mc.stage===0){
+  for(const key of monEvolutionGoals(g,seat,m)){
+   if(key===null)continue;
+   const evoDef=CARDS[key];
+   if(!evoDef)continue;
+   const evoMatchup=matchupAttackerBonus(g,seat,evoDef,m);
+   const beforeEvo=planningView(g,seat,m,null,key);
+   const afterEvo=cloneGame(beforeEvo,seat);
+   const em=afterEvo.p(seat).active;
+   for(let i=0;i<addedKeys.length;i++)em.energies.push({key:addedKeys[i],id:`evo-b-${i}`});
+   for(const a of evoDef.attacks||[]){
+    if(!((a.damage||0)>=120||STRONG_ATTACK_EFFECTS.has(a.effect)))continue;
+    const oldG=energyGap(beforeEvo,beforeEvo.p(seat).active,a),newG=energyGap(afterEvo,em,a);
+    if(newG>=oldG)continue;
+    if(oldG>0&&newG===0){
+     bestAttackUnlock=Math.max(bestAttackUnlock,360+(a.damage||0)*0.6+evoMatchup*0.85);
+    }else{
+     bestGapProgress=Math.max(bestGapProgress,(oldG-newG)*48+(newG===1?50:0)+evoMatchup*0.35);
+    }
+   }
+  }
+ }
+
+ let total=bestAttackUnlock>0?bestAttackUnlock:bestGapProgress;
+ if(total===0&&afterThreat>beforeThreat+15)total=120+(afterThreat-beforeThreat)*0.5;
+ // Penalize wasted excess energies so leftover energies flow to a 2nd attacker instead of overcharging!
+ total-=wastedCount*75;
+ if(beforeGap===0&&bestAttackUnlock===0&&afterThreat<=beforeThreat+15)total-=80*addedKeys.length;
+ return total;
+}
+
+function planEnergyBundleTarget(g,seat,queue,options,evoIndex,{allToOne=false,isJoltCharge=false,isMainPhaseAccel=false,excludeMonId=null}={}){
+ if(!queue||!queue.length||!options.length)return null;
+ const rawValid=options.filter(o=>o.mon&&g.owner(o.mon)===seat);
+ const nonExcluded=excludeMonId?rawValid.filter(o=>o.mon.id!==excludeMonId):rawValid;
+ const validOpts=nonExcluded.length?nonExcluded:rawValid;
+ if(!validOpts.length)return null;
+ const bundleOpts={isJoltCharge,isMainPhaseAccel,excludeMonId};
+
+ if(allToOne||queue.length===1){
+  let bestOpt=null,bestScore=-Infinity;
+  for(const o of validOpts){
+   const sc=scoreMonWithBundle(g,seat,o.mon,queue,evoIndex,bundleOpts);
+   if(sc>bestScore){bestScore=sc;bestOpt=o;}
+  }
+  return bestOpt?.id??null;
+ }
+
+ // Exact DP over distinct energy key counts (e.g. Jolt Charge has at most 2G+2L -> 9 states x <=6 mons = <=54 ops!).
+ const keyTypes=[];
+ const counts=[];
+ for(const k of queue){
+  const idx=keyTypes.indexOf(k);
+  if(idx<0){keyTypes.push(k);counts.push(1);}
+  else counts[idx]++;
+ }
+ const currentKey=queue[0];
+ const currentTypeIdx=keyTypes.indexOf(currentKey);
+ const nMons=validOpts.length;
+
+ // Enumerate all non-empty and empty sub-multisets up to `counts`.
+ const subVectors=[];
+ const curVec=Array(keyTypes.length).fill(0);
+ const genVec=d=>{
+  if(d===keyTypes.length){subVectors.push([...curVec]);return;}
+  for(let v=0;v<=counts[d];v++){curVec[d]=v;genVec(d+1);}
+ };
+ genVec(0);
+
+ const vecToKeys=vec=>{
+  const out=[];
+  for(let d=0;d<vec.length;d++)for(let c=0;c<vec[d];c++)out.push(keyTypes[d]);
+  return out;
+ };
+ const scoreCache=new Map();
+ const monVecScore=(mi,vec)=>{
+  const sig=`${mi}:${vec.join(',')}`;
+  if(scoreCache.has(sig))return scoreCache.get(sig);
+  const val=scoreMonWithBundle(g,seat,validOpts[mi].mon,vecToKeys(vec),evoIndex,bundleOpts);
+  scoreCache.set(sig,val);
+  return val;
+ };
+
+ const dpMemo=new Map();
+ const solve=(mi,rem)=>{
+  const remSum=rem.reduce((a,b)=>a+b,0);
+  if(remSum===0)return {score:0,alloc:[]};
+  if(mi===nMons)return {score:-1e9,alloc:[]};
+  const key=`${mi}:${rem.join(',')}`;
+  if(dpMemo.has(key))return dpMemo.get(key);
+  let best={score:-1e9,alloc:null};
+  for(const take of subVectors){
+   let ok=true;
+   for(let d=0;d<rem.length;d++){if(take[d]>rem[d]){ok=false;break;}}
+   if(!ok)continue;
+   const nextRem=rem.map((r,d)=>r-take[d]);
+   const sub=solve(mi+1,nextRem);
+   if(sub.score<=-1e8)continue;
+   const sc=monVecScore(mi,take)+sub.score;
+   if(sc>best.score){
+    best={score:sc,alloc:[{mi,take},...sub.alloc]};
+   }
+  }
+  dpMemo.set(key,best);
+  return best;
+ };
+
+ const res=solve(0,counts);
+ if(!res.alloc||res.score<=-1e8)return null;
+ // Pick the mon assigned at least 1 copy of currentKey (if multiple, prioritize the one with highest bundle delta!).
+ const recipients=res.alloc
+  .filter(x=>x.take[currentTypeIdx]>0)
+  .sort((a,b)=>monVecScore(b.mi,b.take)-monVecScore(a.mi,a.take)||a.mi-b.mi);
+ return recipients.length?validOpts[recipients[0].mi].id:null;
 }
 
 function resolveRuntimeAttackAction(view,context,spec){
@@ -2094,7 +2926,8 @@ function adrenaTargetValue(g,seat,m,context){
  }
  const prizes=c.ex?2:1;
  const ab=c.ability?.effect;
- const engineBonus=ab&&ACTIVE_ENGINE_ABILITIES.has(ab)?240:ab&&ENGINE_ABILITIES.has(ab)?150:0;
+ const isLockThreat=(c.attacks||[]).some(a=>a.effect==='itemlock')||ab==='seaCurse';
+ const engineBonus=(ab&&ACTIVE_ENGINE_ABILITIES.has(ab)?240:ab&&ENGINE_ABILITIES.has(ab)?150:0)+(isLockThreat?220:0);
  const oppThreat=teacherAttackThreat(g,1-seat,m);
  const threatBonus=oppThreat>0?120+Math.min(100,oppThreat/5):0;
 
@@ -2241,6 +3074,195 @@ export function teacherAnswer(g,seat,spec,context,{knownDeckTop=[]}={}){
   if(match&&validAnswer(spec,[match.id]))return [match.id];
  }
 
+ // Modal choice for Wellspring Mask Ogerpon ex (激流水泵): shuffle 3 energies back for 120 bench snipe ONLY if an unprotected non-Tera bench target exists!
+ if(/激流水泵：是否/.test(spec.title)){
+  const hasBenchTarget=opp.bench.some(b=>!top(b).tera&&!g.protectedEffect(b));
+  const wantYes=hasBenchTarget;
+  const match=spec.options.find(o=>o.id===(wantYes?'yes':'no'))
+   ||spec.options.find(o=>wantYes?/追加|放回能量/.test(o.label||''):/不放回/.test(o.label||''))
+   ||spec.options[0];
+  if(match&&validAnswer(spec,[match.id]))return [match.id];
+ }
+
+ // Modal choice & energy transfer for Iron Leaves ex (快速游标): switch in ONLY if board energies unlock Prism Edge (GGC 180 / 360 Grass-weak) and improve on Active!
+ if(/快速游标：是否/.test(spec.title)){
+  const allBoardEnergies=inPlay(p).flatMap(m=>m.energies);
+  const grassCount=allBoardEnergies.filter(e=>def(e).energy==='G'||def(e).energy==='*').length;
+  const leavesMon=p.bench.find(m=>top(m).key==='ironLeaves')||inPlay(p).find(m=>top(m).key==='ironLeaves');
+  let wantYes=false;
+  if(leavesMon&&grassCount>=2&&allBoardEnergies.length>=3){
+   const curThreat=p.active?teacherAttackThreat(g,seat,p.active):0;
+   const sim=planningView(g,seat,leavesMon);
+   const sm=sim.p(seat).active;
+   // Give it G, G, C to evaluate Prism Edge threat accurately.
+   const pool=[...allBoardEnergies];
+   let gNeed=2,cNeed=1;
+   for(const e of pool){
+    if(gNeed>0&&(def(e).energy==='G'||def(e).energy==='*')){sm.energies.push(structuredClone(e));gNeed--;}
+    else if(cNeed>0){sm.energies.push(structuredClone(e));cNeed--;}
+   }
+   const leavesThreat=teacherAttackThreat(sim,seat,sm);
+   wantYes=leavesThreat>curThreat+40;
+  }
+  const match=spec.options.find(o=>o.id===(wantYes?'yes':'no'))
+   ||spec.options.find(o=>wantYes?/使用快速游标/.test(o.label||''):/不使用/.test(o.label||''))
+   ||spec.options[0];
+  if(match&&validAnswer(spec,[match.id]))return [match.id];
+ }
+ if(/快速游标：选择任意数量的能量转附给铁斑叶ex/.test(spec.title)){
+  const grassOpts=spec.options.filter(o=>o.card&&(def(o.card).energy==='G'||def(o.card).energy==='*'));
+  const otherOpts=spec.options.filter(o=>!grassOpts.includes(o));
+  const picked=[];
+  for(const o of grassOpts){if(picked.length<2)picked.push(o.id);}
+  for(const o of [...otherOpts,...grassOpts]){
+   if(picked.length>=3)break;
+   if(!picked.includes(o.id))picked.push(o.id);
+  }
+  if(validAnswer(spec,picked))return picked;
+ }
+
+ // Modal choice for Brock's Scouting (小刚的发掘): 2 Basics vs 1 Evolution.
+ if(/小刚的发掘/.test(spec.title)&&spec.options.length===2&&spec.options.every(o=>!o.card&&!o.mon)){
+  const needsEvo=inPlay(p).some(m=>{
+   const evos=evoIndex.byFrom.get(top(m).name)||[];
+   return evos.length>0&&!evos.some(k=>p.hand.some(c=>c.key===k));
+  });
+  const wantEvo=needsEvo&&(p.bench.length>=3||p.bench.length>=g.benchLimit(p));
+  const targetMode=wantEvo?'evolved':'basic';
+  const match=spec.options.find(o=>o.ruleFacts?.options?.some(f=>f.mode===targetMode))
+   ||spec.options.find(o=>o.id===targetMode)
+   ||spec.options.find(o=>wantEvo?/进化/.test(o.label||''):/基础/.test(o.label||''))
+   ||spec.options[0];
+  if(match&&validAnswer(spec,[match.id]))return [match.id];
+ }
+
+ // Eri (枇琶): discard up to 2 of OPPONENT'S BEST items (NOT lowest-value cards)!
+ if(/枇琶：选择最多2张物品弃掉/.test(spec.title)){
+  const highPriorityItems=new Set(['candy','energypro','secretbox','preciousTrolley','prime','catcher','ultra','vessel','stretcher','electricGenerator','superretrieval','masterBall','scoopCyclone','poffin','nest','switch']);
+  const ranked=spec.options.map((o,i)=>{
+   const k=o.card?.key;
+   const c=k?CARDS[k]:null;
+   const score=(c?.ace?240:0)+(highPriorityItems.has(k)?160:60);
+   return {o,i,score};
+  }).sort((a,b)=>b.score-a.score||a.i-b.i);
+  const ids=ranked.slice(0,Math.min(spec.max,ranked.length)).map(x=>x.o.id);
+  if(validAnswer(spec,ids))return ids;
+ }
+
+ // Tool Scrapper (道具拆除器): ONLY remove OPPONENT'S tools, NEVER our own!
+ if(/道具拆除器：选择最多2张宝可梦道具/.test(spec.title)){
+  const oppToolIds=new Set(inPlay(opp).filter(m=>m.tool).map(m=>m.tool.id));
+  const oppOpts=spec.options.filter(o=>oppToolIds.has(o.card?.id)||oppToolIds.has(o.id));
+  if(oppOpts.length){
+   const ranked=oppOpts.map((o,i)=>{
+    const k=o.card?.key;
+    const score=(['heroCape','braveryCharm','luxuriousCape','ancientBooster','sparklingCrystal','bindingMochi'].includes(k)?200:120)+(CARDS[k]?.ace?60:0);
+    return {o,i,score};
+   }).sort((a,b)=>b.score-a.score||a.i-b.i);
+   const ids=ranked.slice(0,Math.min(spec.max,ranked.length)).map(x=>x.o.id);
+   if(validAnswer(spec,ids))return ids;
+  }
+ }
+
+ // Happy Switch / Energy Switch: use happySwitchPlan for source energy AND target mon!
+ if(/(?:幸福切换|能量转移)：选择自己场上1张已附着的基本能量/.test(spec.title)){
+  const plan=happySwitchPlan(g,seat,evoIndex);
+  if(plan.useful&&plan.energyId){
+   const match=spec.options.find(o=>o.id===plan.energyId||o.card?.id===plan.energyId);
+   if(match&&validAnswer(spec,[match.id]))return [match.id];
+  }
+ }
+ if(/(?:幸福切换|能量转移).*转附/.test(spec.title)&&spec.options.every(o=>o.mon)){
+  const plan=happySwitchPlan(g,seat,evoIndex);
+  if(plan.useful&&plan.targetId){
+   const match=spec.options.find(o=>o.mon?.id===plan.targetId);
+   if(match&&validAnswer(spec,[match.id]))return [match.id];
+  }
+ }
+
+ // Strange Hacking (奇异侵入): consolidate damage counters onto highest-prize KO'able opponent Pokemon
+ // WITHOUT EVER resurrecting an already-KO'd target! Stop immediately once current KOs already win the game!
+ const parseHintMovable=opt=>{
+  const m=(opt?.hint||'').match(/可移动(\d+)个/);
+  return m?Number(m[1]):(opt?.mon?Math.floor(opt.mon.damage/10):0);
+ };
+ const safeMovableFrom=(mon,hintMax=null)=>{
+  if(!mon)return 0;
+  const rawMax=hintMax===null?Math.floor(mon.damage/10):hintMax;
+  // If mon is ALREADY at or above lethal HP, ONLY move strict overkill surplus counters (never save it!).
+  if(mon.damage>=g.maxHP(mon)){
+   const overkill=Math.floor((mon.damage-g.maxHP(mon))/10);
+   return Math.max(0,Math.min(rawMax,overkill));
+  }
+  return Math.max(0,rawMax);
+ };
+ if(/奇异侵入：选择移出指示物的目标/.test(spec.title)){
+  const oppMons=inPlay(opp);
+  const alreadyKOPrizes=oppMons.filter(m=>m.damage>=g.maxHP(m)).reduce((acc,m)=>acc+(top(m).ex?2:1),0);
+  const oppAllKO=oppMons.length>0&&oppMons.every(m=>m.damage>=g.maxHP(m));
+  if((alreadyKOPrizes>=p.prizes.length||oppAllKO)&&validAnswer(spec,[]))return [];
+
+  const eligible=oppMons.filter(m=>!g.protectedEffect(m));
+  const safeMap=new Map();
+  for(const o of spec.options){
+   if(o.mon)safeMap.set(o.mon.id,safeMovableFrom(o.mon,parseHintMovable(o)));
+  }
+  const totalSafe=[...safeMap.values()].reduce((a,b)=>a+b,0);
+  const koTarget=eligible
+   .filter(t=>{
+    const rem=g.maxHP(t)-t.damage;
+    if(rem<=0)return false; // Already KO'd!
+    const availForT=totalSafe-(safeMap.get(t.id)||0);
+    return availForT>=Math.ceil(rem/10);
+   })
+   .sort((a,b)=>(top(b).ex?2:1)-(top(a).ex?2:1)||(g.maxHP(a)-a.damage)-(g.maxHP(b)-b.damage))[0];
+  if(!koTarget){
+   if(validAnswer(spec,[]))return [];
+  }else{
+   // Pick a source with strictly positive safeMovable (prefer alive non-target first, then overkill surplus).
+   const srcOpts=spec.options
+    .filter(o=>o.mon&&o.mon.id!==koTarget.id&&(safeMap.get(o.mon.id)||0)>0)
+    .sort((a,b)=>{
+     const aDead=a.mon.damage>=g.maxHP(a.mon)?1:0;
+     const bDead=b.mon.damage>=g.maxHP(b.mon)?1:0;
+     return aDead-bDead||(safeMap.get(b.mon.id)||0)-(safeMap.get(a.mon.id)||0);
+    });
+   if(srcOpts.length&&validAnswer(spec,[srcOpts[0].id]))return [srcOpts[0].id];
+   if(validAnswer(spec,[]))return [];
+  }
+ }
+ if(/奇异侵入：选择接收目标/.test(spec.title)){
+  const eligible=inPlay(opp).filter(m=>!g.protectedEffect(m));
+  const totalSafe=eligible.reduce((acc,m)=>acc+safeMovableFrom(m),0);
+  const ranked=spec.options.map((o,i)=>{
+   const m=o.mon,rem=g.maxHP(m)-m.damage;
+   if(rem<=0)return {o,i,score:-1000}; // Never waste counters on an already-KO'd target!
+   const availForM=totalSafe-safeMovableFrom(m);
+   const canKO=availForM>=Math.ceil(rem/10);
+   const score=(canKO?2000*(top(m).ex?2:1):0)+(top(m).ex?120:0)-rem;
+   return {o,i,score};
+  }).sort((a,b)=>b.score-a.score||a.i-b.i);
+  if(ranked.length&&validAnswer(spec,[ranked[0].o.id]))return [ranked[0].o.id];
+ }
+ if(/奇异侵入：移动几个/.test(spec.title)){
+  const lastSrc=context?.selections?.slice().reverse().find(s=>/移出指示物/.test(s.title||'')&&s.targets?.length)?.targets?.[0];
+  const lastDest=context?.selections?.slice().reverse().find(s=>/接收目标/.test(s.title||'')&&s.targets?.length)?.targets?.[0];
+  const srcMon=lastSrc?g.mon(lastSrc.id,1-seat):null;
+  const destMon=lastDest?g.mon(lastDest.id,1-seat):null;
+  const maxSafeSrc=srcMon&&srcMon.damage>=g.maxHP(srcMon)?Math.max(1,Math.floor((srcMon.damage-g.maxHP(srcMon))/10)):Infinity;
+  const sorted=[...spec.options].sort((a,b)=>(numericChoiceValue(a)??0)-(numericChoiceValue(b)??0));
+  if(destMon){
+   const needed=Math.ceil(Math.max(0,g.maxHP(destMon)-destMon.damage)/10);
+   const targetCount=Math.min(needed||1,maxSafeSrc);
+   const exact=sorted.find(o=>numericChoiceValue(o)===targetCount)
+    ||sorted.filter(o=>(numericChoiceValue(o)??0)<=maxSafeSrc).at(-1)
+    ||sorted[0];
+   if(exact&&validAnswer(spec,[exact.id]))return [exact.id];
+  }
+  const safeBest=sorted.filter(o=>(numericChoiceValue(o)??0)<=maxSafeSrc).at(-1)||sorted[0];
+  if(safeBest&&validAnswer(spec,[safeBest.id]))return [safeBest.id];
+ }
+
  // Numeric choice ONLY when options are pure numeric counts (never intercept Pokemon target choices!).
  if(/分配几个|伤害指示物/.test(spec.title)&&spec.options.length>0&&spec.options.every(o=>!o.mon&&numericChoiceValue(o)!==null)){
   if(/分配几个/.test(spec.title)){
@@ -2279,17 +3301,40 @@ export function teacherAnswer(g,seat,spec,context,{knownDeckTop=[]}={}){
   const uniqueDiscardBasic=energyInfo?.discardPool
    ?[...new Map(p.discard.filter(c=>def(c).basic).map(c=>[c.key,c])).values()]
    :[];
+  const isMultiCharge=/电电充能|过量放电|燃烧充能|电气发生器/.test(spec.title);
+  const isOvervolt=/过量放电/.test(spec.title);
+  const isMainPhaseAccel=isOvervolt||/电气发生器/.test(spec.title);
+  // Whole-bundle combinatorial planner for multi-energy accelerators (Jolt Charge, Overvolt, Electric Generator, Burning Charge)!
+  // For Overvolt & Electric Generator, run even on the final energy (queue.length >= 1) so execution stays 100% consistent
+  // with the winning plan and NEVER attaches energy to the self-KO'ing Magneton!
+  if(isMultiCharge&&energyInfo&&!energyInfo.discardPool&&energyInfo.queue?.length>=(isMainPhaseAccel?1:2)&&spec.min===1&&spec.max===1){
+   const plannedId=planEnergyBundleTarget(g,seat,energyInfo.queue,spec.options,evoIndex,{
+    allToOne:/燃烧充能/.test(spec.title),
+    isJoltCharge:/电电充能/.test(spec.title),
+    isMainPhaseAccel,
+    excludeMonId:isOvervolt?(context?.action?.id||null):null,
+   });
+   if(plannedId&&validAnswer(spec,[plannedId]))return [plannedId];
+  }
   const ranked=spec.options.map((o,i)=>{
    const m=o.mon;let score=0;
    if(/弗图博士.*收回/.test(spec.title))score=teacherReturnTargetValue(g,seat,m);
+   else if(/牡丹|宝可梦旋风回收机/.test(spec.title))score=teacherReturnTargetValue(g,seat,m,{keepsAttachments:true});
+   else if(/伟大巨树：选择基础宝可梦/.test(spec.title)){
+    const s2Keys=evoIndex.stage2ByBasic.get(top(m).name)||[];
+    const s1Keys=evoIndex.byFrom.get(top(m).name)||[];
+    const s2Bonus=s2Keys.length?220+Math.max(0,...s2Keys.map(k=>matchupAttackerBonus(g,seat,CARDS[k])+((CARDS[k]?.ability?.effect&&ENGINE_ABILITIES.has(CARDS[k].ability.effect))?90:0))):0;
+    const s1Bonus=s1Keys.length?100:0;
+    score=s2Bonus+s1Bonus+(m.energies.length*20)+(m.id===p.active?.id?25:0);
+   }
    else if(/亢奋脑力.*从哪只/.test(spec.title))score=Math.min(30,m.damage)+(g.maxHP(m)-m.damage<=30?20:0);
    else if(energyInfo&&g.owner(m)===seat){
     if(energyInfo.discardPool){
      score=uniqueDiscardBasic.length
-      ?Math.max(...uniqueDiscardBasic.map(e=>teacherAttachmentValue(g,seat,m,e,evoIndex,{fromHand:false})))
+      ?Math.max(...uniqueDiscardBasic.map(e=>teacherAttachmentValue(g,seat,m,e,evoIndex,{fromHand:false,multiCharge:isMultiCharge})))
       :unknownEnergyAttachmentValue(g,seat,m);
     }else if(energyInfo.card){
-     score=teacherAttachmentValue(g,seat,m,energyInfo.card,evoIndex,{fromHand:energyInfo.fromHand,selfDamage:energyInfo.selfDamage||0});
+     score=teacherAttachmentValue(g,seat,m,energyInfo.card,evoIndex,{fromHand:energyInfo.fromHand,selfDamage:energyInfo.selfDamage||0,multiCharge:isMultiCharge});
     }else{
      score=unknownEnergyAttachmentValue(g,seat,m);
     }

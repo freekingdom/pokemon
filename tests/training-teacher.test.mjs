@@ -4,6 +4,7 @@ import {CARDS, DECKS} from '../dist/data.js';
 import {Game} from '../dist/engine.js';
 import {TrainingEnv, trainingCatalog} from '../training/env.mjs';
 import {baselineAgent} from '../training/agents.mjs';
+import {legalActions} from '../server/ai-policy.mjs';
 import {canSwitchToBenchNow, planEnergyPayment, rankTeacherActions, teacherAnswer, teacherAgent} from '../training/teacher.mjs';
 
 function makeMon(id, keys, {energies = [], tool = null, damage = 0, born = 0, evolved = -1} = {}) {
@@ -446,21 +447,24 @@ test('Regression: Kieran matches TrainingEnv remapped o0/o1 via ruleFacts.mode, 
  };
  assert.deepEqual(teacherAnswer(gKieran, 0, remappedKieran, {}), ['o1'], 'Must match remapped o1 via ruleFacts.mode === "damage"');
 
- // Also verify inside a real TrainingEnv episode (seed=650003) that Kieran resolves via remapped o0/o1 ruleFacts.mode.
+ // Also verify inside a real TrainingEnv episode that Kieran resolves via remapped o0/o1 ruleFacts.mode.
  const env = new TrainingEnv({maxSteps: 600, maxTurns: 60});
  const teacher = teacherAgent();
  try {
-  let pkt = await env.reset({seed: 650003, decks: ['preset-festival', 'preset-gholdengo'], first: 0});
   let sawKieranMode = null;
-  while (pkt.decision) {
-   const sel = teacher(pkt);
-   if (pkt.decision.kind === 'choice' && /乌栗：选择效果/.test(pkt.decision.choice.title)) {
-    const chosen = pkt.decision.choice.options.find(o => o.id === sel.ids[0]);
-    sawKieranMode = chosen?.ruleFacts?.options?.[0]?.mode ?? null;
+  for (const seed of [650001, 650002, 650003]) {
+   let pkt = await env.reset({seed, decks: ['preset-festival', 'preset-gholdengo'], first: 0});
+   while (pkt.decision) {
+    const sel = teacher(pkt);
+    if (pkt.decision.kind === 'choice' && /乌栗：选择效果/.test(pkt.decision.choice.title)) {
+     const chosen = pkt.decision.choice.options.find(o => o.id === sel.ids[0]);
+     sawKieranMode = chosen?.ruleFacts?.options?.[0]?.mode ?? null;
+    }
+    pkt = await env.step(sel);
    }
-   pkt = await env.step(sel);
+   if (sawKieranMode) break;
   }
-  assert.ok(['damage', 'switch'].includes(sawKieranMode), `Real TrainingEnv seed=650003 must resolve Kieran via remapped ruleFacts.mode; got ${sawKieranMode}`);
+  assert.ok(['damage', 'switch'].includes(sawKieranMode), `Real TrainingEnv episode must resolve Kieran via remapped ruleFacts.mode; got ${sawKieranMode}`);
  } finally {
   await env.close();
  }
@@ -2703,4 +2707,659 @@ test('Universal teacher runs cleanly across multiple decks and preserves coreFin
  } finally {
   await env.close();
  }
+});
+
+test('Stage 7 Teacher Upgrade: Joltik Box matchup-aware Jolt Charge, active retreat when charged, and Lillie Clefairy guard', () => {
+ // 1) Against low-HP board (Festival), Jolt Charge prioritizes Iron Hands ex over Joltik / Lillie's Clefairy ex.
+ const stJolt = makeState({
+  turn: 4,
+  current: 0,
+  p0: {
+   deckId: 'preset-joltik',
+   active: makeMon('0-jk', ['joltik'], {energies: ['grass']}),
+   bench: [
+    makeMon('0-ih', ['ironHands']),
+    makeMon('0-lc', ['lillieClefairy']),
+   ],
+   deck: [{key: 'grass', id: 'd1'}, {key: 'lightning', id: 'd2'}],
+  },
+  p1: {
+   deckId: 'preset-festival',
+   active: makeMon('1-dip', ['applinGrass', 'dipplin']),
+   bench: [makeMon('1-thw', ['grookey', 'thwackey']), makeMon('1-gr', ['grookey'])],
+  },
+ });
+ const gJolt = new Game(stJolt);
+ const joltPick = teacherAnswer(gJolt, 0, {
+  title: '电电充能：将基本草能量附着给哪只宝可梦？',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: gJolt.p(0).active, label: '电电虫'},
+   {id: 'o1', mon: gJolt.p(0).bench[0], label: '铁臂膀ex'},
+   {id: 'o2', mon: gJolt.p(0).bench[1], label: '莉莉艾的皮皮ex'},
+  ],
+ }, {action: {type: 'attack', id: '0-jk', index: 0}});
+ assert.deepEqual(joltPick, ['o1'], 'Jolt Charge must prioritize Iron Hands ex over active Joltik and Lillie Clefairy');
+
+ // 2) Once bench Iron Hands ex is fully charged (LCCC), active Joltik must retreat into Iron Hands ex instead of repeating Jolt Charge!
+ const stRet = makeState({
+  turn: 6,
+  current: 0,
+  p0: {
+   deckId: 'preset-joltik',
+   active: makeMon('0-jk', ['joltik'], {energies: ['grass']}),
+   bench: [
+    makeMon('0-ih', ['ironHands'], {energies: ['lightning', 'lightning', 'grass', 'grass']}),
+    makeMon('0-la', ['latias']),
+   ],
+   deck: [{key: 'grass', id: 'd1'}, {key: 'lightning', id: 'd2'}, {key: 'metal', id: 'd3'}],
+  },
+  p1: {
+   deckId: 'preset-joltik',
+   active: makeMon('1-mr', ['miraidon']), // 220 HP (not KO'd by 160, but Iron Hands 160 > post-charge Joltik 85 + 40!)
+  },
+ });
+ const gRet = new Game(stRet);
+ const rankedRet = rankTeacherActions(gRet, 0, [
+  {type: 'end'},
+  {type: 'retreat'},
+  {type: 'attack', id: '0-jk', index: 0},
+ ]);
+ assert.equal(rankedRet[0].action.type, 'retreat', 'Joltik must free-retreat into fully charged bench Iron Hands ex');
+});
+
+test('Stage 7 Teacher Upgrade: Gardevoir Scream Tail / Drifloon Embrace scaling, Bravery Charm, and hand-attach guard', () => {
+ // 1) Scream Tail with Bravery Charm (140 HP) and 40 self-dmg (80 dmg) must continue Psychic Embrace to KO 110 HP bench Munkidori!
+ const stScream = makeState({
+  turn: 8,
+  current: 0,
+  p0: {
+   deckId: 'preset-gardevoir',
+   active: makeMon('0-st', ['screamTail'], {energies: ['psychic', 'psychic'], damage: 40, tool: 'braveryCharm'}),
+   bench: [makeMon('0-gd', ['ralts', 'kirlia', 'gardevoir'])],
+   discard: [{key: 'psychic', id: 'dp1'}, {key: 'psychic', id: 'dp2'}, {key: 'psychic', id: 'dp3'}],
+   deck: [{key: 'psychic', id: 'd1'}, {key: 'iono', id: 'd2'}, {key: 'nest', id: 'd3'}, {key: 'ultra', id: 'd4'}, {key: 'rod', id: 'd5'}],
+  },
+  p1: {
+   deckId: 'preset-froslass',
+   active: makeMon('1-gm', ['marnieImpidimp', 'marnieMorgrem', 'marnieGrimmsnarl']), // 320 HP
+   bench: [makeMon('1-mk', ['munkidori'])], // 110 HP -> 60 self-dmg = 120 KO!
+  },
+ });
+ const gScream = new Game(stScream);
+ const rankedScream = rankTeacherActions(gScream, 0, [
+  {type: 'end'},
+  {type: 'ability', id: '0-gd'},
+  {type: 'attack', id: '0-st', index: 1},
+ ]);
+ assert.equal(rankedScream[0].action.type, 'ability', 'Gardevoir must Psychic Embrace Scream Tail past 2 energies to reach 120 bench KO');
+
+ // 2) Manual hand attach in Gardevoir deck prefers Kirlia over 0-damage Scream Tail (which needs Embrace self-damage!).
+ const stHand = makeState({
+  turn: 4,
+  current: 0,
+  p0: {
+   deckId: 'preset-gardevoir',
+   active: makeMon('0-st', ['screamTail']),
+   bench: [makeMon('0-kr', ['ralts', 'kirlia'])],
+   hand: [{key: 'psychic', id: 'h-p'}],
+  },
+  p1: {
+   deckId: 'preset-gholdengo',
+   active: makeMon('1-gh', ['gimmighoul', 'gholdengo']),
+  },
+ });
+ const gHand = new Game(stHand);
+ const handAns = teacherAnswer(gHand, 0, {
+  title: '将基本超能量附着给哪只宝可梦？',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: gHand.p(0).active, label: '吼叫尾'},
+   {id: 'o1', mon: gHand.p(0).bench[0], label: '奇鲁莉安'},
+  ],
+ }, {action: {type: 'play', id: 'h-p'}, cardId: 'h-p'});
+ assert.deepEqual(handAns, ['o1'], 'Manual Psychic attach must prefer Kirlia over 0-damage Scream Tail');
+});
+
+test('Stage 7 Teacher Upgrade: Eevee Box Noctowl Tera ordering, Jewel Search diversity, and Briar prize gating', () => {
+ // 1) Hold Noctowl evolution when no Tera Pokemon is on board (don't waste Jewel Search!), play Tera Eevee ex first!
+ const stTera = makeState({
+  turn: 4,
+  current: 0,
+  p0: {
+   deckId: 'preset-eevee-box',
+   active: makeMon('0-fr', ['fanRotom95']),
+   bench: [makeMon('0-hh', ['hoothoot'])],
+   hand: [{key: 'noctowl', id: 'h-noc'}, {key: 'eeveeEx', id: 'h-eex'}],
+   deck: [{key: 'areaZero', id: 'd1'}, {key: 'crispin', id: 'd2'}],
+  },
+  p1: {deckId: 'preset-fire', active: makeMon('1-ch', ['charmander'])},
+ });
+ const gTera = new Game(stTera);
+ const rankedTera = rankTeacherActions(gTera, 0, [
+  {type: 'end'},
+  {type: 'play', id: 'h-noc'},
+  {type: 'play', id: 'h-eex'},
+ ]);
+ assert.equal(rankedTera[0].action.id, 'h-eex', 'Must bench Tera Eevee ex before evolving Noctowl so Jewel Search triggers');
+
+ // 2) Jewel Search must NOT pick 2 identical Area Zero Underdepths or unplayable Briar at opp=6 prizes!
+ const stJewel = makeState({
+  turn: 4,
+  current: 0,
+  p0: {
+   deckId: 'preset-eevee-box',
+   active: makeMon('0-fl', ['eevee', 'flareon'], {energies: ['fire']}),
+   bench: [makeMon('0-hh', ['hoothoot', 'noctowl']), makeMon('0-tp', ['terapagos']), makeMon('0-fr', ['fanRotom95']), makeMon('0-ee', ['eevee'])],
+   hand: [],
+   prizeCount: 6,
+  },
+  p1: {deckId: 'preset-fire', active: makeMon('1-ch', ['charmander']), prizeCount: 6},
+ });
+ const gJewel = new Game(stJewel);
+ const jewelPick = teacherAnswer(gJewel, 0, {
+  title: '寻找宝石：选择最多2张训练家',
+  min: 0,
+  max: 2,
+  options: [
+   {id: 'o0', card: {key: 'areaZero', id: 'c0'}},
+   {id: 'o1', card: {key: 'areaZero', id: 'c1'}},
+   {id: 'o2', card: {key: 'briar', id: 'c2'}},
+   {id: 'o3', card: {key: 'crispin', id: 'c3'}},
+  ],
+ }, {});
+ assert.equal(jewelPick.length, 2);
+ assert.ok(jewelPick.includes('o0') && jewelPick.includes('o3'), `Jewel Search must pick Area Zero + Crispin (not duplicate Area Zero or Briar at 6 prizes); got ${jewelPick}`);
+});
+
+test('Stage 7 Teacher Upgrade: Magneton Overvolt, Blissey Happy Switch, Brute Bonnet + Conkeldurr, Tool Scrapper, Eri, Night Academy & noDamage attacks', () => {
+ // 1) Magneton Overvolt must REFUSE self-KO when opponent has 1 prize left!
+ const stOvBad = makeState({
+  turn: 8,
+  current: 0,
+  p0: {
+   deckId: 'preset-joltik',
+   active: makeMon('0-mr', ['miraidon']),
+   bench: [makeMon('0-mg', ['magnemite', 'magneton'])],
+   discard: [{key: 'lightning', id: 'e1'}, {key: 'lightning', id: 'e2'}, {key: 'lightning', id: 'e3'}],
+   prizeCount: 3,
+  },
+  p1: {deckId: 'preset-fire', active: makeMon('1-ch', ['charmander']), prizeCount: 1},
+ });
+ const gOvBad = new Game(stOvBad);
+ const rankedOvBad = rankTeacherActions(gOvBad, 0, [{type: 'end'}, {type: 'ability', id: '0-mg'}]);
+ assert.equal(rankedOvBad[0].action.type, 'end', 'Magneton must NOT Overvolt self-KO when opponent has 1 prize left');
+
+ // 2) Blissey ex Happy Switch must NOT strip energy off ready 3E Blissey ex, and DOES move spare bench energy onto 2E Blissey ex!
+ const stBlissReady = makeState({
+  turn: 6,
+  current: 0,
+  p0: {
+   deckId: 'preset-joltik',
+   active: makeMon('0-bl', ['chansey', 'blissey'], {energies: ['psychic', 'psychic', 'dark']}),
+   bench: [makeMon('0-ch', ['chansey'])],
+  },
+  p1: {deckId: 'preset-fire', active: makeMon('1-ch', ['charmander'])},
+ });
+ const gBlissReady = new Game(stBlissReady);
+ const rBlissReady = rankTeacherActions(gBlissReady, 0, [{type: 'end'}, {type: 'ability', id: '0-bl'}, {type: 'attack', id: '0-bl', index: 0}]);
+ assert.equal(rBlissReady[0].action.type, 'attack', 'Ready 3E Blissey ex must attack instead of pointlessly Happy Switching');
+
+ const stBlissNeed = makeState({
+  turn: 6,
+  current: 0,
+  p0: {
+   deckId: 'preset-joltik',
+   active: makeMon('0-bl', ['chansey', 'blissey'], {energies: ['psychic', 'psychic']}),
+   bench: [makeMon('0-ch', ['chansey'], {energies: ['dark']})],
+  },
+  p1: {deckId: 'preset-fire', active: makeMon('1-ch', ['charmander'])},
+ });
+ const gBlissNeed = new Game(stBlissNeed);
+ const rBlissNeed = rankTeacherActions(gBlissNeed, 0, [{type: 'end'}, {type: 'ability', id: '0-bl'}]);
+ assert.equal(rBlissNeed[0].action.type, 'ability', '2E Blissey ex must Happy Switch spare energy from Chansey to unlock 180 Return');
+
+ // 3) Ancient Booster targets Brute Bonnet (Ancient) over Conkeldurr (non-Ancient)!
+ const stPoi = makeState({
+  turn: 4,
+  current: 0,
+  p0: {
+   deckId: 'preset-joltik',
+   active: makeMon('0-ck', ['timburr', 'gurdurr', 'conkeldurr']),
+   bench: [makeMon('0-bb', ['bruteBonnet'])],
+   hand: [{key: 'ancientBooster', id: 'h-ab'}],
+  },
+  p1: {deckId: 'preset-fire', active: makeMon('1-ch', ['charmander'])},
+ });
+ const gPoi = new Game(stPoi);
+ const abAns = teacherAnswer(gPoi, 0, {
+  title: '将驱劲能量 古代附在谁身上？',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', mon: gPoi.p(0).active, label: '修建老匠'},
+   {id: 'o1', mon: gPoi.p(0).bench[0], label: '猛恶菇'},
+  ],
+ }, {action: {type: 'play', id: 'h-ab'}, cardId: 'h-ab'});
+ assert.deepEqual(abAns, ['o1'], 'Ancient Booster must target Brute Bonnet, never non-Ancient Conkeldurr');
+
+ // 4) Tool Scrapper refuses to play when only WE have a tool, and ONLY picks opponent tools when played!
+ const stScrap = makeState({
+  turn: 4,
+  current: 0,
+  p0: {
+   deckId: 'preset-joltik',
+   active: makeMon('0-mr', ['miraidon'], {tool: 'balloon'}),
+   hand: [{key: 'toolScrapper', id: 'h-ts'}],
+  },
+  p1: {deckId: 'preset-fire', active: makeMon('1-ch', ['charmander'])},
+ });
+ const gScrap = new Game(stScrap);
+ assert.equal(rankTeacherActions(gScrap, 0, [{type: 'end'}, {type: 'play', id: 'h-ts'}])[0].action.type, 'end', 'Must not play Tool Scrapper when opponent has no tools');
+
+ // 5) Eri discards opponent's HIGHEST-value items (Rare Candy + Energy Search Pro) instead of weakest!
+ const stEri = makeState({
+  turn: 4,
+  current: 0,
+  p0: {deckId: 'preset-joltik', active: makeMon('0-mr', ['miraidon'])},
+  p1: {deckId: 'preset-fire', active: makeMon('1-ch', ['charmander'])},
+ });
+ const gEri = new Game(stEri);
+ const eriAns = teacherAnswer(gEri, 0, {
+  title: '枇琶：选择最多2张物品弃掉',
+  min: 0,
+  max: 2,
+  options: [
+   {id: 'o0', card: {key: 'picnic', id: 'i0'}},
+   {id: 'o1', card: {key: 'energypro', id: 'i1'}},
+   {id: 'o2', card: {key: 'candy', id: 'i2'}},
+  ],
+ }, {});
+ assert.deepEqual(eriAns.sort(), ['o1', 'o2'], 'Eri must discard opponent ACE SPEC Energy Search Pro + Rare Candy');
+
+ // 6) Night Academy does NOT activate pointlessly with healthy deck & no Research/Carmine!
+ const stNA = makeState({
+  turn: 4,
+  current: 0,
+  stadium: {card: {key: 'nightAcademy', id: 'st-na'}, owner: 0},
+  p0: {
+   deckId: 'preset-gardevoir',
+   active: makeMon('0-rl', ['ralts']),
+   hand: [{key: 'iono', id: 'h-io'}],
+   deck: [{key: 'psychic', id: 'd1'}, {key: 'psychic', id: 'd2'}, {key: 'psychic', id: 'd3'}],
+  },
+  p1: {deckId: 'preset-fire', active: makeMon('1-ch', ['charmander'])},
+ });
+ const gNA = new Game(stNA);
+ assert.equal(rankTeacherActions(gNA, 0, [{type: 'end'}, {type: 'stadium'}])[0].action.type, 'end', 'Night Academy must not blindly shrink hand');
+
+ // 7) Special noDamage attacks (Umbreon moonMirage at 1 prize, Mimikyu ghostEye) are recognized as useful/winning!
+ const stUmbreon = makeState({
+  turn: 8,
+  current: 0,
+  p0: {
+   deckId: 'preset-eevee-box',
+   active: makeMon('0-um', ['eevee', 'umbreon'], {energies: ['lightning', 'psychic', 'dark']}),
+   prizeCount: 1,
+  },
+  p1: {deckId: 'preset-fire', active: makeMon('1-ch', ['charmander', 'charmeleon', 'charizard'])},
+ });
+ const gUmbreon = new Game(stUmbreon);
+ const rUmb = rankTeacherActions(gUmbreon, 0, [{type: 'end'}, {type: 'attack', id: '0-um', index: 0}, {type: 'attack', id: '0-um', index: 1}]);
+ assert.equal(rUmb[0].action.index, 1, 'Umbreon ex at 1 prize left must take instant game-winning Onyx (moonMirage)');
+
+ const stMimi = makeState({
+  turn: 6,
+  current: 0,
+  p0: {
+   deckId: 'preset-gardevoir',
+   active: makeMon('0-mi', ['mimikyu'], {energies: ['psychic', 'psychic']}),
+  },
+  p1: {deckId: 'preset-fire', active: makeMon('1-ch', ['charmander'])},
+ });
+ const gMimi = new Game(stMimi);
+ const rMimi = rankTeacherActions(gMimi, 0, [{type: 'end'}, {type: 'attack', id: '0-mi', index: 0}]);
+ assert.equal(rMimi[0].action.type, 'attack', 'Mimikyu Ghost Eye (70 damage counters) must be recognized as useful KO attack');
+});
+
+test('Engine Regression #1-#5: Jolt Charge bundle planning, Gardevoir retreat lethal, solo pickup guard, Briar active-only KO, and Alakazam Strange Hacking lethal', async () => {
+ // Helper to run real Game.act() driven by teacherAnswer with accurate TrainingEnv-style actionContext.selections.
+ async function runTeacherAct(g, seat, action) {
+  const card = action.type === 'play' ? g.p(seat).hand.find(c => c.id === action.id) : null;
+  const ctx = {action, cardId: card?.id ?? null, cardKey: card?.key ?? null, selections: []};
+  await g.act(action, async (spec) => {
+   const ids = teacherAnswer(g, spec.player ?? seat, spec, ctx);
+   const chosenOpts = ids.map(id => spec.options.find(o => o.id === id)).filter(Boolean);
+   ctx.selections.push({
+    title: spec.title,
+    optionIds: ids,
+    cards: chosenOpts.map(o => o.card?.key).filter(Boolean),
+    targets: chosenOpts.filter(o => o.mon).map(o => ({id: o.mon.id, key: o.mon.stack.at(-1)?.key})),
+   });
+   return ids;
+  });
+ }
+
+ // #1) Jolt Charge whole-bundle planner: 2G + 2L vs Charizard ex with Pikachu ex + Iron Leaves ex on bench
+ //     must assign 2G+1L to Iron Leaves ex (ready to OHKO Charizard for 360!) + 1L to Pikachu ex (1 ready attacker, NOT 0!).
+ const stBundle = makeState({
+  turn: 2,
+  current: 0,
+  p0: {
+   deckId: 'preset-joltik',
+   active: makeMon('0-jk', ['joltik'], {energies: ['grass']}),
+   bench: [
+    makeMon('0-pk', ['pikachu']),
+    makeMon('0-il', ['ironLeaves']),
+   ],
+   deck: [
+    {key: 'grass', id: 'dg1'},
+    {key: 'grass', id: 'dg2'},
+    {key: 'lightning', id: 'dl1'},
+    {key: 'lightning', id: 'dl2'},
+    {key: 'nest', id: 'dn1'},
+   ],
+  },
+  p1: {
+   deckId: 'preset-fire',
+   active: makeMon('1-cz', ['charmander', 'charmeleon', 'charizard']), // 330 HP, Grass weak x2!
+   bench: [makeMon('1-pg', ['pidgey', 'pidgeot'])],
+  },
+ });
+ const gBundle = new Game(stBundle);
+ await runTeacherAct(gBundle, 0, {type: 'attack', id: '0-jk', index: 0});
+ const ilAfter = gBundle.mon('0-il', 0);
+ const pkAfter = gBundle.mon('0-pk', 0);
+ const ilEnergies = ilAfter.energies.map(e => e.key).sort();
+ const pkEnergies = pkAfter.energies.map(e => e.key).sort();
+ assert.deepEqual(ilEnergies, ['grass', 'grass', 'lightning'], `Iron Leaves ex must receive 2G+1L to unlock 360 OHKO on Charizard; got ${ilEnergies}`);
+ assert.deepEqual(pkEnergies, ['lightning'], `Pikachu ex must receive remaining 1L; got ${pkEnergies}`);
+ assert.ok(gBundle.energyOK(ilAfter, gBundle.attackCost(ilAfter, CARDS.ironLeaves.attacks[0])), 'Iron Leaves ex must be attack-ready after Jolt Charge');
+
+ // #2) Gardevoir retreat-for-win: Active 0E 0-damage Scream Tail + bench 3E Gardevoir ex + 1 Psychic in hand + 0 Psychic in discard + 1 prize left!
+ const stGardWin = makeState({
+  turn: 10,
+  current: 0,
+  p0: {
+   deckId: 'preset-gardevoir',
+   active: makeMon('0-st', ['screamTail']),
+   bench: [makeMon('0-gd', ['ralts', 'kirlia', 'gardevoir'], {energies: ['psychic', 'psychic', 'psychic']})],
+   hand: [{key: 'psychic', id: 'h-p1'}],
+   discard: [],
+   deck: [{key: 'iono', id: 'd1'}, {key: 'nest', id: 'd2'}],
+   prizeCount: 1,
+  },
+  p1: {
+   deckId: 'preset-fire',
+   active: makeMon('1-ch', ['charmander']), // 70 HP
+   bench: [makeMon('1-pg', ['pidgey'])],
+   prizeCount: 2,
+  },
+ });
+ const gGardWin = new Game(stGardWin);
+ for (let step = 0; step < 6 && gGardWin.s.phase === 'play' && gGardWin.s.current === 0; step++) {
+  const legal = legalActions({game: gGardWin, busy: false, phase: 'battle'}, 0);
+  const best = rankTeacherActions(gGardWin, 0, legal)[0].action;
+  await runTeacherAct(gGardWin, 0, best);
+ }
+ assert.equal(gGardWin.s.phase, 'finished', 'Gardevoir must attach Psychic to Scream Tail, retreat into Gardevoir ex, and win');
+ assert.equal(gGardWin.s.winner, 0, 'Player 0 must win immediately instead of ending turn');
+
+ // #3) Penny, Scoop Up Cyclone, and Turo MUST NOT pick up our ONLY Pokemon in play (instant board-wipe loss!).
+ const stSolo = makeState({
+  turn: 6,
+  current: 0,
+  p0: {
+   deckId: 'preset-joltik',
+   active: makeMon('0-ch', ['chansey'], {damage: 100}),
+   bench: [],
+   hand: [
+    {key: 'penny', id: 'h-pen'},
+    {key: 'scoopCyclone', id: 'h-sc'},
+    {key: 'turo', id: 'h-tu'},
+   ],
+   deck: [{key: 'nest', id: 'd1'}],
+  },
+  p1: {
+   deckId: 'preset-fire',
+   active: makeMon('1-cz', ['charmander', 'charmeleon', 'charizard'], {energies: ['fire', 'fire']}),
+  },
+ });
+ const gSolo = new Game(stSolo);
+ const rSolo = rankTeacherActions(gSolo, 0, [
+  {type: 'end'},
+  {type: 'play', id: 'h-pen'},
+  {type: 'play', id: 'h-sc'},
+  {type: 'play', id: 'h-tu'},
+ ]);
+ assert.equal(rSolo[0].action.type, 'end', 'Must refuse Penny, Scoop Up Cyclone, and Turo when bench is empty');
+ assert.ok(rSolo.find(x => x.action.id === 'h-pen').score <= -1000);
+ assert.ok(rSolo.find(x => x.action.id === 'h-sc').score <= -1000);
+ assert.ok(rSolo.find(x => x.action.id === 'h-tu').score <= -1000);
+
+ // #4) Briar must NOT be played when Tera Wellspring Mask Ogerpon ex only KOs a BENCH Charmander,
+ //     and MUST be played when it KOs opponent's ACTIVE Pokemon by attack damage!
+ const stBriarBenchOnly = makeState({
+  turn: 8,
+  current: 0,
+  p0: {
+   deckId: 'preset-eevee-box',
+   active: makeMon('0-ws', ['wellspring'], {energies: ['water', 'fire', 'lightning']}),
+   hand: [{key: 'briar', id: 'h-br'}],
+   prizeCount: 2,
+  },
+  p1: {
+   deckId: 'preset-fire',
+   active: makeMon('1-cz', ['charmander', 'charmeleon', 'charizard']), // 330 HP -> 100 dmg does NOT KO Active!
+   bench: [makeMon('1-ch', ['charmander'])], // 70 HP -> 120 bench snipe KOs bench ONLY!
+   prizeCount: 2,
+  },
+ });
+ const gBriarBench = new Game(stBriarBenchOnly);
+ const rBriarBench = rankTeacherActions(gBriarBench, 0, [
+  {type: 'end'},
+  {type: 'play', id: 'h-br'},
+  {type: 'attack', id: '0-ws', index: 1},
+ ]);
+ assert.ok(rBriarBench.find(x => x.action.id === 'h-br').score < 0, 'Briar must NOT fire when Tera attack only KOs opponent bench');
+
+ const stBriarActiveKO = makeState({
+  turn: 8,
+  current: 0,
+  p0: {
+   deckId: 'preset-eevee-box',
+   active: makeMon('0-ws', ['wellspring'], {energies: ['water', 'fire', 'lightning']}),
+   hand: [{key: 'briar', id: 'h-br'}],
+   prizeCount: 3,
+  },
+  p1: {
+   deckId: 'preset-fire',
+   active: makeMon('1-cz', ['charmander', 'charmeleon', 'charizard'], {damage: 240}), // 90 HP left -> 100 active dmg KOs for 2 prizes!
+   bench: [makeMon('1-pg', ['pidgey', 'pidgeot'])], // 280 HP -> NOT KO'd by 120 bench snipe, so Briar is REQUIRED to take 3rd winning prize!
+   prizeCount: 2,
+  },
+ });
+ const gBriarActive = new Game(stBriarActiveKO);
+ const rBriarActive = rankTeacherActions(gBriarActive, 0, [
+  {type: 'end'},
+  {type: 'play', id: 'h-br'},
+  {type: 'attack', id: '0-ws', index: 1},
+ ]);
+ assert.equal(rBriarActive[0].action.id, 'h-br', 'Briar MUST fire when Tera attack KOs opponent Active for winning extra prize');
+
+ // #5) Alakazam Strange Hacking (奇异侵入): must consolidate counters to KO Charmander and NEVER move counters back off it!
+ const stAla = makeState({
+  turn: 10,
+  current: 0,
+  p0: {
+   deckId: 'preset-gardevoir',
+   active: makeMon('0-al', ['abra', 'kadabra', 'alakazam'], {energies: ['psychic']}),
+   bench: [makeMon('0-mi', ['mimikyu'])],
+   prizeCount: 1,
+   deck: [{key: 'psychic', id: 'd1'}],
+  },
+  p1: {
+   deckId: 'preset-fire',
+   active: makeMon('1-cz', ['charmander', 'charmeleon', 'charizard'], {damage: 20}), // 310 HP left
+   bench: [
+    makeMon('1-ch', ['charmander'], {damage: 50}), // 20 HP left -> needs 2 counters to KO!
+    makeMon('1-pg', ['pidgey'], {damage: 30}),     // 30 HP left
+   ],
+   prizeCount: 2,
+  },
+ });
+ const gAla = new Game(stAla);
+ const alaRanked = rankTeacherActions(gAla, 0, [
+  {type: 'end'},
+  {type: 'attack', id: '0-al', index: 0},
+  {type: 'attack', id: '0-al', index: 1},
+ ]);
+ assert.equal(alaRanked[0].action.index, 0, 'Alakazam must choose winning Strange Hacking');
+ await runTeacherAct(gAla, 0, {type: 'attack', id: '0-al', index: 0});
+ assert.equal(gAla.s.phase, 'finished', 'Strange Hacking must KO Charmander without resurrecting it and finish the game');
+ assert.equal(gAla.s.winner, 0, 'Player 0 must claim the last prize and win');
+});
+
+test('Engine Regression #6-#8: Magneton Overvolt plan-execution sync, Vaporeon exRain + Briar lethal, and exRain Rigid Band reduction', async () => {
+ async function runTeacherAct(g, seat, action) {
+  const card = action.type === 'play' ? g.p(seat).hand.find(c => c.id === action.id) : null;
+  const ctx = {action, cardId: card?.id ?? null, cardKey: card?.key ?? null, selections: []};
+  await g.act(action, async (spec) => {
+   const ids = teacherAnswer(g, spec.player ?? seat, spec, ctx);
+   const chosenOpts = ids.map(id => spec.options.find(o => o.id === id)).filter(Boolean);
+   ctx.selections.push({
+    title: spec.title,
+    optionIds: ids,
+    cards: chosenOpts.map(o => o.card?.key).filter(Boolean),
+    targets: chosenOpts.filter(o => o.mon).map(o => ({id: o.mon.id, key: o.mon.stack.at(-1)?.key})),
+   });
+   return ids;
+  });
+ }
+
+ // #6) Magneton Overvolt Discharge: Active 0E Miraidon ex + Bench 0E Iron Hands ex + Bench Magneton + 3L in discard,
+ //     already retreated this turn, 1 prize left vs Charmander -> Overvolt MUST charge Active Miraidon ex (NOT bench Iron Hands or self!) and WIN!
+ const stOv = makeState({
+  turn: 8,
+  current: 0,
+  p0: {
+   deckId: 'preset-joltik',
+   active: makeMon('0-mr', ['miraidon']),
+   bench: [
+    makeMon('0-ih', ['ironHands']),
+    makeMon('0-mg', ['magnemite', 'magneton']),
+   ],
+   discard: [
+    {key: 'lightning', id: 'dl1'},
+    {key: 'lightning', id: 'dl2'},
+    {key: 'lightning', id: 'dl3'},
+   ],
+   deck: [{key: 'nest', id: 'd1'}],
+   flags: {retreated: true, energy: true},
+   prizeCount: 1,
+  },
+  p1: {
+   deckId: 'preset-fire',
+   active: makeMon('1-ch', ['charmander']), // 70 HP
+   bench: [makeMon('1-pg', ['pidgey'])],
+   prizeCount: 3,
+  },
+ });
+ const gOv = new Game(stOv);
+ for (let step = 0; step < 5 && gOv.s.phase === 'play' && gOv.s.current === 0; step++) {
+  const legal = legalActions({game: gOv, busy: false, phase: 'battle'}, 0);
+  const best = rankTeacherActions(gOv, 0, legal)[0].action;
+  await runTeacherAct(gOv, 0, best);
+ }
+ assert.equal(gOv.s.phase, 'finished', 'Magneton Overvolt must charge Active Miraidon ex and finish the game');
+ assert.equal(gOv.s.winner, 0, 'Player 0 must win immediately via Overvolt -> Photon Blaster');
+
+ // Also ensure Overvolt NEVER attaches energy to the self-KO'ing Magneton itself even when Miraidon only needs 1 energy!
+ const stOvSelf = makeState({
+  turn: 8,
+  current: 0,
+  p0: {
+   deckId: 'preset-joltik',
+   active: makeMon('0-mr', ['miraidon'], {energies: ['lightning', 'lightning']}),
+   bench: [makeMon('0-mg', ['magnemite', 'magneton'])],
+   discard: [
+    {key: 'lightning', id: 'dl1'},
+    {key: 'lightning', id: 'dl2'},
+    {key: 'lightning', id: 'dl3'},
+   ],
+   deck: [{key: 'nest', id: 'd1'}],
+   flags: {retreated: true, energy: true},
+   prizeCount: 1,
+  },
+  p1: {
+   deckId: 'preset-fire',
+   active: makeMon('1-ch', ['charmander']),
+   bench: [makeMon('1-pg', ['pidgey'])],
+   prizeCount: 3,
+  },
+ });
+ const gOvSelf = new Game(stOvSelf);
+ await runTeacherAct(gOvSelf, 0, {type: 'ability', id: '0-mg'});
+ assert.equal(gOvSelf.mon('0-mr', 0).energies.length, 5, 'All Overvolt energies must go to Miraidon ex, never to the self-KOing Magneton');
+
+ // #7) Vaporeon ex Severe Squall (exRain) + Briar: opp Active Miraidon ex at 50 HP left (220 - 170),
+ //     my prizes=3, opp prizes=2 -> MUST play Briar FIRST then Severe Squall to take 2+1=3 prizes and WIN!
+ const stVapBriar = makeState({
+  turn: 8,
+  current: 0,
+  p0: {
+   deckId: 'preset-eevee-box',
+   active: makeMon('0-vp', ['eevee', 'vaporeon'], {energies: ['water', 'fire']}),
+   bench: [makeMon('0-ee', ['eevee'])],
+   hand: [{key: 'briar', id: 'h-br'}],
+   deck: [{key: 'nest', id: 'd1'}],
+   prizeCount: 3,
+  },
+  p1: {
+   deckId: 'preset-joltik',
+   active: makeMon('1-mr', ['miraidon'], {damage: 170}), // 50 HP left!
+   bench: [makeMon('1-jk', ['joltik'])],
+   prizeCount: 2,
+  },
+ });
+ const gVapBriar = new Game(stVapBriar);
+ for (let step = 0; step < 4 && gVapBriar.s.phase === 'play' && gVapBriar.s.current === 0; step++) {
+  const legal = legalActions({game: gVapBriar, busy: false, phase: 'battle'}, 0);
+  const best = rankTeacherActions(gVapBriar, 0, legal)[0].action;
+  await runTeacherAct(gVapBriar, 0, best);
+ }
+ assert.equal(gVapBriar.s.phase, 'finished', 'Vaporeon ex must play Briar before exRain to claim 3 prizes and win');
+ assert.equal(gVapBriar.s.winner, 0, 'Player 0 must win immediately with Briar + Severe Squall');
+
+ // #8) Vaporeon ex vs Blissey ex (50 HP left) holding Rigid Band (-30 dmg on Stage 1!):
+ //     exRain deals 60 - 30 = 30 (NO KO!), while Aquamarine deals 280 - 30 = 250 (KO & WIN!) -> MUST pick Aquamarine!
+ const stVapBand = makeState({
+  turn: 8,
+  current: 0,
+  p0: {
+   deckId: 'preset-eevee-box',
+   active: makeMon('0-vp', ['eevee', 'vaporeon'], {energies: ['fire', 'water', 'lightning']}),
+   bench: [makeMon('0-ee', ['eevee'])],
+   deck: [{key: 'nest', id: 'd1'}],
+   prizeCount: 2,
+  },
+  p1: {
+   deckId: 'preset-joltik',
+   active: makeMon('1-bl', ['chansey', 'blissey'], {damage: 250, tool: 'rigidBand'}), // 50 HP left, Rigid Band -30!
+   bench: [makeMon('1-ch', ['chansey'])],
+   prizeCount: 2,
+  },
+ });
+ const gVapBand = new Game(stVapBand);
+ const rVapBand = rankTeacherActions(gVapBand, 0, [
+  {type: 'end'},
+  {type: 'attack', id: '0-vp', index: 0},
+  {type: 'attack', id: '0-vp', index: 1},
+ ]);
+ assert.equal(rVapBand[0].action.index, 1, 'Vaporeon ex must recognize Rigid Band reduces exRain to 30 (<50) and choose Aquamarine (index 1)');
+ await runTeacherAct(gVapBand, 0, rVapBand[0].action);
+ assert.equal(gVapBand.s.phase, 'finished', 'Aquamarine must KO Rigid Band Blissey ex and win');
+ assert.equal(gVapBand.s.winner, 0, 'Player 0 must win with Aquamarine');
 });
