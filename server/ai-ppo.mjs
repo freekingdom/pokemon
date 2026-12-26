@@ -13,7 +13,10 @@ import {AIModelError,failureDiagnostics} from './ai-errors.mjs';
 export {isStage6Deck} from '../dist/ppo-card-pool.js';
 
 const repoRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-export const DEFAULT_PPO_CHECKPOINT=path.resolve(repoRoot,'models/ppo-stage6-all11-u1300-best.pt');
+export const DEFAULT_PPO_CHECKPOINT=path.resolve(repoRoot,'models/ppo-stage7-latest.pt');
+export const DEFAULT_STAGE9_VALUE_V2_CHECKPOINT=path.resolve(repoRoot,'models/stage9-value-v2.pt');
+export const DEFAULT_STAGE9_VALUE_CHECKPOINT=existsSync(DEFAULT_STAGE9_VALUE_V2_CHECKPOINT)?DEFAULT_STAGE9_VALUE_V2_CHECKPOINT:path.resolve(repoRoot,'models/stage9-value-v1.pt');
+export const LEGACY_STAGE6_PPO_CHECKPOINT=path.resolve(repoRoot,'models/ppo-stage6-all11-u1300-best.pt');
 export const LEGACY_STAGE1_PPO_CHECKPOINT=path.resolve(repoRoot,'models/ppo-stage1-best.pt');
 export const DEFAULT_PPO_PYTHON=path.resolve(repoRoot,'.runtime/ppo-venv/bin/python');
 
@@ -161,22 +164,29 @@ function checkpointLabel(filePath){
 export class PPOClient{
  constructor({
   checkpoint=process.env.PPO_CHECKPOINT||DEFAULT_PPO_CHECKPOINT,
+  valueCheckpoint=process.env.PPO_VALUE_CHECKPOINT||DEFAULT_STAGE9_VALUE_CHECKPOINT,
   python=process.env.PPO_PYTHON||DEFAULT_PPO_PYTHON,
   deterministic=process.env.PPO_STOCHASTIC==='1'?false:true,
-  allowAllDecks=process.env.PPO_ALLOW_ALL_DECKS==='1'||(process.env.PPO_ALLOW_ALL_DECKS!=='0'&&path.resolve(checkpoint)===DEFAULT_PPO_CHECKPOINT),
+  allowAllDecks=process.env.PPO_ALLOW_ALL_DECKS==='1'||(process.env.PPO_ALLOW_ALL_DECKS!=='0'&&[DEFAULT_PPO_CHECKPOINT,LEGACY_STAGE6_PPO_CHECKPOINT].includes(path.resolve(checkpoint))),
+  allowExpandedCards=process.env.PPO_ALLOW_EXPANDED_CARDS==='1'||(process.env.PPO_ALLOW_EXPANDED_CARDS!=='0'&&path.resolve(checkpoint)===DEFAULT_PPO_CHECKPOINT),
   timeout=Number(process.env.PPO_TIMEOUT_MS||15000),
+  searchTimeout=Number(process.env.PPO_SEARCH_TIMEOUT_MS||30000),
   initTimeout=Number(process.env.PPO_INIT_TIMEOUT_MS||20000),
   threads=Number(process.env.PPO_THREADS||1),
   spawnImpl=spawn,
   existsImpl=existsSync,
  }={}){
   if(!Number.isFinite(timeout)||timeout<=0)throw Error('Invalid PPO timeout');
+  if(!Number.isFinite(searchTimeout)||searchTimeout<=0)throw Error('Invalid PPO searchTimeout');
   if(!Number.isFinite(initTimeout)||initTimeout<=0)throw Error('Invalid PPO initTimeout');
   this.checkpoint=path.resolve(checkpoint);
+  this.valueCheckpoint=valueCheckpoint?path.resolve(valueCheckpoint):null;
   this.python=python;
   this.deterministic=Boolean(deterministic);
   this.allowAllDecks=Boolean(allowAllDecks);
+  this.allowExpandedCards=Boolean(allowExpandedCards);
   this.timeout=timeout;
+  this.searchTimeout=Math.max(timeout,searchTimeout);
   this.initTimeout=initTimeout;
   this.threads=Math.max(1,Number.isFinite(threads)?Math.trunc(threads):1);
   this.spawnImpl=spawnImpl;
@@ -261,7 +271,8 @@ export class PPOClient{
   this.readyPromise=(async()=>{
    if(!this.existsImpl(this.python))throw new AIModelError('ppo_python_missing','未检测到本地 PPO Python 运行环境');
    if(!this.existsImpl(this.checkpoint))throw new AIModelError('ppo_checkpoint_missing','未找到 PPO 模型权重文件');
-   const args=['-B','-m','training.ppo_inference','--checkpoint',this.checkpoint,'--threads',String(this.threads),...(this.deterministic?[]:['--stochastic'])];
+   const hasValCkpt=Boolean(this.valueCheckpoint&&this.existsImpl(this.valueCheckpoint));
+   const args=['-B','-m','training.ppo_inference','--checkpoint',this.checkpoint,...(hasValCkpt?['--value-checkpoint',this.valueCheckpoint]:[]),'--threads',String(this.threads),...(this.deterministic?[]:['--stochastic'])];
    let child;
    try{
     child=this.spawnImpl(this.python,args,{cwd:repoRoot,stdio:['pipe','pipe','pipe']});
@@ -281,7 +292,7 @@ export class PPOClient{
     if(this.proc===child){this.proc=null;this.meta=null;}
     this.#rejectAll(new AIModelError('ppo_worker_exited','PPO 推理进程已退出'));
    });
-   const meta=await this.#request('init',{catalog:trainingCatalog(),checkpoint:this.checkpoint,deterministic:this.deterministic},this.initTimeout);
+   const meta=await this.#request('init',{catalog:trainingCatalog(),checkpoint:this.checkpoint,deterministic:this.deterministic,...(hasValCkpt?{valueCheckpoint:this.valueCheckpoint}:{})},this.initTimeout);
    this.meta=meta;
    this.model=meta.model||this.model;
    return meta;
@@ -314,18 +325,26 @@ export class PPOClient{
   );
  }
 
+ supportsExpandedCards(){
+  if(this.meta&&typeof this.meta.supportsExpandedCards==='boolean')return this.meta.supportsExpandedCards;
+  return Boolean(this.allowExpandedCards);
+ }
+
  async status({refresh=false}={}){
   const allDecksInit=this.supportsAllDecks();
-  if(this.closed)return {available:false,model:this.model,label:'PPO 模型',allowAllDecks:allDecksInit,supportedDecks:allDecksInit?null:PPO_DECK_IDS,message:'PPO 推理服务已关闭。'};
+  const expandedInit=this.supportsExpandedCards();
+  if(this.closed)return {available:false,model:this.model,label:'PPO 模型',allowAllDecks:allDecksInit,supportsExpandedCards:expandedInit,supportedDecks:allDecksInit?null:PPO_DECK_IDS,message:'PPO 推理服务已关闭。'};
   if(refresh&&!this.proc)this.meta=null;
   try{
    const meta=await this.ensureReady();
    const allDecks=this.supportsAllDecks();
+   const expanded=this.supportsExpandedCards();
    const arch=meta.architecture||'mlp';
    const name=meta.checkpointName||checkpointLabel(this.checkpoint);
    const stepsText=Number(meta.steps||0)>0?`，已训练 ${Number(meta.steps).toLocaleString('en-US')} 步`:'';
    const archText=arch!=='mlp'?` · ${arch}`:'';
    const searchText=process.env.PPO_SEARCH!=='0'?'，含战术护栏搜索':'';
+   const vocabText=expanded&&meta.cardVocabulary?`支持全部 ${meta.cardVocabulary} 种卡牌与合法卡组`:'支持全部合法卡组';
    return {
     available:true,
     model:meta.model||this.model,
@@ -333,23 +352,30 @@ export class PPOClient{
     checkpointName:name,
     architecture:arch,
     steps:meta.steps??0,
+    cardVocabulary:meta.cardVocabulary??null,
     deterministic:meta.deterministic??this.deterministic,
     allowConcede:Boolean(meta.allowConcede),
     mergeZeroCostRetreat:Boolean(meta.mergeZeroCostRetreat),
     allowAllDecks:allDecks,
+    supportsExpandedCards:expanded,
     supportedDecks:allDecks?null:PPO_DECK_IDS,
+    stage9SearchAvailable:Boolean(meta.stage9SearchAvailable??true),
+    stage9ValueNetLoaded:Boolean(meta.stage9ValueNetLoaded),
+    stage9ValueNetName:meta.stage9ValueNetName||null,
     message:allDecks
-     ?`PPO 模型已就绪（${name}${archText}${stepsText}，支持全部合法卡组${searchText}）。`
+     ?`PPO 模型已就绪（${name}${archText}${stepsText}，${vocabText}${searchText}）。`
      :`PPO 模型已就绪（${name}${stepsText}，限定祭典乐舞／赛富豪${searchText}）。`,
    };
   }catch(error){
    const diag=failureDiagnostics(error,{stage:'status'});
    const allDecks=this.supportsAllDecks();
+   const expanded=this.supportsExpandedCards();
    return {
     available:false,
     model:this.model,
     label:'PPO 模型',
     allowAllDecks:allDecks,
+    supportsExpandedCards:expanded,
     supportedDecks:allDecks?null:PPO_DECK_IDS,
     errorCode:diag.errorCode,
     message:`${diag.errorMessage}；可切换千问模型或规则策略进行对战。`,
@@ -357,10 +383,10 @@ export class PPOClient{
   }
  }
 
- async openRoom(roomId){
+ async openRoom(roomId,{search=false,seat=null,ownDeckList=null}={}){
   if(this.closed)return;
   await this.ensureReady();
-  await this.#request('open_room',{roomId:String(roomId)},this.timeout);
+  await this.#request('open_room',{roomId:String(roomId),...(search?{search:true}:{}),...(Number.isInteger(seat)?{seat}:{}),...(ownDeckList?{ownDeckList}:{})},this.timeout);
  }
 
  async notify(roomId,packet){
@@ -403,13 +429,14 @@ export class PPOClient{
   this.#request('close_room',{roomId:String(roomId)},2000).catch(()=>{});
  }
 
- async decide(roomId,packet,signal,{onMetrics}={}){
+ async decide(roomId,packet,signal,{onMetrics,search=false}={}){
   const callId=`ppo-${++this.callSeq}`,started=Date.now();
   const decision=packet?.decision||{};
   const state=packet?.observation?.state||{};
+  const useSearch=Boolean(search);
   const metrics={
    callId,
-   engine:'ppo',
+   engine:useSearch?'ppo-search':'ppo',
    model:this.meta?.model||this.model,
    decisionKind:decision.kind||'unknown',
    decisionId:decision.id||null,
@@ -422,7 +449,8 @@ export class PPOClient{
    await this.ensureReady();
    metrics.model=this.meta?.model||this.model;
    stage='inference';
-   const result=await this.#request('decide',{roomId:String(roomId),packet,deterministic:this.deterministic},this.timeout,signal);
+   const reqTimeout=useSearch?this.searchTimeout:this.timeout;
+   const result=await this.#request('decide',{roomId:String(roomId),packet,deterministic:this.deterministic,...(useSearch?{search:true}:{})},reqTimeout,signal);
    metrics.elapsedMs=Date.now()-started;
    metrics.workerElapsedMs=result.elapsedMs??null;
    metrics.automatic=Boolean(result.automatic);
@@ -431,6 +459,7 @@ export class PPOClient{
    metrics.chosenProbability=result.chosenProbability??null;
    metrics.entropy=result.entropy??null;
    metrics.value=result.value??null;
+   if(result.stage9Search)metrics.stage9Search=result.stage9Search;
    if(result.loopStop){
     metrics.status='loop_stop';
     metrics.repeatCount=result.repeatCount??0;

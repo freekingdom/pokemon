@@ -202,6 +202,31 @@ class CreditTests(unittest.TestCase):
         self.assertEqual(diag['triggerMaxPathOutcome'],'cancelled')
         self.assertEqual(diag['triggerMaxPathToken'],'cancel')
 
+    def test_repeat_joint_preserves_single_cancel_and_penalizes_root_on_repeat_cancel(self):
+        from training.rl.cancel_guard import apply_repeat_joint_cancel_credit
+        sample=None
+        rows=finish_trajectory([
+            Transition(sample,0,0.,0.1,'tx_first',outcome='cancelled',token_kind='action'),
+            Transition(sample,0,0.,0.1,'tx_first',outcome='cancelled',token_kind='option'),
+            Transition(sample,0,0.,0.1,'tx_first',outcome='cancelled',reward=0.0,token_kind='cancel'),
+            Transition(sample,0,0.,0.1,'tx_repeat',outcome='cancelled',token_kind='action'),
+            Transition(sample,0,0.,0.1,'tx_repeat',outcome='cancelled',token_kind='option'),
+            Transition(sample,0,0.,0.1,'tx_repeat',outcome='cancelled',reward=-0.02,token_kind='cancel'),
+            Transition(sample,0,0.,0.1,'tx_done',outcome='completed',token_kind='action'),
+        ],1.0,cancel_credit='cancel_only')
+        apply_repeat_joint_cancel_credit(rows)
+        # First cancel: only cancel active, advantage 0.0
+        self.assertEqual([r.actor_active for r in rows[:3]],[False,False,True])
+        self.assertEqual([r.advantage for r in rows[:3]],[0.0,0.0,0.0])
+        # Repeated cancel: root action (pos 0) AND cancel (pos 2) BOTH active with -0.02; middle option inactive!
+        self.assertEqual([r.actor_active for r in rows[3:6]],[True,False,True])
+        self.assertAlmostEqual(rows[3].advantage,-0.02)
+        self.assertEqual(rows[4].advantage,0.0)
+        self.assertAlmostEqual(rows[5].advantage,-0.02)
+        # Completed action unaffected
+        self.assertTrue(rows[6].actor_active)
+        self.assertGreater(rows[6].advantage,0.0)
+
 
 class InformationTests(unittest.TestCase):
     def test_old_checkpoint_is_refused_without_overwriting_or_silently_reinitializing_it(self):

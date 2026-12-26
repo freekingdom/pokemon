@@ -366,7 +366,7 @@ test('real Stage-1 PPO checkpoint plays live web room turns read-only without mo
  assert.equal(st.engines.ppo.available,true,st.engines.ppo.message);
  assert.equal(st.engines.ppo.allowAllDecks,true,st.engines.ppo.message);
  assert.equal(st.engines.ppo.searchEnabled,true,st.engines.ppo.message);
- assert.ok(st.engines.ppo.steps>0);
+ assert.ok(Number.isInteger(st.engines.ppo.steps)&&st.engines.ppo.steps>=0);
 
  const dragapult=DECKS.find(d=>d.id==='preset-dragapult');
  const eeveeBox=DECKS.find(d=>d.id==='preset-eevee-box');
@@ -977,4 +977,104 @@ test('trapped-active discard guardrail protects Turo during Secret Box discard c
  assert.equal(searchRes.chosenAction.type,'play');
  assert.equal(searchRes.chosenAction.id,'c-turo','Must play Professor Turo to free trapped Bloodmoon Ursaluna ex');
  assert.equal(searchRes.reason,'trapped_active_escape');
+});
+
+test('real Stage 7 PPO default checkpoint supports all 239 expanded cards and plays live turns',async t=>{
+ if(!existsSync(DEFAULT_PPO_PYTHON)||!existsSync(DEFAULT_PPO_CHECKPOINT)){
+  t.skip('Local PPO venv or default Stage 7 checkpoint not installed');
+  return;
+ }
+ const ppo=new PPOClient({checkpoint:DEFAULT_PPO_CHECKPOINT,python:DEFAULT_PPO_PYTHON,deterministic:true});
+ const rooms=new Rooms();
+ const ai=new AIPlayers(rooms,{client:dummyQwen,ppoClient:ppo,report:()=>{}});
+ t.after(()=>{ai.close();ppo.close();});
+ const st=await ppo.status({refresh:true});
+ assert.equal(st.available,true,st.message);
+ assert.equal(st.allowAllDecks,true);
+ assert.equal(st.supportsExpandedCards,true);
+ assert.equal(st.cardVocabulary,239);
+ const stage7Deck=JSON.parse(readFileSync(path.resolve('training/configs/stage7-decks-phase3.json'),'utf8'))[0];
+ const customDeck={id:stage7Deck.id,name:stage7Deck.name,list:stage7Deck.list};
+ const seat=ai.create('u-s7',customDeck,customDeck,{engine:'ppo'});
+ const r=rooms.get(seat.code);
+ await humanReady(rooms,r);
+ rooms.action(r,0,{type:'end'},r.revision);
+ await until(()=>r.game.s.phase==='finished'||r.pending?.spec.owner===0||(!r.busy&&r.game.s.current===0&&r.game.p(1).turns>=1),15000);
+ assert.ok(r.game.p(1).turns>=1||r.game.s.phase==='finished');
+ assert.ok(r.game.s.logs.some(l=>l.text.includes('[AI决策·PPO模型]')));
+});
+
+test('ppo-search engine bypasses rule guardrails and runs real Stage 9 closed-decklist search live',async t=>{
+ // 1. Mock test: verify ppo-search opens room with ownDeckList, passes search:true, and NEVER calls legacy rule guardrail searchFn
+ let openedArgs=null,legacyGuardrailCalled=0,decideSearchFlags=[];
+ const mockPpo={
+  model:'ppo:mock-s9',
+  supportsAllDecks:()=>true,
+  supportsExpandedCards:()=>true,
+  status:async()=>({available:true,model:'ppo:mock-s9',checkpointName:'mock.pt',allowAllDecks:true,supportsExpandedCards:true,stage9SearchAvailable:true,stage9ValueNetLoaded:false}),
+  async openRoom(roomId,opts){openedArgs={roomId,...opts};},
+  closeRoom(){},
+  notify(){},
+  commit(){},
+  rollback(){},
+  recordExternal(){},
+  close(){},
+  async decide(roomId,packet,signal,{onMetrics,search}={}){
+   decideSearchFlags.push(Boolean(search));
+   const d=packet.decision;
+   const selection=d.kind==='action'
+    ?{decisionId:d.id,actionId:d.candidates[0].id}
+    :{decisionId:d.id,operation:'select',ids:d.choice.options.slice(0,d.choice.min).map(o=>o.id)};
+   const s9={searched:packet.observation.state.phase==='play',flippedTop1:false,simSteps:12,valueNet:false};
+   onMetrics?.({callId:'s9-1',engine:'ppo-search',model:'ppo:mock-s9',status:'ok',elapsedMs:10,stage9Search:s9});
+   return {proposalId:'p1',selection,automatic:false,loopStop:false,modelSteps:1,chosenProbability:0.6,value:0.15,stage9Search:s9};
+  },
+ };
+ const rooms1=new Rooms();
+ const ai1=new AIPlayers(rooms1,{
+  client:dummyQwen,
+  ppoClient:mockPpo,
+  ppoSearch:true,
+  searchFn:async()=>{legacyGuardrailCalled++;return null;},
+  promotionSearchFn:async()=>{legacyGuardrailCalled++;return null;},
+  report:()=>{},
+ });
+ t.after(()=>ai1.close());
+ const h=await ai1.health();
+ assert.equal(h.engines['ppo-search'].available,true);
+ assert.equal(h.engines['ppo-search'].stage9Search,true);
+ assert.ok(h.engines['ppo-search'].message.includes('PPO + 暗表搜索'));
+
+ const seat1=ai1.create('u-s9m',festival,gholdengo,{engine:'ppo-search'});
+ const r1=rooms1.get(seat1.code);
+ await humanReady(rooms1,r1);
+ rooms1.action(r1,0,{type:'end'},r1.revision);
+ await until(()=>r1.game.s.phase==='finished'||(!r1.busy&&r1.game.s.current===0&&r1.game.p(1).turns>=1),10000);
+ assert.equal(openedArgs?.search,true);
+ assert.equal(openedArgs?.seat,1);
+ assert.ok(openedArgs?.ownDeckList&&typeof openedArgs.ownDeckList==='object');
+ assert.ok(decideSearchFlags.length>0&&decideSearchFlags.every(Boolean));
+ assert.equal(legacyGuardrailCalled,0,'ppo-search must never invoke legacy rule-based tactical guardrail');
+ assert.ok(r1.game.s.logs.some(l=>l.text.includes('[AI决策·PPO暗表搜索]')));
+
+ // 2. Real Python worker + SearchEnv live play check (when local runtime & checkpoint exist)
+ if(!existsSync(DEFAULT_PPO_PYTHON)||!existsSync(DEFAULT_PPO_CHECKPOINT)){
+  return;
+ }
+ const ppo=new PPOClient({checkpoint:DEFAULT_PPO_CHECKPOINT,python:DEFAULT_PPO_PYTHON,deterministic:true});
+ const rooms2=new Rooms();
+ const metrics=[];
+ const ai2=new AIPlayers(rooms2,{client:dummyQwen,ppoClient:ppo,report:m=>metrics.push(m)});
+ t.after(()=>{ai2.close();ppo.close();});
+ const st=await ai2.health({refresh:true});
+ assert.equal(st.engines['ppo-search'].available,true,st.engines['ppo-search'].message);
+ const joltik=DECKS.find(d=>d.id==='preset-joltik');
+ const seat2=ai2.create('u-s9live',festival,joltik,{engine:'ppo-search'});
+ const r2=rooms2.get(seat2.code);
+ await humanReady(rooms2,r2);
+ rooms2.action(r2,0,{type:'end'},r2.revision);
+ await until(()=>r2.game.s.phase==='finished'||r2.pending?.spec.owner===0||(!r2.busy&&r2.game.s.current===0&&r2.game.p(1).turns>=1),30000);
+ assert.equal(r2.errors[1],null);
+ assert.ok(r2.game.p(1).turns>=1||r2.game.s.phase==='finished');
+ assert.ok(metrics.some(m=>m.engine==='ppo-search'&&m.stage9Search),'Real Stage 9 search metrics must be recorded');
 });

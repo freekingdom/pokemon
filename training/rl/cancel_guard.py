@@ -1,8 +1,32 @@
 """Prevent repeated cancelled transactions without changing the engine's menus."""
 from collections import Counter
+from itertools import groupby
 
 from .history import PolicyHistory, action_identity, digest, position_identity
 from .session import PolicySession
+
+
+def apply_repeat_joint_cancel_credit(records):
+    """Post-process cancel_only trajectories for repeat_joint credit assignment.
+
+    Kept outside encoding.py's hashed module tuple so layoutFingerprint stays identical!
+    - 1st cancellation (local == 0.0): remains cancel_only & penalty-free (preserves reasonable cancel).
+    - Repeated cancellation (local < 0.0, streak >= 2): activates BOTH the initiating root step (pos 0)
+      and the cancel step with the negative repeat-cancel advantage so the policy learns to stop
+      repeatedly opening abandoned retreat/ability transactions at the root.
+    """
+    for _, group_iter in groupby(records, key=lambda r: r.credit_group):
+        group = list(group_iter)
+        if not group or group[-1].outcome != 'cancelled':
+            continue
+        cancel_rows = [r for r in group if r.token_kind == 'cancel']
+        if not cancel_rows:
+            continue
+        adv = cancel_rows[-1].advantage
+        if adv < 0.0:
+            group[0].actor_active = True
+            group[0].advantage = adv
+    return records
 
 
 class CancelHistory(PolicyHistory):

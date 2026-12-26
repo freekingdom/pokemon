@@ -18,9 +18,22 @@ from .rl.encoding import Encoder
 from .rl.architectures import build_policy_network
 from .rl.root_resources import RootResourceEncoder, RootResourceSession
 from .rl.cancel_guard import CancelGuard, GuardedSession
+from .rl.is_mcts import (
+    GumbelISSearcher,
+    SearchConfig,
+    SearchEnv,
+    SearchRequest,
+    canonical_action_signature,
+    deterministic_argmax_probs,
+    semantic_choice_selection,
+)
+from .rl.network import collate
+from .stage9_value_net import load_value_network
 
 MAX_SUBSTEPS = 64
 MAX_ROOMS = 128
+DEFAULT_STAGE9_VALUE_V2_CHECKPOINT = Path(__file__).resolve().parents[1] / 'models' / 'stage9-value-v2.pt'
+DEFAULT_STAGE9_VALUE_CHECKPOINT = Path(__file__).resolve().parents[1] / 'models' / 'stage9-value-v1.pt'
 
 
 class GuardedRootSession(CancelGuard, RootResourceSession):
@@ -65,14 +78,23 @@ def _restore_session(session, snapshot):
 
 
 class _RoomEntry:
-    def __init__(self, session):
+    def __init__(self, session, *, search=False, seat=None, own_deck_list=None):
         self.session = session
-        self.pending = None  # {'proposalId': str, 'snapshot': dict}
+        self.pending = None  # {'proposalId': str, 'snapshot': dict, 'nextTxRoot': ...}
+        self.search = bool(search)
+        self.seat = int(seat) if isinstance(seat, int) else None
+        self.own_deck_list = dict(own_deck_list) if isinstance(own_deck_list, dict) else None
+        self.tracker_id = None
+        self.tx_root = None
+        self.planned_sig = None
+        self.planned_turn = None
+        self.step_counter = 0
 
 
 class PPOInferenceService:
-    def __init__(self, checkpoint_path, *, deterministic=True, device='cpu', threads=1):
+    def __init__(self, checkpoint_path, *, value_checkpoint_path=None, deterministic=True, device='cpu', threads=1):
         self.checkpoint_path = Path(checkpoint_path)
+        self.value_checkpoint_path = Path(value_checkpoint_path) if value_checkpoint_path else None
         self.deterministic = bool(deterministic)
         self.device = device
         self.threads = max(1, int(threads))
@@ -84,10 +106,81 @@ class PPOInferenceService:
         self.rooms = {}
         self.meta = None
         self._proposal_seq = 0
+        self._tracker_seq = 0
+        self.value_eval_fn = None
+        self.value_net_name = None
+        self._search_env = None
+        self._searcher = None
 
-    def init(self, catalog, checkpoint=None, deterministic=None):
+    def close(self):
+        if self._search_env is not None:
+            try:
+                self._search_env.close()
+            except Exception:
+                pass
+            self._search_env = None
+        self._searcher = None
+
+    def _release_room_tracker(self, entry):
+        if entry is not None and entry.tracker_id and self._search_env is not None:
+            try:
+                self._search_env.belief_release([entry.tracker_id])
+            except Exception:
+                pass
+            entry.tracker_id = None
+
+    def _ensure_searcher(self):
+        if self._searcher is not None and self._search_env is not None:
+            return self._search_env, self._searcher
+        self._search_env = SearchEnv(max_steps=320, max_turns=80)
+        search_cfg = SearchConfig(
+            worlds=3,
+            top_k=3,
+            turn_horizon=2,
+            max_sim_steps=48,
+            skip_prior_threshold=0.85,
+            always_include_attack_and_end=True,
+            always_include_retreat=False,
+            search_choices=True,
+            choice_scope='board_hand',
+            choice_top_k=3,
+            choice_skip_prior_threshold=0.85,
+            search_depth=3,
+            ply2_top_k=2,
+            ply2_skip_prior_threshold=0.70,
+            ply3_skip_prior_threshold=0.65,
+            ply2_include_attack=True,
+            ply2_on_choices=True,
+            deep_q_scale=1.0,
+            max_deep_splits_per_world=8,
+            search_opponent_turn_promotions=True,
+            q_scale=3.0,
+            jitter_slots=4,
+            posterior_temp=1.0,
+            cancel_penalty=0.15,
+        )
+        sim_cfg = {
+            **self.config,
+            'allow_concede': False,
+            'merge_zero_cost_retreat': bool(self.config.get('merge_zero_cost_retreat', True)),
+            'loop_review_after': int(self.config.get('loop_review_after', 3)),
+            'loop_stop_after': int(self.config.get('loop_stop_after', 8)),
+        }
+        self._searcher = GumbelISSearcher(
+            self.encoder,
+            self.model,
+            self.device,
+            search_cfg,
+            sim_session_config=sim_cfg,
+            value_eval_fn=self.value_eval_fn,
+        )
+        return self._search_env, self._searcher
+
+    def init(self, catalog, checkpoint=None, deterministic=None, value_checkpoint=None):
         if checkpoint:
             self.checkpoint_path = Path(checkpoint)
+        if value_checkpoint is not None:
+            self.value_checkpoint_path = Path(value_checkpoint) if value_checkpoint else None
         if deterministic is not None:
             self.deterministic = bool(deterministic)
         if not self.checkpoint_path.is_file():
@@ -101,12 +194,33 @@ class PPOInferenceService:
         model = build_policy_network(encoder, cfg).to(self.device)
         model.load_state_dict(loaded['model'], strict=True)
         model.eval()
+        self.close()
         self.encoder = encoder
         self.use_root_resources = use_rr
         self.model = model
         self.config = cfg
         self.progress = dict(loaded.get('progress') or {})
         self.rooms.clear()
+
+        # Optional decoupled Stage 9 ValueNet (gracefully falls back to policy critic if absent)
+        self.value_eval_fn = None
+        self.value_net_name = None
+        val_path = self.value_checkpoint_path
+        if val_path is None:
+            if DEFAULT_STAGE9_VALUE_V2_CHECKPOINT.is_file():
+                val_path = DEFAULT_STAGE9_VALUE_V2_CHECKPOINT
+            elif DEFAULT_STAGE9_VALUE_CHECKPOINT.is_file():
+                val_path = DEFAULT_STAGE9_VALUE_CHECKPOINT
+        if val_path is not None and val_path.is_file():
+            try:
+                v_fn, _, _ = load_value_network(val_path, encoder, self.device)
+                self.value_eval_fn = v_fn
+                self.value_net_name = _checkpoint_label(val_path)
+            except Exception:
+                self.value_eval_fn = None
+                self.value_net_name = None
+
+        supports_expanded = bool(set((catalog or {}).get('cards') or ()).issubset(set(encoder.keys)))
         self.meta = {
             'available': True,
             'model': f'ppo:{_checkpoint_label(self.checkpoint_path)}',
@@ -114,15 +228,20 @@ class PPOInferenceService:
             'architecture': cfg.get('architecture', 'mlp'),
             'multiDeck': bool(cfg.get('multi_deck', False)),
             'allowAllDecks': bool(cfg.get('multi_deck', False) or cfg.get('architecture', 'mlp') != 'mlp'),
+            'supportsExpandedCards': supports_expanded,
+            'cardVocabulary': max(0, len(encoder.keys) - 1),
             'formatVersion': loaded.get('formatVersion'),
             'steps': int(self.progress.get('steps', 0) or 0),
-            'update': int(self.progress.get('update', 0) or 0),
+            'update': int(self.progress.get('updates', self.progress.get('update', 0)) or 0),
             'allowConcede': bool(cfg.get('allow_concede', True)),
             'mergeZeroCostRetreat': bool(cfg.get('merge_zero_cost_retreat', False)),
             'deterministic': self.deterministic,
             'rulesFingerprint': encoder.metadata.get('rulesFingerprint'),
             'layoutFingerprint': encoder.metadata.get('layoutFingerprint'),
             'rootResourceArm': encoder.metadata.get('rootResourceArm'),
+            'stage9SearchAvailable': True,
+            'stage9ValueNetLoaded': bool(self.value_eval_fn is not None),
+            'stage9ValueNetName': self.value_net_name,
         }
         return self.status()
 
@@ -141,7 +260,7 @@ class PPOInferenceService:
         if entry is None:
             if len(self.rooms) >= MAX_ROOMS:
                 oldest = next(iter(self.rooms))
-                self.rooms.pop(oldest, None)
+                self._release_room_tracker(self.rooms.pop(oldest, None))
             entry = _RoomEntry(self._make_session())
             self.rooms[key] = entry
         return entry
@@ -159,19 +278,27 @@ class PPOInferenceService:
         self._require_ready()
         return {**self.meta, 'activeRooms': len(self.rooms)}
 
-    def open_room(self, room_id):
+    def open_room(self, room_id, *, search=False, seat=None, own_deck_list=None):
         self._require_ready()
         key = str(room_id)
-        if len(self.rooms) >= MAX_ROOMS and key not in self.rooms:
+        if key in self.rooms:
+            self._release_room_tracker(self.rooms[key])
+        elif len(self.rooms) >= MAX_ROOMS:
             oldest = next(iter(self.rooms))
-            self.rooms.pop(oldest, None)
-        self.rooms[key] = _RoomEntry(self._make_session())
-        return {'opened': True, 'roomId': key}
+            self._release_room_tracker(self.rooms.pop(oldest, None))
+        self.rooms[key] = _RoomEntry(
+            self._make_session(),
+            search=bool(search),
+            seat=seat,
+            own_deck_list=own_deck_list,
+        )
+        return {'opened': True, 'roomId': key, 'search': bool(search)}
 
     def close_room(self, room_id):
         key = str(room_id)
-        removed = self.rooms.pop(key, None) is not None
-        return {'closed': True, 'removed': removed, 'roomId': key}
+        removed_entry = self.rooms.pop(key, None)
+        self._release_room_tracker(removed_entry)
+        return {'closed': True, 'removed': removed_entry is not None, 'roomId': key}
 
     def commit(self, room_id, proposal_id):
         self._require_ready()
@@ -180,6 +307,12 @@ class PPOInferenceService:
             return {'committed': False}
         if proposal_id is not None and entry.pending['proposalId'] != proposal_id:
             return {'committed': False}
+        if 'nextTxRoot' in entry.pending:
+            entry.tx_root = entry.pending['nextTxRoot']
+        if 'nextPlannedSig' in entry.pending:
+            entry.planned_sig = entry.pending['nextPlannedSig']
+            entry.planned_turn = entry.pending.get('nextPlannedTurn')
+        entry.step_counter += 1
         entry.pending = None
         return {'committed': True}
 
@@ -197,12 +330,20 @@ class PPOInferenceService:
         if entry is not None and packet is not None:
             entry.session.result(packet)
             entry.session.controller = None
+            if entry.tracker_id and self._search_env is not None and packet.get('observation'):
+                try:
+                    self._search_env.belief_observe(entry.tracker_id, packet)
+                except Exception:
+                    pass
         return {'ok': True}
 
     def record_external(self, room_id, packet, selection, proposal_id=None):
         """Roll back any uncommitted proposal and sync an externally executed fallback action/choice."""
         self._require_ready()
         entry = self._get_room(room_id)
+        entry.tx_root = None
+        entry.planned_sig = None
+        entry.planned_turn = None
         # Always discard any uncommitted proposal before recording what actually executed.
         if entry.pending is not None:
             if proposal_id is None or entry.pending['proposalId'] == proposal_id:
@@ -318,8 +459,52 @@ class PPOInferenceService:
             'summary': session.summary(),
         }
 
+    @staticmethod
+    def _compute_next_tx_root(prev_tx_root, packet, selection):
+        if selection is None or packet is None:
+            return None
+        d = packet.get('decision') or {}
+        kind = d.get('kind')
+        if kind == 'action':
+            cand = next((c for c in (d.get('candidates') or []) if c['id'] == selection.get('actionId')), None)
+            card_key = (cand.get('features') or {}).get('cardKey') if cand is not None else None
+            phase = ((packet.get('observation') or {}).get('state') or {}).get('phase')
+            if cand is not None and phase == 'play' and card_key != 'pokemonCatcher':
+                return {
+                    'visibleState': packet['observation']['state'],
+                    'knownDeckTop': packet['observation'].get('knownDeckTop'),
+                    'rootActionSig': canonical_action_signature(cand['action']),
+                    'prefixSelections': [],
+                }
+            return None
+        if kind == 'choice' and prev_tx_root is not None:
+            if (d.get('choice') or {}).get('view'):
+                return None
+            sem = semantic_choice_selection(packet, selection)
+            if sem is None:
+                return None
+            return {
+                **prev_tx_root,
+                'prefixSelections': [*prev_tx_root.get('prefixSelections', []), sem],
+            }
+        return None
+
+    def _sync_room_belief(self, entry, packet):
+        senv, searcher = self._ensure_searcher()
+        seat = int(packet['player'])
+        if entry.tracker_id is None or entry.seat != seat:
+            self._release_room_tracker(entry)
+            self._tracker_seq += 1
+            entry.seat = seat
+            entry.tracker_id = f'web_{self._tracker_seq}'
+            senv.belief_create(entry.tracker_id, seat, own_deck_list=entry.own_deck_list)
+        senv.belief_observe(entry.tracker_id, packet)
+        if (packet.get('decision') or {}).get('kind') == 'action':
+            entry.tx_root = None
+        return senv, searcher
+
     @torch.no_grad()
-    def decide(self, room_id, packet, deterministic=None):
+    def decide(self, room_id, packet, deterministic=None, search=False):
         self._require_ready()
         started = time.perf_counter()
         entry = self._get_room(room_id)
@@ -332,6 +517,14 @@ class PPOInferenceService:
         if packet.get('decision') is None:
             raise ValueError('Packet has no active decision')
 
+        use_stage9_search = bool(search or entry.search)
+        senv = searcher = None
+        if use_stage9_search:
+            try:
+                senv, searcher = self._sync_room_belief(entry, packet)
+            except Exception:
+                use_stage9_search = False
+
         snapshot = _snapshot_session(session)
         self._proposal_seq += 1
         proposal_id = f'p{self._proposal_seq}'
@@ -339,7 +532,8 @@ class PPOInferenceService:
         try:
             forced = session.forced_request(packet)
             if forced is not None:
-                entry.pending = {'proposalId': proposal_id, 'snapshot': snapshot}
+                next_tx = self._compute_next_tx_root(entry.tx_root, packet, forced) if use_stage9_search else None
+                entry.pending = {'proposalId': proposal_id, 'snapshot': snapshot, 'nextTxRoot': next_tx}
                 return {
                     'proposalId': proposal_id,
                     'selection': forced,
@@ -352,6 +546,11 @@ class PPOInferenceService:
 
             det = self.deterministic if deterministic is None else bool(deterministic)
             steps = []
+            stage9_meta = None
+            next_planned_sig = None
+            next_planned_turn = None
+            cur_turn = int(((packet.get('observation') or {}).get('state') or {}).get('turn') or 0)
+            active_plan_sig = entry.planned_sig if (entry.planned_turn == cur_turn) else None
             for _ in range(MAX_SUBSTEPS):
                 encoded, feedback = session.prepare(packet)
                 if feedback.get('stop'):
@@ -374,6 +573,67 @@ class PPOInferenceService:
                 action_idx = int(actions[0])
                 value = float(values[0])
                 diag = details[0]
+
+                # Stage 9.1 closed-decklist cross-turn Gumbel search (0 hardcoded rules!)
+                if (use_stage9_search and senv is not None and searcher is not None
+                        and ((packet.get('observation') or {}).get('state') or {}).get('phase') == 'play'):
+                    batch = collate([encoded], self.device)
+                    dist_s, val_s = self.model(batch)
+                    prior_probs = dist_s.probs[0].detach().cpu().numpy()
+                    if self.value_eval_fn is not None:
+                        root_val = float(self.value_eval_fn(batch)[0].item())
+                    else:
+                        root_val = float(val_s[0].item())
+                    d_kind = (packet.get('decision') or {}).get('kind')
+                    req_seed = int((abs(hash(str(room_id))) + entry.step_counter * 4099 + len(steps) * 131 + 17) & 0xffffffff)
+                    sres = searcher.search_one(SearchRequest(
+                        game_id=f'web_{room_id}',
+                        packet=packet,
+                        encoded=encoded,
+                        prior_probs=prior_probs,
+                        root_value=root_val,
+                        search_env=senv,
+                        seed=req_seed,
+                        tracker_id=entry.tracker_id,
+                        session_history=session.history,
+                        controller=session.controller if d_kind == 'choice' else None,
+                        tx_root=entry.tx_root if d_kind == 'choice' else None,
+                        planned_action_sig=active_plan_sig if d_kind == 'action' else None,
+                    ))
+                    if sres.searched:
+                        action_idx = int(sres.action_index)
+                        value = float(sres.search_value)
+                        if sres.planned_next_action_sig:
+                            next_planned_sig = sres.planned_next_action_sig
+                            next_planned_turn = cur_turn
+                        stage9_meta = {
+                            'searched': True,
+                            'flippedTop1': bool(sres.flipped_top1),
+                            'decisionKind': sres.decision_kind,
+                            'koPromotion': bool(getattr(sres, 'ko_promotion', False)),
+                            'ply2Splits': int(getattr(sres, 'ply2_splits', 0)),
+                            'searchValue': round(float(sres.search_value), 4),
+                            'rootValue': round(float(sres.root_value), 4),
+                            'simSteps': int(sres.sim_steps),
+                            'failedBranches': int(sres.failed_branches),
+                            'valueNet': bool(self.value_eval_fn is not None),
+                        }
+                    else:
+                        action_idx = deterministic_argmax_probs(prior_probs, encoded.mask)
+                        if self.value_eval_fn is not None:
+                            value = float(root_val)
+                        if stage9_meta is None:
+                            stage9_meta = {
+                                'searched': False,
+                                'flippedTop1': False,
+                                'decisionKind': sres.decision_kind,
+                                'searchValue': round(float(root_val), 4),
+                                'rootValue': round(float(root_val), 4),
+                                'simSteps': 0,
+                                'failedBranches': 0,
+                                'valueNet': bool(self.value_eval_fn is not None),
+                            }
+
                 controller, token, selection, trace = session.begin_step(
                     packet, action_idx, diag, value, capture_trace=True
                 )
@@ -396,8 +656,15 @@ class PPOInferenceService:
                 # engine accepts the selection, or rollback()/record_external() if discarded/replaced.
                 session.history.record(packet, controller, token, selection, None)
                 session.controller = None
-                entry.pending = {'proposalId': proposal_id, 'snapshot': snapshot}
-                return {
+                next_tx = self._compute_next_tx_root(entry.tx_root, packet, selection) if use_stage9_search else None
+                entry.pending = {
+                    'proposalId': proposal_id,
+                    'snapshot': snapshot,
+                    'nextTxRoot': next_tx,
+                    'nextPlannedSig': next_planned_sig,
+                    'nextPlannedTurn': next_planned_turn,
+                }
+                out = {
                     'proposalId': proposal_id,
                     'selection': selection,
                     'automatic': False,
@@ -412,6 +679,9 @@ class PPOInferenceService:
                     'steps': steps,
                     'elapsedMs': round((time.perf_counter() - started) * 1000, 2),
                 }
+                if stage9_meta is not None:
+                    out['stage9Search'] = stage9_meta
+                return out
 
             raise RuntimeError(f'Exceeded maximum sequential sub-steps ({MAX_SUBSTEPS})')
         except Exception:
@@ -602,11 +872,17 @@ def serve(service, stdin=None, stdout=None):
                     req['catalog'],
                     checkpoint=req.get('checkpoint'),
                     deterministic=req.get('deterministic'),
+                    value_checkpoint=req.get('valueCheckpoint'),
                 )
             elif cmd == 'status':
                 result = service.status()
             elif cmd == 'open_room':
-                result = service.open_room(req['roomId'])
+                result = service.open_room(
+                    req['roomId'],
+                    search=bool(req.get('search', False)),
+                    seat=req.get('seat'),
+                    own_deck_list=req.get('ownDeckList'),
+                )
             elif cmd == 'close_room':
                 result = service.close_room(req['roomId'])
             elif cmd == 'commit':
@@ -629,6 +905,7 @@ def serve(service, stdin=None, stdout=None):
                     req['roomId'],
                     req['packet'],
                     deterministic=req.get('deterministic'),
+                    search=bool(req.get('search', False)),
                 )
             elif cmd == 'value_batch':
                 result = service.value_batch(
@@ -644,6 +921,7 @@ def serve(service, stdin=None, stdout=None):
                     resolve=bool(req.get('resolve', False)),
                 )
             elif cmd == 'shutdown':
+                service.close()
                 stream_out.write(json.dumps({'id': req_id, 'ok': True, 'result': {'shutdown': True}}, ensure_ascii=False) + '\n')
                 stream_out.flush()
                 return
@@ -663,17 +941,22 @@ def serve(service, stdin=None, stdout=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Read-only PPO inference worker for web AI battles')
     parser.add_argument('--checkpoint', type=Path, required=True, help='Path to trained PPO checkpoint (.pt)')
+    parser.add_argument('--value-checkpoint', type=Path, default=None, help='Optional Stage 9 standalone ValueNet (.pt)')
     parser.add_argument('--stochastic', action='store_true', help='Sample instead of deterministic argmax')
     parser.add_argument('--device', default='cpu', choices=['cpu', 'mps', 'cuda', 'auto'])
     parser.add_argument('--threads', type=int, default=1)
     args = parser.parse_args(argv)
     service = PPOInferenceService(
         args.checkpoint,
+        value_checkpoint_path=args.value_checkpoint,
         deterministic=not args.stochastic,
         device=resolve_device(args.device),
         threads=args.threads,
     )
-    serve(service)
+    try:
+        serve(service)
+    finally:
+        service.close()
 
 
 if __name__ == '__main__':

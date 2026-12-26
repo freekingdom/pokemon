@@ -5,6 +5,8 @@ from .architectures import ARCHITECTURES
 from .deck_variants import DECK_SPLITS
 from .encoding import DECK_IDS
 from .ppo import CANCEL_CREDIT_MODES
+
+EXTENDED_CANCEL_CREDIT_MODES = (*CANCEL_CREDIT_MODES, 'repeat_joint')
 from .self_play import parse_opponent_mix
 
 DEFAULT_CONFIG=Path(__file__).resolve().parents[1]/'configs'/'stage1.json'
@@ -76,8 +78,25 @@ def validate_config(c):
     if 'checkpoint_every' in c:
         if type(c['checkpoint_every']) is not int or not 1<=c['checkpoint_every']<=10000:
             raise ValueError('checkpoint_every must be an integer in [1, 10000]')
-    if 'cancel_credit_mode' in c and c['cancel_credit_mode'] not in CANCEL_CREDIT_MODES:
-        raise ValueError(f'cancel_credit_mode must be one of {CANCEL_CREDIT_MODES}')
+    if 'cancel_credit_mode' in c and c['cancel_credit_mode'] not in EXTENDED_CANCEL_CREDIT_MODES:
+        raise ValueError(f'cancel_credit_mode must be one of {EXTENDED_CANCEL_CREDIT_MODES}')
+    if 'critic_warmup_steps' in c and c['critic_warmup_steps'] is not None:
+        cw = c['critic_warmup_steps']
+        if type(cw) is not int or not 0 <= cw <= 10000000:
+            raise ValueError('critic_warmup_steps must be an integer in [0, 10000000]')
+    if 'critic_warmup_lr' in c and c['critic_warmup_lr'] is not None:
+        cwlr = c['critic_warmup_lr']
+        if type(cwlr) not in (int, float) or not 0 < cwlr <= 1:
+            raise ValueError('critic_warmup_lr must be in (0, 1]')
+    if 'anchor_kl_coef' in c and c['anchor_kl_coef'] is not None:
+        ak = c['anchor_kl_coef']
+        if type(ak) not in (int, float) or not 0 <= ak <= 10:
+            raise ValueError('anchor_kl_coef must be in [0, 10]')
+    if 'anchor_kl_mode' in c and c['anchor_kl_mode'] is not None:
+        if c['anchor_kl_mode'] not in ('reverse', 'forward'):
+            raise ValueError('anchor_kl_mode must be reverse or forward')
+    if 'cancel_zero_entropy' in c and type(c['cancel_zero_entropy']) is not bool:
+        raise ValueError('cancel_zero_entropy must be a boolean')
     if c['loop_stop_after']<=c['loop_review_after']:
         raise ValueError('loop_stop_after must exceed loop_review_after')
     for key in ('loop_penalty','loop_penalty_cap'):

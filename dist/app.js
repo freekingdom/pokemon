@@ -177,29 +177,36 @@ const PPO_SIGNATURES=new Set(PPO_DECK_IDS.map(id=>DECKS.find(d=>d.id===id)).filt
 const isPpoDeck=deck=>Boolean(deck&&PPO_SIGNATURES.has(deckSignature(deck.list)));
 const AI_ENGINE_OPTIONS=[
  {id:'ppo',label:'PPO 模型',tag:'限定祭典乐舞／赛富豪',desc:'使用本地训练的强化学习模型与分步选择策略。'},
+ {id:'ppo-search',label:'PPO + 暗表搜索',tag:'跨回合前瞻 · 零规则',desc:'不完全信息暗表采样与跨回合搜索，不写单卡规则，每步思考约 1–3 秒。'},
  {id:'qwen',label:'千问模型',tag:'支持全部卡组',desc:'连接本地千问大模型，支持所有标准个人卡组。'},
  {id:'fallback',label:'规则策略',tag:'内置即时规则',desc:'不依赖外部模型，使用内置战术规则即时应战。'},
 ];
+const isPpoChoice=engine=>engine==='ppo'||engine==='ppo-search';
 let aiEngine='ppo';
-try{const savedEngine=sessionStorage.getItem(AI_ENGINE_KEY);if(['ppo','qwen','fallback'].includes(savedEngine))aiEngine=savedEngine;}catch{}
-function setAIEngine(engine){if(!['ppo','qwen','fallback'].includes(engine))return;aiEngine=engine;try{sessionStorage.setItem(AI_ENGINE_KEY,engine);}catch{}}
-let aiHealth=null,aiHealthPending=false,aiRenderedPpoAllowAll=false;
+try{const savedEngine=sessionStorage.getItem(AI_ENGINE_KEY);if(['ppo','ppo-search','qwen','fallback'].includes(savedEngine))aiEngine=savedEngine;}catch{}
+function setAIEngine(engine){if(!['ppo','ppo-search','qwen','fallback'].includes(engine))return;aiEngine=engine;try{sessionStorage.setItem(AI_ENGINE_KEY,engine);}catch{}}
+let aiHealth=null,aiHealthPending=false,aiRenderedPpoAllowAll=false,aiRenderedPpoExpanded=false;
 function aiEngineStatus(engine=aiEngine){
  const fallbackInfo={available:true,label:'规则策略',message:'内置规则策略随时可用，无需加载外部模型。'};
  if(engine==='fallback')return aiHealth?.engines?.fallback||fallbackInfo;
  const info=aiHealth?.engines?.[engine]||(engine==='qwen'?aiHealth:null);
  if(info)return info;
- return {available:false,label:engine==='ppo'?'PPO 模型':'千问模型',message:engine==='ppo'?'正在检测本地 PPO 模型…':'正在检测本地千问模型…'};
+ const label=engine==='ppo'?'PPO 模型':engine==='ppo-search'?'PPO + 暗表搜索':'千问模型';
+ return {available:false,label,message:isPpoChoice(engine)?`正在检测本地 ${label}…`:'正在检测本地千问模型…'};
 }
 function ppoAllowsAllDecks(){
  const info=aiEngineStatus('ppo');
  return Boolean(info?.allowAllDecks);
 }
+function ppoSupportsExpandedCards(){
+ const info=aiEngineStatus('ppo');
+ return Boolean(info?.supportsExpandedCards);
+}
 function syncAIStatusUI(){
  const info=aiEngineStatus(aiEngine);
- if(screen==='ai'&&ppoAllowsAllDecks()!==aiRenderedPpoAllowAll){aiLanding(true);return;}
+ if(screen==='ai'&&(ppoAllowsAllDecks()!==aiRenderedPpoAllowAll||ppoSupportsExpandedCards()!==aiRenderedPpoExpanded)){aiLanding(true);return;}
  const title=$('#ai-model-title'),status=$('#ai-model-status');
- if(title)title.textContent=aiEngine==='ppo'?'PPO 强化学习陪练':aiEngine==='fallback'?'内置规则陪练':'千问陪练';
+ if(title)title.textContent=aiEngine==='ppo'?'PPO 强化学习陪练':aiEngine==='ppo-search'?'PPO 暗表搜索陪练':aiEngine==='fallback'?'内置规则陪练':'千问陪练';
  if(status){status.textContent=info.message||'';status.classList.toggle('connected',Boolean(info.available));}
 }
 async function checkAIStatus(refresh=false){
@@ -210,19 +217,26 @@ async function checkAIStatus(refresh=false){
 }
 function aiLanding(skipStatusCheck=false){
  screen='ai';syncHistory('ai');if(isMobileViewport()&&aiEngine==='qwen')aiEngine='ppo';const valid=collection.decks.filter(d=>validateDeck(d).valid),active=roomClient.saved('ai');
- const allowAll=ppoAllowsAllDecks();aiRenderedPpoAllowAll=allowAll;
- const ppoOnly=aiEngine==='ppo'&&!allowAll,eligible=ppoOnly?valid.filter(isPpoDeck):valid;
+ const allowAll=ppoAllowsAllDecks(),allowExpanded=ppoSupportsExpandedCards();aiRenderedPpoAllowAll=allowAll;aiRenderedPpoExpanded=allowExpanded;
+ const ppoOnly=isPpoChoice(aiEngine)&&!allowAll,eligible=ppoOnly?valid.filter(isPpoDeck):valid;
  const pickDefault=(preferred,otherIndex)=>{
   if(eligible.some(d=>d.id===preferred))return preferred;
   return eligible[otherIndex]?.id||eligible[0]?.id||'';
  };
  const humanSelected=pickDefault(collection.selected[0],0);
  const botSelected=pickDefault(collection.selected[1],eligible.length>1?1:0);
- const picker=(id,selected)=>`<select id="${id}">${valid.map(d=>{const ok=!ppoOnly||isPpoDeck(d);return `<option value="${esc(d.id)}" ${d.id===selected?'selected':''} ${ok?'':'disabled'}>${esc(d.name)}${aiEngine==='ppo'&&!isStage6Deck(d)?'（含新增卡牌）':''}${ok?'':'（PPO 暂不支持）'}</option>`;}).join('')}</select>`;
+ const picker=(id,selected)=>`<select id="${id}">${valid.map(d=>{const ok=!ppoOnly||isPpoDeck(d);return `<option value="${esc(d.id)}" ${d.id===selected?'selected':''} ${ok?'':'disabled'}>${esc(d.name)}${isPpoChoice(aiEngine)&&!allowExpanded&&!isStage6Deck(d)?'（含新增卡牌）':''}${ok?'':'（PPO 暂不支持）'}</option>`;}).join('')}</select>`;
  const info=aiEngineStatus(aiEngine),canStart=eligible.length>0&&(!ppoOnly||Boolean(humanSelected&&botSelected));
- const engineCardTitle=aiEngine==='ppo'?'PPO 强化学习陪练':aiEngine==='fallback'?'内置规则陪练':'千问陪练';
- const engineOptions=AI_ENGINE_OPTIONS.map(opt=>opt.id==='ppo'&&allowAll?{...opt,tag:'支持全部卡组',desc:'使用本地多卡组强化学习模型，支持全部合法 60 张卡组。'}:opt);
- app.innerHTML=header()+`<main class="landing ai-page"><section class="intro"><div><div class="eyebrow">AI BATTLE · YOUR NEXT CHALLENGE</div><h1>与 AI 来一场对战</h1><p>选好策略引擎与双方卡组，按照自己的节奏练习。<br>AI 会独立完成出牌、检索和分步目标选择。</p></div><span class="mode-label">人机对战 · 独立手牌</span></section><section class="ai-engine-picker" aria-label="AI 策略选择"><div class="eyebrow">AI ENGINE · 策略选择</div><div class="ai-engine-grid">${engineOptions.map(opt=>`<button type="button" class="ai-engine-option ${aiEngine===opt.id?'active':''}" data-cmd="selectAIEngine" data-engine="${opt.id}" aria-pressed="${aiEngine===opt.id}"><strong>${esc(opt.label)}</strong><span class="ai-engine-tag">${esc(opt.tag)}</span><small>${esc(opt.desc)}</small></button>`).join('')}</div></section><section class="ai-speed-picker" aria-label="AI 出牌速度"><div class="eyebrow">AI PACE · 出牌节奏</div><div class="ai-speed-grid">${AI_SPEED_OPTIONS.map(opt=>`<button type="button" class="ai-speed-option ${aiSpeed===opt.id?'active':''}" data-cmd="selectAISpeed" data-speed="${opt.id}" aria-pressed="${aiSpeed===opt.id}"><strong>${esc(opt.label)}</strong><small>${esc(opt.desc)}</small></button>`).join('')}</div></section><section class="ai-model-card"><div class="ai-emblem" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">${navIcons.ai}</svg></div><div><h2 id="ai-model-title">${esc(engineCardTitle)}</h2><p id="ai-model-status" role="status" class="${info.available?'connected':''}">${esc(info.message||'')}</p></div><button class="quiet small" data-cmd="aiStatus">重新检测</button></section>${ppoOnly?'<p class="ai-deck-limit-note">当前 PPO 模型仅支持「祭典乐舞」与「赛富豪」两套标准卡组（卡表须与预设一致）；如需其他卡组，请切换到「千问模型」或「规则策略」。</p>':''}<div class="room-seats ai-deck-seats"><section class="room-seat mine"><div class="eyebrow">YOU · 你的一方</div><h2>我的卡组</h2><p>亲自操作自己的手牌与场面。</p><label for="ai-human-deck">选择使用的卡组</label>${picker('ai-human-deck',humanSelected)}</section><section class="room-seat"><div class="eyebrow">AI · 你的对手</div><h2>给 AI 选择卡组</h2><p>尝试不同对手，也可以用同一副卡组切磋。</p><label for="ai-bot-deck">选择 AI 使用的卡组</label>${picker('ai-bot-deck',botSelected)}</section></div>${valid.length?(ppoOnly&&!eligible.length?'<p class="deck-home-error">你的「我的卡组」中还没有标准卡表的「祭典乐舞」或「赛富豪」。请先从「卡牌商场 → 预组卡」添加，或切换到千问／规则策略。</p>':''):'<p class="deck-home-error">暂无可对战的个人卡组。请先到「我的卡组」补齐60张，或从预组卡添加。</p>'}<section class="start-box"><div><h3>${active?'你还有一局未结束的人机对战':'准备好，就开始吧'}</h3><p>${active?'请先返回原对局，结束或取消后再开始。':aiEngine==='ppo'?(allowAll?'双方卡组均来自你的「我的卡组」，支持全部预组与合法自定义 60 张卡组。若模型异常或超时，会自动回退至规则策略并记录原因。':'双方均使用「祭典乐舞」或「赛富豪」卡组。若模型异常或超时，会自动回退至规则策略并记录原因。'):aiEngine==='fallback'?'双方卡组均来自你的「我的卡组」，由内置规则策略直接应战。':'双方卡组均来自你的「我的卡组」。模型暂不可用时，AI 会使用规则策略继续。'}</p></div><div>${active?'<button class="primary" data-cmd="restoreRoom" data-mode="ai">继续人机对战</button>':`<button class="primary" data-cmd="startAI" ${canStart?'':'disabled'}>开始人机对战</button>`}</div></section><p class="room-hint">AI 只能看到规则允许的信息。返回大厅会暂停人机对战，重启服务会清空对局。</p></main>`;
+ const engineCardTitle=aiEngine==='ppo'?'PPO 强化学习陪练':aiEngine==='ppo-search'?'PPO 暗表搜索陪练':aiEngine==='fallback'?'内置规则陪练':'千问陪练';
+ const engineOptions=AI_ENGINE_OPTIONS.map(opt=>{
+  if(opt.id==='ppo'&&allowAll)return {...opt,tag:allowExpanded?'支持全部卡牌与卡组':'支持全部卡组',desc:allowExpanded?'使用本地全卡池强化学习模型，支持全部卡牌与合法 60 张卡组。':'使用本地多卡组强化学习模型，支持全部合法 60 张卡组。'};
+  if(opt.id==='ppo-search'){
+   const s9Info=aiEngineStatus('ppo-search');
+   return {...opt,tag:s9Info?.stage9ValueNetLoaded?'跨回合暗表搜索 · ValueNet':'跨回合前瞻 · 零规则'};
+  }
+  return opt;
+ });
+ app.innerHTML=header()+`<main class="landing ai-page"><section class="intro"><div><div class="eyebrow">AI BATTLE · YOUR NEXT CHALLENGE</div><h1>与 AI 来一场对战</h1><p>选好策略引擎与双方卡组，按照自己的节奏练习。<br>AI 会独立完成出牌、检索和分步目标选择。</p></div><span class="mode-label">人机对战 · 独立手牌</span></section><section class="ai-engine-picker" aria-label="AI 策略选择"><div class="eyebrow">AI ENGINE · 策略选择</div><div class="ai-engine-grid">${engineOptions.map(opt=>`<button type="button" class="ai-engine-option ${aiEngine===opt.id?'active':''}" data-cmd="selectAIEngine" data-engine="${opt.id}" aria-pressed="${aiEngine===opt.id}"><strong>${esc(opt.label)}</strong><span class="ai-engine-tag">${esc(opt.tag)}</span><small>${esc(opt.desc)}</small></button>`).join('')}</div></section><section class="ai-speed-picker" aria-label="AI 出牌速度"><div class="eyebrow">AI PACE · 出牌节奏</div><div class="ai-speed-grid">${AI_SPEED_OPTIONS.map(opt=>`<button type="button" class="ai-speed-option ${aiSpeed===opt.id?'active':''}" data-cmd="selectAISpeed" data-speed="${opt.id}" aria-pressed="${aiSpeed===opt.id}"><strong>${esc(opt.label)}</strong><small>${esc(opt.desc)}</small></button>`).join('')}</div></section><section class="ai-model-card"><div class="ai-emblem" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">${navIcons.ai}</svg></div><div><h2 id="ai-model-title">${esc(engineCardTitle)}</h2><p id="ai-model-status" role="status" class="${info.available?'connected':''}">${esc(info.message||'')}</p></div><button class="quiet small" data-cmd="aiStatus">重新检测</button></section>${ppoOnly?'<p class="ai-deck-limit-note">当前 PPO 模型仅支持「祭典乐舞」与「赛富豪」两套标准卡组（卡表须与预设一致）；如需其他卡组，请切换到「千问模型」或「规则策略」。</p>':''}<div class="room-seats ai-deck-seats"><section class="room-seat mine"><div class="eyebrow">YOU · 你的一方</div><h2>我的卡组</h2><p>亲自操作自己的手牌与场面。</p><label for="ai-human-deck">选择使用的卡组</label>${picker('ai-human-deck',humanSelected)}</section><section class="room-seat"><div class="eyebrow">AI · 你的对手</div><h2>给 AI 选择卡组</h2><p>尝试不同对手，也可以用同一副卡组切磋。</p><label for="ai-bot-deck">选择 AI 使用的卡组</label>${picker('ai-bot-deck',botSelected)}</section></div>${valid.length?(ppoOnly&&!eligible.length?'<p class="deck-home-error">你的「我的卡组」中还没有标准卡表的「祭典乐舞」或「赛富豪」。请先从「卡牌商场 → 预组卡」添加，或切换到千问／规则策略。</p>':''):'<p class="deck-home-error">暂无可对战的个人卡组。请先到「我的卡组」补齐60张，或从预组卡添加。</p>'}<section class="start-box"><div><h3>${active?'你还有一局未结束的人机对战':'准备好，就开始吧'}</h3><p>${active?'请先返回原对局，结束或取消后再开始。':aiEngine==='ppo-search'?'双方卡组均来自你的「我的卡组」。AI 仅基于公开可见信息与合法查奖进行暗表前瞻推演，不写单卡规则；关键步思考约 1–3 秒。':aiEngine==='ppo'?(allowAll?'双方卡组均来自你的「我的卡组」，支持全部预组与合法自定义 60 张卡组。若模型异常或超时，会自动回退至规则策略并记录原因。':'双方均使用「祭典乐舞」或「赛富豪」卡组。若模型异常或超时，会自动回退至规则策略并记录原因。'):aiEngine==='fallback'?'双方卡组均来自你的「我的卡组」，由内置规则策略直接应战。':'双方卡组均来自你的「我的卡组」。模型暂不可用时，AI 会使用规则策略继续。'}</p></div><div>${active?'<button class="primary" data-cmd="restoreRoom" data-mode="ai">继续人机对战</button>':`<button class="primary" data-cmd="startAI" ${canStart?'':'disabled'}>开始人机对战</button>`}</div></section><p class="room-hint">AI 只能看到规则允许的信息。返回大厅会暂停人机对战，重启服务会清空对局。</p></main>`;
  if(!skipStatusCheck)checkAIStatus();
 }
 function aiLobby(){
@@ -233,7 +247,7 @@ function aiLobby(){
 function hubLanding(){
  screen='hub';syncHistory('hub');
  const multi=roomClient.saved('multiplayer'),ai=roomClient.saved('ai');
- const engine={ppo:'PPO',qwen:'千问',fallback:'规则策略'}[ai?.aiEngine]||'AI';
+ const engine={ppo:'PPO','ppo-search':'PPO·搜索',qwen:'千问',fallback:'规则策略'}[ai?.aiEngine]||'AI';
  const progress=saved?.phase==='setup'?'准备阶段':'第 '+saved?.turn+' 回合';
  const tile=(mode,title,description,resume,cmd='restoreRoom')=>`<div class="hub-mode${resume?' active':''}">
   <button class="hub-card ${mode==='ai'?'featured':''}" data-cmd="${mode}">
@@ -453,7 +467,7 @@ async function handle(el){if(!currentUser)return;const cmd=el.dataset.cmd;
  }
  if(cmd==='startAI'){
   if(roomSending)return;const deckId=$('#ai-human-deck')?.value,aiDeckId=$('#ai-bot-deck')?.value;roomSending=true;el.disabled=true;
-  try{await refreshCollection();if(aiEngine==='ppo'&&[deckId,aiDeckId].some(id=>!isStage6Deck(collection.decks.find(d=>d.id===id)))){toast(PPO_NEW_CARDS_MESSAGE);return;}if(!await roomClient.createAI(deckId,aiDeckId,aiEngine,aiSpeed))return;online={...roomClient.credentials};roomView=null;game=new Game();roomLobby();}catch(e){if(e.status===401)await authUI.signedOut(e.message);else toast(e.message);}finally{roomSending=false;el.disabled=false;}return;
+  try{await refreshCollection();if(isPpoChoice(aiEngine)&&!ppoSupportsExpandedCards()&&[deckId,aiDeckId].some(id=>!isStage6Deck(collection.decks.find(d=>d.id===id)))){toast(PPO_NEW_CARDS_MESSAGE);return;}if(!await roomClient.createAI(deckId,aiDeckId,aiEngine,aiSpeed))return;online={...roomClient.credentials};roomView=null;game=new Game();roomLobby();}catch(e){if(e.status===401)await authUI.signedOut(e.message);else toast(e.message);}finally{roomSending=false;el.disabled=false;}return;
  }
  if(cmd==='createRoom'||cmd==='joinRoom'||cmd==='restoreRoom'){
   if(roomSending)return;

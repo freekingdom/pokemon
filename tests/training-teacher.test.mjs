@@ -3363,3 +3363,163 @@ test('Engine Regression #6-#8: Magneton Overvolt plan-execution sync, Vaporeon e
  assert.equal(gVapBand.s.phase, 'finished', 'Aquamarine must KO Rigid Band Blissey ex and win');
  assert.equal(gVapBand.s.winner, 0, 'Player 0 must win with Aquamarine');
 });
+
+test('Stage 7.3 Five-Point Tactical Upgrades: Joltik prize-route switch, Gardevoir Embrace retreat/prep, Eevee double-Noctowl & Crispin', async () => {
+ const runTeacherAct = async (g, seat, action) => {
+  const selections = [];
+  const cardKey = action.type === 'play' ? g.p(seat).hand.find(c => c.id === action.id)?.key : null;
+  await g.act(action, async spec => {
+   const ctx = {action, cardId: action.type === 'play' ? action.id : null, cardKey, selections: structuredClone(selections)};
+   const ids = teacherAnswer(g, spec.owner ?? seat, spec, ctx);
+   const chosen = spec.options.filter(o => ids.includes(o.id));
+   selections.push({
+    title: spec.title || '',
+    cards: chosen.filter(o => o.card?.key).map(o => o.card.key),
+    targets: chosen.filter(o => o.mon).map(o => ({id: o.mon.id})),
+   });
+   return ids;
+  });
+ };
+ // 1) Joltik Box: post-charge switch chooses Iron Hands ex (+1 extra prize on 80 HP Dipplin = 2 prizes!) over Miraidon ex (1 prize)!
+ const stJoltSwitch = makeState({
+  turn: 4,
+  current: 0,
+  p0: {
+   deckId: 'preset-joltik',
+   active: makeMon('0-jk', ['joltik']),
+   bench: [
+    makeMon('0-lt', ['latias']), // free retreat!
+    makeMon('0-mr', ['miraidon'], {energies: ['lightning', 'lightning', 'grass']}),
+    makeMon('0-ih', ['ironHands'], {energies: ['lightning', 'lightning', 'grass', 'grass']}),
+   ],
+   deck: [{key: 'nest', id: 'd1'}],
+   prizeCount: 2,
+  },
+  p1: {
+   deckId: 'preset-festival',
+   active: makeMon('1-dp', ['applinGrass', 'dipplin']), // 80 HP -> Iron Hands Amp takes 2 prizes and WINS immediately!
+   bench: [makeMon('1-ap', ['applinGrass'])],
+   prizeCount: 4,
+  },
+ });
+ const gJoltSwitch = new Game(stJoltSwitch);
+ const legalJolt = legalActions({game: gJoltSwitch, busy: false, phase: 'battle'}, 0);
+ const firstAct = rankTeacherActions(gJoltSwitch, 0, legalJolt)[0].action;
+ assert.equal(firstAct.type, 'retreat', 'Joltik must free-retreat into game-winning Iron Hands ex');
+ await runTeacherAct(gJoltSwitch, 0, firstAct);
+ assert.equal(gJoltSwitch.p(0).active.stack.at(-1).key, 'ironHands', 'Must promote Iron Hands ex (2-prize Amp win) over Miraidon ex (1-prize)');
+
+ // 2) Gardevoir: trapped 0-energy active Kirlia (1 retreat) + Gardevoir ex + Scream Tail on bench + 4 discard Psychics
+ //    -> Psychic Embrace must unlock retreat onto Kirlia so Scream Tail can attack!
+ const stGardRet = makeState({
+  turn: 6,
+  current: 0,
+  p0: {
+   deckId: 'preset-gardevoir',
+   active: makeMon('0-kr', ['ralts', 'kirlia']), // 0 energy, 1 retreat cost!
+   bench: [
+    makeMon('0-gd', ['ralts', 'gardevoir']),
+    makeMon('0-st', ['screamTail'], {tool: 'braveryCharm'}),
+   ],
+   discard: [
+    {key: 'psychic', id: 'dp1'},
+    {key: 'psychic', id: 'dp2'},
+    {key: 'psychic', id: 'dp3'},
+    {key: 'psychic', id: 'dp4'},
+   ],
+   flags: {energy: true},
+   deck: [{key: 'nest', id: 'd1'}],
+   prizeCount: 2,
+  },
+  p1: {
+   deckId: 'preset-dragapult',
+   active: makeMon('1-dk', ['dreepy', 'drakloak']), // 90 HP -> Scream Tail with 3 Embraces (60 dmg -> 120!) KOs!
+   bench: [makeMon('1-dr', ['dreepy'])],
+   prizeCount: 4,
+  },
+ });
+ const gGardRet = new Game(stGardRet);
+ const rGardRet = rankTeacherActions(gGardRet, 0, [
+  {type: 'end'},
+  {type: 'ability', id: '0-gd'},
+ ]);
+ assert.equal(rGardRet[0].action.type, 'ability', 'Gardevoir must use Psychic Embrace when active Kirlia needs retreat energy for bench Scream Tail');
+
+ // 3) Eevee Box Double Noctowl Jewel Search: must NOT pick 2 conflicting Supporters (Crispin + Boss) when only 1 Supporter
+ //    can be played this turn — must pair Crispin + Switch/Sparkling Crystal for same-turn attack!
+ const stJewel = makeState({
+  turn: 4,
+  current: 0,
+  p0: {
+   deckId: 'preset-eevee-box',
+   active: makeMon('0-fr', ['fanRotom95']), // cannot attack
+   bench: [
+    makeMon('0-fl', ['eevee', 'flareon'], {energies: ['fire']}), // needs 1-2 energy + switch/crystal!
+    makeMon('0-nc', ['hoothoot', 'noctowl']),
+   ],
+   hand: [{key: 'nest', id: 'h-n'}],
+   deck: [
+    {key: 'crispin', id: 'dk-cr'},
+    {key: 'boss', id: 'dk-bs'},
+    {key: 'iono', id: 'dk-io'},
+    {key: 'switch', id: 'dk-sw'},
+    {key: 'sparklingCrystal', id: 'dk-sc'},
+    {key: 'water', id: 'dk-w'},
+    {key: 'lightning', id: 'dk-l'},
+   ],
+   prizeCount: 4,
+  },
+  p1: {
+   deckId: 'preset-fire',
+   active: makeMon('1-ch', ['charmander', 'charizard']),
+   bench: [makeMon('1-pg', ['pidgey2'])],
+   prizeCount: 4,
+  },
+ });
+ const gJewel = new Game(stJewel);
+ const jewelSpec = {
+  title: '宝石探寻：选择最多2张训练家卡',
+  min: 0,
+  max: 2,
+  options: gJewel.p(0).deck.filter(c => ['crispin', 'boss', 'iono', 'switch', 'sparklingCrystal'].includes(c.key)).map((c, i) => ({id: `o${i}`, card: c})),
+ };
+ const jewelPickedIds = teacherAnswer(gJewel, 0, jewelSpec, {action: {type: 'ability', id: '0-nc'}});
+ const jewelPickedKeys = jewelPickedIds.map(id => jewelSpec.options.find(o => o.id === id).card.key);
+ assert.ok(jewelPickedKeys.includes('crispin'), `Jewel Search must pick Crispin; got ${jewelPickedKeys}`);
+ const supporterCount = jewelPickedKeys.filter(k => ['crispin', 'boss', 'iono'].includes(k)).length;
+ assert.equal(supporterCount, 1, `Jewel Search must not pick 2 conflicting Supporters; got ${jewelPickedKeys}`);
+
+ // 4) Crispin (赤松) Step 3 when manual energy is ALREADY spent (p.flags.energy = true):
+ //    Flareon ex has Fire+Water and needs Lightning for Carnelian (280 KO)! Picked [Grass, Lightning]:
+ //    MUST pick Grass to go to HAND so Lightning attaches to BOARD for free!
+ const stCrispin = makeState({
+  turn: 4,
+  current: 0,
+  p0: {
+   deckId: 'preset-eevee-box',
+   active: makeMon('0-fl', ['eevee', 'flareon'], {energies: ['fire', 'water']}), // needs Lightning for 280 Carnelian!
+   bench: [makeMon('0-nc', ['hoothoot', 'noctowl'])],
+   flags: {energy: true},
+   deck: [{key: 'nest', id: 'd1'}],
+   prizeCount: 2,
+  },
+  p1: {
+   deckId: 'preset-gholdengo',
+   active: makeMon('1-gh', ['gimmighoul', 'gholdengo']), // 260 HP -> 280 OHKO & WIN!
+   bench: [makeMon('1-gm', ['gimmighoul'])],
+   prizeCount: 4,
+  },
+ });
+ const gCrispin = new Game(stCrispin);
+ const crispinHandSpec = {
+  title: '赤松：选择1张能量加入手牌',
+  min: 1,
+  max: 1,
+  options: [
+   {id: 'o0', card: {key: 'grass', id: 'c-g'}},
+   {id: 'o1', card: {key: 'lightning', id: 'c-l'}},
+  ],
+ };
+ const crispinHandPick = teacherAnswer(gCrispin, 0, crispinHandSpec, {cardKey: 'crispin'});
+ assert.deepEqual(crispinHandPick, ['o0'], 'Crispin must put Grass in hand so Lightning attaches to Flareon ex for free 280 KO!');
+});

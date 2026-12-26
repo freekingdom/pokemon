@@ -32,6 +32,18 @@ class GuardedCollector(SelfPlayCollector):
         slot['session'] = GuardedAuditSession(self.encoder, self.config)
         return slot
 
+    def collect(self, target_steps, *, evaluation_games=None):
+        mode = self.config.get('cancel_credit_mode', 'joint')
+        if mode != 'repeat_joint' or evaluation_games is not None:
+            return super().collect(target_steps, evaluation_games=evaluation_games)
+        self.config['cancel_credit_mode'] = 'cancel_only'
+        try:
+            settled, episodes = super().collect(target_steps, evaluation_games=evaluation_games)
+        finally:
+            self.config['cancel_credit_mode'] = mode
+        cancel_guard.apply_repeat_joint_cancel_credit(settled)
+        return settled, episodes
+
 
 def guard_summary(rows):
     guards = [row['cancelGuard'] for row in rows]

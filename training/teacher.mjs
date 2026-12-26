@@ -1010,37 +1010,75 @@ function teacherAttachmentValue(g,seat,m,energy,evoIndex,{fromHand=true,selfDama
 
  // Self-damage scaling attackers (Scream Tail / Drifloon) with Psychic Embrace (selfDamage > 0):
  // Each Embrace adds +20 self-damage -> +40 (Scream Tail) or +60 (Drifloon) attack damage!
- if(selfDamage>0&&isSelfDamageScaler(top(m))){
+ // Also accounts for: (1) Embrace-funded retreat out of a trapped Psychic starter,
+ // (2) Munkidori Adrena-Brain (+30 heal & +30 opponent dmg reach), and (3) safe backup bench attacker prep!
+ if(selfDamage>0){
   const opp=g.p(1-seat);
   const availPsychic=p.discard.filter(c=>def(c).basic&&def(c).energy==='P').length;
-  const maxSafeEmbraces=Math.min(availPsychic,Math.floor((g.maxHP(m)-m.damage-10)/selfDamage));
-  const canSwitch=isActive||canSwitchToBenchNow(g,seat,m);
-  if(maxSafeEmbraces>0&&canSwitch&&opp.active){
-   // Simulate full safe embrace stack to see the true attack ceiling reachable THIS turn!
-   const fullSim=cloneGame(g,seat),fullMon=fullSim.mon(m.id,seat);
-   if(fullMon){
-    for(let k=0;k<maxSafeEmbraces;k++){
-     fullMon.energies.push(structuredClone(energy));
-     fullMon.damage+=selfDamage;
+  const activeRetreatCost=p.active?g.retreatCost(p.active):0;
+  const activeRetreatNeed=p.active?Math.max(0,activeRetreatCost-g.energyCount(p.active)):0;
+  const canEmbraceRetreat=Boolean(
+   p.active&&!p.flags.retreated&&activeRetreatNeed>0&&top(p.active).type==='P'
+   &&p.active.damage+selfDamage*activeRetreatNeed<g.maxHP(p.active)
+   &&availPsychic>=activeRetreatNeed
+  );
+  // 1) Embrace onto a trapped Psychic Active to pay retreat into a ready or Embrace-powered bench attacker!
+  if(isActive&&canEmbraceRetreat&&threatBefore<100){
+   const remPsychic=availPsychic-activeRetreatNeed;
+   const benchHasAttacker=p.bench.some(b=>{
+    if(teacherAttackThreat(g,seat,b)>threatBefore+40)return true;
+    if(remPsychic>=1&&top(b).type==='P'){
+     const bGap=bestEnergyGap(g,b);
+     if(bGap>0&&bGap<=remPsychic&&b.damage+selfDamage*bGap<g.maxHP(b))return true;
+     if(isSelfDamageScaler(top(b))&&remPsychic>=2&&b.damage+selfDamage*2<g.maxHP(b))return true;
     }
-    const fullThreat=teacherAttackThreat(fullSim,seat,fullMon);
-    const activeThreat=p.active?teacherAttackThreat(g,seat,p.active):0;
-    const isScream=top(m).attacks?.some(a=>a.effect==='scream');
-    // Check if current damage ALREADY achieves the best reachable KO (avoid needless extra self-damage!).
-    const curPlanView=planningView(g,seat,m);
-    const curAtk=activeAttackInfo(curPlanView,seat);
-    const fullPlanView=planningView(fullSim,seat,fullMon);
-    const fullAtk=activeAttackInfo(fullPlanView,seat);
-    const alreadyMaxKO=gapBefore===0&&curAtk.useful&&curAtk.ko
-     &&(curAtk.gameWinning||curAtk.guaranteedPrizes>=fullAtk.guaranteedPrizes)
-     &&(!isScream||!inPlay(opp).some(t=>{
-      const rem=Math.max(0,g.maxHP(t)-t.damage);
-      return rem>curAtk.bestDamage&&rem<=fullAtk.bestDamage&&(top(t).ex||ACTIVE_ENGINE_ABILITIES.has(top(t).ability?.effect));
-     }));
-    if(alreadyMaxKO)return -30;
-    if(fullThreat>threatBefore+20&&(isActive||fullThreat>activeThreat+25||fullAtk.ko)){
-     return (isActive?265:235)+Math.min(80,fullThreat/6);
+    return false;
+   });
+   if(benchHasAttacker)return 215;
+  }
+
+  if(isSelfDamageScaler(top(m))){
+   const availForMon=isActive?availPsychic:(canSwitchToBenchNow(g,seat,m)?availPsychic:Math.max(0,availPsychic-activeRetreatNeed));
+   const hasUnusedAdrena=inPlay(p).some(x=>g.abilityEffect(x)==='adrena'&&x.used!==g.s.turn&&g.provides(x,'D'));
+   const adrenaHealBonus=hasUnusedAdrena?30:0;
+   const maxSafeEmbraces=Math.min(availForMon,Math.floor((g.maxHP(m)-m.damage+adrenaHealBonus-10)/selfDamage));
+   const canSwitch=isActive||canSwitchToBenchNow(g,seat,m)||canEmbraceRetreat;
+   if(maxSafeEmbraces>0&&canSwitch&&opp.active){
+    const fullSim=cloneGame(g,seat),fullMon=fullSim.mon(m.id,seat);
+    if(fullMon){
+     const safeNow=Math.min(availForMon,Math.floor((g.maxHP(m)-m.damage-10)/selfDamage));
+     for(let k=0;k<safeNow;k++){
+      fullMon.energies.push(structuredClone(energy));
+      fullMon.damage+=selfDamage;
+     }
+     const fullThreat=teacherAttackThreat(fullSim,seat,fullMon)+(hasUnusedAdrena?30:0);
+     const activeThreat=p.active?teacherAttackThreat(g,seat,p.active):0;
+     const isScream=top(m).attacks?.some(a=>a.effect==='scream');
+     const curPlanView=planningView(g,seat,m);
+     const curAtk=activeAttackInfo(curPlanView,seat);
+     const fullPlanView=planningView(fullSim,seat,fullMon);
+     const fullAtk=activeAttackInfo(fullPlanView,seat);
+     const adrenaReachesKO=hasUnusedAdrena&&!curAtk.ko&&fullAtk.bestDamage+30>=Math.max(0,g.maxHP(opp.active)-opp.active.damage);
+     const alreadyMaxKO=gapBefore===0&&curAtk.useful&&curAtk.ko&&!adrenaReachesKO
+      &&(curAtk.gameWinning||curAtk.guaranteedPrizes>=fullAtk.guaranteedPrizes)
+      &&(!isScream||!inPlay(opp).some(t=>{
+       const rem=Math.max(0,g.maxHP(t)-t.damage);
+       return rem>curAtk.bestDamage&&rem<=fullAtk.bestDamage+adrenaHealBonus&&(top(t).ex||ACTIVE_ENGINE_ABILITIES.has(top(t).ability?.effect));
+      }));
+     if(alreadyMaxKO)return -30;
+     if((fullThreat>threatBefore+20||adrenaReachesKO)&&(isActive||fullThreat>activeThreat+25||fullAtk.ko||adrenaReachesKO)){
+      return (isActive?265:235)+Math.min(80,fullThreat/6)+(adrenaReachesKO?40:0);
+     }
     }
+   }
+  }
+
+  // 2) Safe backup bench Psychic attacker prep (e.g. Gardevoir ex, Jellicent ex, Lillie's Clefairy, Munkidori)
+  // when we have surplus discard Psychics (>= 2), safe HP headroom, and it brings the attacker within <= 1 energy of attacking!
+  if(!isActive&&!isSelfDamageScaler(top(m))&&gapBefore>0&&gapAfter<gapBefore&&gapAfter<=1&&availPsychic>=2&&m.damage+selfDamage<=g.maxHP(m)-60){
+   const isRealPsychicAttacker=(top(m).attacks||[]).some(a=>(a.damage||0)>=100||STRONG_ATTACK_EFFECTS.has(a.effect));
+   if(isRealPsychicAttacker){
+    return 145+Math.min(45,matchupBonus*0.4)+(gapAfter===0?35:0);
    }
   }
  }
@@ -1254,11 +1292,12 @@ function opponentTargetValue(g,seat,m){
  }
  const atk=activeAttackInfo(targetView,seat);
  const canKO=atk.useful&&atk.ko;
- const winsGame=canKO&&p.prizes.length<=prizeVal;
- if(winsGame)return 5000+prizeVal*100;
+ const effPrizes=canKO?Math.max(prizeVal,atk.guaranteedPrizes||prizeVal):prizeVal;
+ const winsGame=canKO&&(atk.gameWinning||p.prizes.length<=effPrizes);
+ if(winsGame)return 5000+effPrizes*100;
 
  let score=0;
- if(canKO)score+=600*prizeVal;
+ if(canKO)score+=600*effPrizes;
  else if(prizeVal>=2)score+=140;
 
  // Engine / utility ability value (universal across all decks).
@@ -1300,11 +1339,16 @@ function promoteTargetValue(g,seat,m,evoIndex){
 
  // Check if m can unlock an attack via an energy already in hand (respecting real play legality, e.g. aceCancel).
  const oppActive=opp.active,oppActivePrizes=oppActive&&top(oppActive).ex?2:1;
+ const promotedAtk=oppActive?activeAttackInfo(promotedEval,seat):{useful:false,ko:false,gameWinning:false,guaranteedPrizes:0};
  const unlockFromHand=Boolean(oppActive)&&!evalP.flags.energy&&evalP.hand.some(card=>def(card).kind==='energy'&&allowed(promotedEval,{type:'play',id:card.id})&&teacherAttachmentValue(promotedEval,seat,promotedEval.p(seat).active,card,evoIndex)>=220);
  const effectiveThreat=threat>0?threat:unlockFromHand?260:0;
 
- // Immediate game-winning attacker on our turn always wins.
+ // Immediate game-winning or extra-prize KO attacker (e.g. Iron Hands Amp +1 prize) on our turn wins!
+ if(isMyTurn&&promotedAtk.useful&&promotedAtk.gameWinning)return 4200+promotedAtk.guaranteedPrizes*200+effectiveThreat;
  if(isMyTurn&&effectiveThreat>=500&&p.prizes.length<=oppActivePrizes)return 4000+effectiveThreat;
+ if(isMyTurn&&promotedAtk.useful&&promotedAtk.ko&&promotedAtk.guaranteedPrizes>oppActivePrizes){
+  return 2600+promotedAtk.guaranteedPrizes*300+effectiveThreat;
+ }
 
  // Next-turn evolution lookahead when promoting after opponent KO (!isMyTurn):
  // strictly separate KNOWN in-hand resources (evolution + energy already in hand) from possible deck evolutions.
@@ -1408,8 +1452,10 @@ function searchCardValue(g,seat,card,evoIndex,pickedKeys=new Set(),opts={}){
    // Jewel Search (Noctowl): huge priority when Tera is already on board OR Turn-1 Fan Call prep;
    // on Turn 2+ WITHOUT a Tera Pokemon on board, do NOT fetch Noctowl over an actual Tera/attacker!
    const jewelAdj=isJewel?(hasTeraOnBoard?65:p.turns<=1?55:-110):0;
-   if(canEvoNow&&!alreadyInHand)return 240+(isEngine?60:0)+(isStrongAttacker?50:0)+jewelAdj+mBonus*0.5;
-   if(hasPreInPlay&&!alreadyInHand)return 170+(isEngine?40:0)+(isStrongAttacker?35:0)+jewelAdj+mBonus*0.4;
+   // Prioritize missing core Stage-2 engine (e.g. Gardevoir ex when Kirlia/Ralts is in play without Gardevoir ex yet).
+   const missingCoreEngine=isEngine&&!boardNames.has(c.name)?45:0;
+   if(canEvoNow&&!alreadyInHand)return 240+(isEngine?60:0)+(isStrongAttacker?50:0)+jewelAdj+missingCoreEngine+mBonus*0.5;
+   if(hasPreInPlay&&!alreadyInHand)return 170+(isEngine?40:0)+(isStrongAttacker?35:0)+jewelAdj+missingCoreEngine+mBonus*0.4;
    if(canEvoNow)return 110+jewelAdj*0.5+mBonus*0.25;
    return 40+(isEngine?20:0)+mBonus*0.2;
   }
@@ -1431,11 +1477,13 @@ function searchCardValue(g,seat,card,evoIndex,pickedKeys=new Set(),opts={}){
   // Turn-1 Fan Rotom (Fan Call) and early Joltik (Jolt Charge) starter bonuses!
   if(c.ability?.effect==='fanCall'&&p.turns<=1&&!p.flags.fanCall&&onBoardCount===0)score+=110;
   if((c.attacks||[]).some(a=>a.effect==='joltCharge')&&onBoardCount===0&&p.turns<=2)score+=95;
-  // Missing-line diversity bonus: if we have 0 of this core line on board yet, strongly prioritize it!
+  // Missing-line diversity bonus: allow 2nd Hoothoot for Double Noctowl engine (only penalize 3rd+!),
+  // while keeping 0-on-board core lines highest priority.
   const isJewelLine=desc.some(d=>d.ability?.effect==='jewelSearch');
+  const hasTeraDeck=[...deckCardKeys(g,seat)].some(k=>CARDS[k]?.tera);
   if(onBoardCount===0&&(desc.length>0||lineHasAttacker))score+=65;
   else if(onBoardCount===1&&desc.length>0&&deckCount>=3&&!isJewelLine)score+=30;
-  else if(onBoardCount===1&&isJewelLine)score-=35;
+  else if(onBoardCount===1&&isJewelLine)score+=(hasTeraDeck?15:-35);
   else if(onBoardCount>=2)score-=45;
   // Don't bench fragile 2-prize support ex when bench is tight or opponent is near winning.
   if(c.ex&&desc.length===0&&!lineHasAttacker&&opp.prizes.length<=2)score-=110;
@@ -1528,10 +1576,24 @@ function searchCardValue(g,seat,card,evoIndex,pickedKeys=new Set(),opts={}){
  }
 
  // 6) Multi-energy search / recovery items (and Crispin/Lana when supporter is still available)
+ const alreadyPickedSupporter=[...pickedKeys].some(k=>CARDS[k]?.kind==='supporter');
+ const hasStrongSupporterInHand=!p.flags.supporter&&p.hand.some(x=>['crispin','boss','briar','research','iono','lillie','kieran','sada'].includes(x.key));
  if(ENERGY_SEARCH_CARDS.has(key)&&(c.kind!=='supporter'||!p.flags.supporter)){
   const handScaler=hasHandEnergyScaler(g,seat,evoIndex);
   const handBasic=p.hand.filter(x=>def(x).basic).length;
   const activeGap=p.active?bestEnergyGap(g,p.active):0;
+  if(key==='crispin'){
+   if(alreadyPickedSupporter||handKeys.has('crispin'))return 45;
+   // Crispin accelerates 1 free Basic energy to board + 1 to hand (2 energies if manual attach open!):
+   // Huge priority in Eevee Box / multi-color Tera decks when an attacker needs 1-2 energies for same-turn attack!
+   const needsAccel=inPlay(p).some(m=>{
+    const gap=bestEnergyGap(g,m);
+    return gap>=1&&gap<=(p.flags.energy?1:2)&&(top(m).ex||top(m).tera||(top(m).attacks||[]).some(a=>(a.damage||0)>=120));
+   });
+   if(needsAccel)return 255+(hasStrongSupporterInHand?-60:0);
+   if(activeGap>0)return 215+(hasStrongSupporterInHand?-60:0);
+   return 135+(hasStrongSupporterInHand?-50:0);
+  }
   if(key==='energypro')return 240;
   if(handScaler&&handBasic<=4)return 200;
   if(activeGap>0&&!p.flags.energy)return 190;
@@ -1542,6 +1604,17 @@ function searchCardValue(g,seat,card,evoIndex,pickedKeys=new Set(),opts={}){
   if(recVal>=200)return 205;
   if(recVal>0)return 135;
   return 10;
+ }
+
+ // 6b) Same-turn Switch / Prime Catcher boost for Jewel Search when a bench attacker is charged (or Crispin will charge it)
+ // and Active cannot attack!
+ if((key==='switch'||key==='prime')&&!handKeys.has(key)&&!pickedKeys.has(key)){
+  const activeCantHit=!p.active||teacherAttackThreat(g,seat,p.active)===0;
+  const benchReadyOrNear=p.bench.some(b=>{
+   const gap=bestEnergyGap(g,b);
+   return gap===0||(gap<=2&&(pickedKeys.has('crispin')||handKeys.has('crispin')||!p.flags.energy));
+  });
+  if(activeCantHit&&benchReadyOrNear)return key==='prime'?250:225;
  }
 
  // 7) Bench setup / Pokemon search items
@@ -1574,8 +1647,11 @@ function searchCardValue(g,seat,card,evoIndex,pickedKeys=new Set(),opts={}){
   if(key==='braveryCharm'&&inPlay(p).some(m=>!m.tool&&top(m).attacks?.some(a=>a.effect==='amp')))return 160;
  }
  if(isHpTool(c))return inPlay(p).some(m=>!m.tool&&toolTargetValue(g,seat,m,card,evoIndex)>=120)?135:85;
- if(key==='sparklingCrystal'||c.text?.includes('「太晶」宝可梦')){
-  return inPlay(p).some(m=>!m.tool&&top(m).tera)?180:40;
+ if(c.kind==='tool'&&(key==='sparklingCrystal'||c.text?.includes('「太晶」宝可梦'))){
+  if(!inPlay(p).some(m=>!m.tool&&top(m).tera))return 40;
+  // Huge boost in Jewel Search when Sparkling Crystal unlocks a same-turn Tera attack (Flareon/Leafeon/Wellspring/Terapagos)!
+  const unlocksTera=inPlay(p).some(m=>!m.tool&&top(m).tera&&bestEnergyGap(g,m)>=1&&bestEnergyGap(g,m)<=(p.flags.energy?1:2)+(pickedKeys.has('crispin')||handKeys.has('crispin')?1:0));
+  return unlocksTera?235:180;
  }
  if(key==='counterGain'){
   return p.prizes.length>opp.prizes.length&&inPlay(p).some(m=>!m.tool&&bestEnergyGap(g,m)>0)?165:50;
@@ -1600,17 +1676,19 @@ function searchCardValue(g,seat,card,evoIndex,pickedKeys=new Set(),opts={}){
   return 70;
  }
 
- // 10) Supporters: distinguish direct draw supporters from tutor/utility supporters
- // Avoid picking 2 copies of the same Supporter in a single multi-pick (e.g. Jewel Search)!
+ // 10) Supporters: distinguish direct draw supporters from tutor/utility supporters.
+ // Avoid picking 2 Supporters in a single multi-pick (e.g. Jewel Search picking Crispin + Boss when only 1 Supporter
+ // can be played this turn — pick 1 Supporter + 1 playable Item/Tool/Stadium for same-turn attack instead!).
  if(c.kind==='supporter'){
   if(pickedKeys.has(key))return -120;
   if(key==='briar'){
    if(opp.prizes.length!==2)return -40;
-   return (!p.flags.supporter&&inPlay(p).some(m=>top(m).tera))?225:80;
+   return (!p.flags.supporter&&!alreadyPickedSupporter&&inPlay(p).some(m=>top(m).tera))?225:70;
   }
   const isDrawSupporter=DRAW_SUPPORTER_CARDS.has(key);
-  if(!p.flags.supporter&&p.hand.length<=4)return isDrawSupporter?185:155;
-  if(!p.flags.supporter)return isDrawSupporter?125:115;
+  const dupSupPen=(!p.flags.supporter&&(alreadyPickedSupporter||hasStrongSupporterInHand))?-105:0;
+  if(!p.flags.supporter&&p.hand.length<=4)return (isDrawSupporter?185:155)+dupSupPen;
+  if(!p.flags.supporter)return (isDrawSupporter?125:115)+dupSupPen;
   const hasNextTurnDrawSupporter=p.hand.some(x=>DRAW_SUPPORTER_CARDS.has(x.key))
    ||[...pickedKeys].some(k=>DRAW_SUPPORTER_CARDS.has(k));
   if(isDrawSupporter&&!hasNextTurnDrawSupporter&&opp.prizes.length>2)return 105;
@@ -2215,15 +2293,23 @@ export function rankTeacherActions(g,seat,actions,{knownDeckTop=[]}={}){
   return adjusted;
  }
 
- // Precompute paid-retreat vs zero-energy-loss free-switch threats (crucial for energy-discard decks like Raging Bolt!).
+ // Precompute paid-retreat vs zero-energy-loss free-switch threats AND KO/prize upgrades
+ // (crucial for energy-discard decks like Raging Bolt AND prize-route switching like Joltik -> Iron Hands!).
  const curActiveThreat=teacherAttackThreat(g,seat,p.active);
+ const curActivePrizes=atkInfo.useful&&atkInfo.ko?(atkInfo.guaranteedPrizes||1):0;
  const canLegalRetreat=allowed(g,{type:'retreat'});
  const freeRetreat=Boolean(p.active&&g.retreatCost(p.active)===0);
- let bestPaidRetreatThreat=0;
+ let bestPaidRetreatThreat=0,bestPaidRetreatPrizes=0,bestPaidRetreatWins=false;
  if(canLegalRetreat){
   for(const b of p.bench){
    const sim=simulateRetreat(g,seat,b.id);
-   if(sim)bestPaidRetreatThreat=Math.max(bestPaidRetreatThreat,teacherAttackThreat(sim,seat,sim.p(seat).active));
+   if(!sim)continue;
+   bestPaidRetreatThreat=Math.max(bestPaidRetreatThreat,teacherAttackThreat(sim,seat,sim.p(seat).active));
+   const rAtk=activeAttackInfo(sim,seat);
+   if(rAtk.useful&&rAtk.ko){
+    bestPaidRetreatPrizes=Math.max(bestPaidRetreatPrizes,rAtk.guaranteedPrizes||1);
+    if(rAtk.gameWinning)bestPaidRetreatWins=true;
+   }
   }
  }
  let bestFreeSwitchThreat=0;
@@ -2319,9 +2405,20 @@ export function rankTeacherActions(g,seat,actions,{knownDeckTop=[]}={}){
    return applyDeckGuard(a,200);
   }
 
-  // 3) Retreat: prefer free/zero-loss retreat over Kieran, but let Switch/Kieran win when paid retreat sacrifices energy damage!
+  // 3) Retreat: prioritize game-winning & higher-prize KO switches (e.g. Joltik -> Iron Hands +1 prize / Miraidon cooldown reset),
+  // prefer free/zero-loss retreat over Kieran, and let Switch/Kieran win when paid retreat sacrifices energy damage!
   if(a.type==='retreat'){
    const unlocksEngine=p.bench.some(m=>activeUnlocksBenchEngine(g,seat,m));
+   if(bestPaidRetreatWins&&!atkInfo.gameWinning){
+    if(freeRetreat)return 290;
+    if(paidRetreatLosesValue&&(switchItemAvailable||kieranAvailable))return 140;
+    return 260;
+   }
+   if(bestPaidRetreatPrizes>curActivePrizes){
+    if(freeRetreat)return 245;
+    if(paidRetreatLosesValue&&(switchItemAvailable||kieranAvailable))return 135;
+    return 210;
+   }
    if(freeRetreat&&unlocksEngine)return 250;
    if(bestPaidRetreatThreat>curActiveThreat+40){
     if(freeRetreat)return 195;
@@ -2552,6 +2649,13 @@ export function rankTeacherActions(g,seat,actions,{knownDeckTop=[]}={}){
 
   // Search Supporters (Arven / Colress / Hilda / Cilan / Sada / Crispin)
   if(c.kind==='supporter'){
+   if(card.key==='crispin'){
+    const needsAccel=inPlay(p).some(m=>{
+     const gap=bestEnergyGap(g,m);
+     return gap>=1&&gap<=(p.flags.energy?1:2)&&(top(m).ex||top(m).tera||(top(m).attacks||[]).some(a=>(a.damage||0)>=120));
+    });
+    if(needsAccel)return applyDeckGuard(a,248+shufflePenalty);
+   }
    return applyDeckGuard(a,220+shufflePenalty);
   }
 
@@ -2744,7 +2848,7 @@ function scoreMonWithBundle(g,seat,m,addedKeys,evoIndex,{isJoltCharge=false,isMa
   const isStrong=(a.damage||0)>=120||STRONG_ATTACK_EFFECTS.has(a.effect);
   if(!isStrong&&mc.ex)continue;
   if(oldG>0&&newG===0){
-   // Completed an entire attack! Evaluate actual threat/KO value on the board!
+   // Completed an entire attack! Evaluate actual threat/KO/prize-route value on the board!
    const atkVal=Math.max(afterThreat,a.damage||0);
    let unlock=520+atkVal*0.85+matchup*1.15;
    if(canAttackNow){
@@ -2752,10 +2856,16 @@ function scoreMonWithBundle(g,seat,m,addedKeys,evoIndex,{isJoltCharge=false,isMa
     if(atk.gameWinning)unlock=Math.max(unlock,6000+atk.bestDamage);
     else if(atk.ko)unlock=Math.max(unlock,1400+atk.guaranteedPrizes*200+atk.bestDamage);
     else unlock+=140;
+   }else if(isJoltCharge&&g.p(1-seat).active){
+    // Next-turn KO & prize-route credit for Jolt Charge (rewards Iron Hands +1 extra prize, Iron Leaves 360 OHKO, Pikachu 300 OHKO!).
+    const nextAtk=activeAttackInfo(planningView(sim,seat,sm),seat);
+    if(nextAtk.useful&&nextAtk.gameWinning)unlock+=480+nextAtk.guaranteedPrizes*150;
+    else if(nextAtk.useful&&nextAtk.ko)unlock+=180+nextAtk.guaranteedPrizes*180;
    }
    bestAttackUnlock=Math.max(bestAttackUnlock,unlock);
   }else{
-   const prog=(oldG-newG)*55+(newG===1?65:0)+Math.min(35,(a.damage||0)/8)+matchup*0.45+(canAttackNow?25:0);
+   const hasChargedBenchRelay=isJoltCharge&&p.bench.some(b=>b.id!==m.id&&bestEnergyGap(g,b)===0&&teacherAttackThreat(g,seat,b)>=100);
+   const prog=(oldG-newG)*55+(newG===1?65:0)+Math.min(35,(a.damage||0)/8)+matchup*0.45+(canAttackNow?25:0)+(hasChargedBenchRelay?45:0);
    bestGapProgress=Math.max(bestGapProgress,prog);
   }
  }
@@ -3377,6 +3487,79 @@ export function teacherAnswer(g,seat,spec,context,{knownDeckTop=[]}={}){
  // Card search / recovery / prize selection (Principle 5: greedy iterative diversity for multi-pick!).
  const isCardChoice=spec.options.length>0&&spec.options.some(o=>o.card?.key);
  if(isCardChoice){
+  // Crispin (赤松) exact 2-energy + hand-vs-attach planner for Eevee Box & multi-color Tera decks!
+  // Step 1/2: pick 2 distinct Basic energies that best unlock a same-turn attack/KO via (1 free board attach + optional manual attach).
+  if(/赤松：选择第[12]张不同属性的基本能量/.test(spec.title)&&spec.options.every(o=>o.card?.key&&def(o.card)?.kind==='energy')){
+   const priorEnergyKeys=(context?.selections||[]).flatMap(s=>s.cards||[]).filter(k=>CARDS[k]?.kind==='energy');
+   const evalCrispinPair=(kA,kB)=>{
+    let best=-1e6;
+    const keys=kB?[kA,kB]:[kA];
+    // Try attaching each energy directly to a board mon (and optionally manual-attaching the other if !p.flags.energy).
+    for(const m of inPlay(p)){
+     for(let i=0;i<keys.length;i++){
+      const boardKey=keys[i],handKey=keys.length>1?keys[1-i]:null;
+      if(keys.length===1){
+       // Only 1 energy picked -> goes to hand, NOT board!
+       const sc=!p.flags.energy?teacherAttachmentValue(g,seat,m,{key:boardKey,id:'cr-h'},evoIndex,{fromHand:true}):20;
+       if(sc>best)best=sc;
+       continue;
+      }
+      const bundle=p.flags.energy?[boardKey]:[boardKey,handKey];
+      const sc=scoreMonWithBundle(g,seat,m,bundle,evoIndex,{isMainPhaseAccel:true});
+      if(sc>best)best=sc;
+      // Also check splitting: attach boardKey to m, manual attach handKey to another mon!
+      if(!p.flags.energy&&handKey){
+       const scSplit=scoreMonWithBundle(g,seat,m,[boardKey],evoIndex,{isMainPhaseAccel:true});
+       if(scSplit>best)best=scSplit;
+      }
+     }
+    }
+    return best;
+   };
+   const uniqueOpts=[];
+   const seenTypes=new Set();
+   for(const o of spec.options){
+    const et=def(o.card).energy;
+    if(!seenTypes.has(et)){seenTypes.add(et);uniqueOpts.push(o);}
+   }
+   let bestOpt=null,bestScore=-Infinity;
+   if(priorEnergyKeys.length===0&&uniqueOpts.length>=2){
+    for(let i=0;i<uniqueOpts.length;i++){
+     for(let j=i+1;j<uniqueOpts.length;j++){
+      const sc=evalCrispinPair(uniqueOpts[i].card.key,uniqueOpts[j].card.key);
+      if(sc>bestScore){bestScore=sc;bestOpt=uniqueOpts[i];}
+     }
+    }
+   }else{
+    for(const o of uniqueOpts){
+     const sc=priorEnergyKeys.length?evalCrispinPair(priorEnergyKeys[0],o.card.key):evalCrispinPair(o.card.key,null);
+     if(sc>bestScore){bestScore=sc;bestOpt=o;}
+    }
+   }
+   if(bestOpt&&bestScore>-1e5&&validAnswer(spec,[bestOpt.id]))return [bestOpt.id];
+  }
+  // Step 3: "赤松：选择1张能量加入手牌" — REMEMBER: the OTHER energy gets attached to board for FREE!
+  // So pick the hand card that leaves the BEST free-attach energy for the board (critical when p.flags.energy is already true!).
+  if(/赤松：选择1张能量加入手牌/.test(spec.title)&&spec.options.length>=2&&spec.options.every(o=>o.card?.key&&def(o.card)?.kind==='energy')){
+   let bestHandOpt=spec.options[0],bestTotal=-Infinity;
+   for(const handOpt of spec.options){
+    const boardOpt=spec.options.find(x=>x.id!==handOpt.id);
+    if(!boardOpt)continue;
+    let bestBoard=-1e6;
+    for(const m of inPlay(p)){
+     const scBoard=scoreMonWithBundle(g,seat,m,[boardOpt.card.key],evoIndex,{isMainPhaseAccel:true});
+     const scBoth=!p.flags.energy?scoreMonWithBundle(g,seat,m,[boardOpt.card.key,handOpt.card.key],evoIndex,{isMainPhaseAccel:true}):scBoard;
+     const val=Math.max(scBoard,scBoth);
+     if(val>bestBoard)bestBoard=val;
+    }
+    // Slight preference to keep a color we don't already hold in hand when both board outcomes tie.
+    const dupHandPen=p.hand.some(c=>def(c).kind==='energy'&&def(c).energy===def(handOpt.card).energy)?-8:0;
+    const total=bestBoard+dupHandPen;
+    if(total>bestTotal){bestTotal=total;bestHandOpt=handOpt;}
+   }
+   if(validAnswer(spec,[bestHandOpt.id]))return [bestHandOpt.id];
+  }
+
   // Per-target energy pick (e.g. Sada / Glass Trumpet: "给X选择1张...基本能量") scores directly for target mon!
   if(/给.+选择1张.*基本能量/.test(spec.title)&&spec.options.every(o=>o.card?.key&&def(o.card)?.kind==='energy')){
    const priorTargetStep=(context?.selections||[]).find(s=>s.targets?.length>0);

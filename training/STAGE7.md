@@ -131,3 +131,24 @@ python -m training.stage7_migrate models/ppo-stage6-all11-u1300-best.pt models/s
 - metrics.jsonl 的 stage7 字段按每次更新汇总组别、对手、牌组和新卡接触情况。status 按整个运行累加。inDeck、seenInHand、used 是学习方含该卡、决策时看见过该手牌、完成相关操作的对局数。使用统计包括出牌、攻击、主动特性、上场进化和附能，不能囊括所有被动效果。
 - episodes.jsonl 记录每局的能量去向、进化卡名、攻击回合、充能后第一和第二个己方回合是否攻击。仅统计存在的后续回合。energyEvents 按动作结算后仍在场的能量变化计数。extraEnergyAboveKO 仅统计引擎提供明确弃能伤害方案时，超过预计击倒所需的弃能数。它是排查线索，不等同于误操作。
 - 本包只用于训练，不启动网页或替换正式模型。新牌网页对战仍保留 Stage6 兼容限制。待新模型评测通过后再接入。
+
+## Stage 7.2：弱卡组定向 BC 撬锁 + 新卡加权续训（`stage7-phase2.json`）
+
+在首轮 50 万步验证老 11 套稳固（`stage7-run-v2/latest.pt`）后，针对局部锁死的弱项卡组（如 `preset-joltik` 充能偏锁密勒顿）与训练局数不足的新卡组，可执行二阶段定向流程：
+
+1. **定向 BC 撬锁（`nudge`）**：
+   - 以 `NUDGE_INIT=../stage7-run-v2/latest.pt` 为起点，默认采集 `400` 局（`70%` 聚焦 `preset-joltik,s7-generator,s7-alakazam,s7-poison,s7-blissey,s7-ancient,s7-thorns`，严格 50/50 先后手与座位；`30%` 其余 12 套回放）。
+   - 开启 `--replay-kl-only`：焦点卡组席位使用升级版 Teacher 监督 + KL 锚定（`anchor_kl=0.25`）；非焦点强卡席位**零 Teacher CE 拉扯**，仅施加 `replay_kl=1.0` 纯 KL 锚定到起点权重，同时保持状态编码器、Critic 与老 184 张卡嵌入完全冻结（`--freeze-epochs 0 --unfreeze-epochs 1 --unfreeze-scope partial`）。
+2. **新卡加权 PPO（`training/configs/stage7-phase2.json`）**：
+   - 将 `custom` 权重从 `25%` 提升至 `40%`（`balanced=38, preset-joltik=9, preset-eevee-box=8, preset-gardevoir=5`），`custom_opponent_ratio=0.35`，`opponent_mix` 调整为 `self_play=0.75 / teacher=0.25`，学习率 `1.2e-5 -> 4e-6`，`entropy_coef=0.012`，默认 `1,500,000` 步。
+
+```bash
+# 1. 自检定向撬锁与 Phase 2 配置
+NUDGE_INIT=/root/autodl-tmp/stage7-run-v2/latest.pt bash stage7.sh nudge-check
+
+# 2. 一键执行：定向 BC 撬锁 -> 150 万步 Stage 7.2 PPO（支持断点续跑）
+NUDGE_INIT=/root/autodl-tmp/stage7-run-v2/latest.pt \
+NUDGE_DIR=/root/autodl-tmp/stage7-bc-nudge \
+PHASE2_DIR=/root/autodl-tmp/stage7-run-phase2 \
+bash stage7.sh phase2
+```

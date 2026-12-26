@@ -14,8 +14,9 @@ from .rl.encoding import DECK_IDS,Encoder
 from .rl.choices import ChoiceController
 from .rl.architectures import architecture_summary, build_policy_network
 from .rl.ppo import CANCEL_CREDIT_MODES,PPO
+from .rl.ppo_rlhf import AnchoredPPO
 from .rl.rollout import Collector,lineup
-from .rl.config import load_config,resolve_device,validate_config
+from .rl.config import EXTENDED_CANCEL_CREDIT_MODES,load_config,resolve_device,validate_config
 from .rl.checkpoint import atomic_json,save_checkpoint,load_checkpoint,move_optimizer_state
 from .rl.deck_variants import DECK_SPLITS,resolve_deck_split,resolve_match_decks,variant_generator_fingerprint
 from .rl.evaluation import evaluate_modes
@@ -31,19 +32,24 @@ from .rl.self_play import (
 from .rl.session import PolicySession
 from .rl import stage7
 from .rl.stage7_audit import AuditSession
-from .rl.stage7_eval import run_panel, load_reference
+from .rl.stage7_eval import run_panel
+from .rl.stage8 import load_reference_compat
 from .rl.guarded_stage7 import GuardedCollector, guard_fingerprint, guard_summary, run_guarded_panel
 from .rl.teacher import TeacherClient, teacher_fingerprint
 
 
 def scheduled_learning_rate(cfg, steps):
+    warmup = int(cfg.get('critic_warmup_steps', 0) or 0)
+    if warmup > 0 and steps < warmup:
+        return float(cfg.get('critic_warmup_lr') or max(float(cfg['learning_rate']) * 5.0, 1e-4))
     lr_start = float(cfg['learning_rate'])
     lr_end = cfg.get('learning_rate_end')
     if lr_end is None:
         return lr_start
     decay_steps = cfg.get('learning_rate_decay_steps')
-    total = max(1, int(decay_steps if decay_steps is not None else cfg['total_steps']))
-    frac = min(1.0, max(0.0, float(steps) / float(total)))
+    effective_steps = max(0, int(steps) - warmup)
+    total = max(1, int(decay_steps if decay_steps is not None else max(1, int(cfg['total_steps']) - warmup)))
+    frac = min(1.0, max(0.0, float(effective_steps) / float(total)))
     return lr_start + (float(lr_end) - lr_start) * frac
 
 
@@ -72,8 +78,8 @@ def main(argv=None):
     parser.add_argument('--minibatch-size',type=int,help='override minibatch_size for a new run')
     parser.add_argument('--root-resource-ablation',choices=ARMS,
                         help='same-width control or root resource features for a separate run')
-    parser.add_argument('--cancel-credit',choices=CANCEL_CREDIT_MODES,
-                        help='override cancel_credit_mode (joint or cancel_only) for a new run')
+    parser.add_argument('--cancel-credit',choices=EXTENDED_CANCEL_CREDIT_MODES,
+                        help='override cancel_credit_mode (joint, cancel_only, or repeat_joint) for a new run')
     parser.add_argument('--lr',type=float,help='override learning_rate for a new run (e.g. 0.0001)')
     parser.add_argument('--lr-end',type=float,help='optional final learning rate for linear decay over total_steps')
     parser.add_argument('--gamma',type=float,help='override discount factor gamma in [0, 1] for a new run (e.g. 0.985)')
@@ -251,7 +257,7 @@ def main(argv=None):
             if guarded and cfg['stage7']['cancelGuardFingerprint'] != guard_fingerprint():
                 raise ValueError('Cancellation guard changed since checkpoint')
             curriculum = stage7.Curriculum(cfg, catalog)
-            reference = load_reference(cfg, encoder, device, resume=bool(loaded))
+            reference = load_reference_compat(cfg, encoder, device, resume=bool(loaded))
             if loaded and loaded['progress'].get('stage7Fingerprint') != stage7.fingerprint(cfg['stage7']):
                 raise ValueError('Stage7 sampling, evaluation or audit code changed since checkpoint')
         if args.check:
@@ -301,6 +307,10 @@ def main(argv=None):
                               'learningRate':cfg['learning_rate'],
                               'learningRateEnd':cfg.get('learning_rate_end'),
                               'learningRateDecaySteps':cfg.get('learning_rate_decay_steps'),
+                              'criticWarmupSteps':int(cfg.get('critic_warmup_steps',0) or 0),
+                              'anchorKlCoef':float(cfg.get('anchor_kl_coef',0.0) or 0.0),
+                              'anchorKlMode':cfg.get('anchor_kl_mode','reverse'),
+                              'cancelZeroEntropy':bool(cfg.get('cancel_zero_entropy',False)),
                               'gamma':cfg['gamma'],
                               'evalEvery':cfg['eval_every'],
                               'deckSplit':cfg.get('deck_split'),
@@ -407,7 +417,13 @@ def main(argv=None):
                           ),
                           'variantGeneratorFingerprint':current_variant_fp,
                           'reward':'game terminal +1/-1; repeated no-progress feedback and explicit policy-loop failure; no tactical bonuses','device':device})
-    optimizer=PPO(model,cfg,device)
+    use_anchored_ppo = (
+        int(cfg.get('critic_warmup_steps', 0) or 0) > 0
+        or float(cfg.get('anchor_kl_coef', 0.0) or 0.0) > 0.0
+        or bool(cfg.get('cancel_zero_entropy', False))
+    )
+    anchor_net = pool.anchor[1] if (pool is not None and pool.anchor is not None) else None
+    optimizer = AnchoredPPO(model, cfg, device, anchor_model=anchor_net) if use_anchored_ppo else PPO(model, cfg, device)
     if loaded:
         optimizer.optimizer.load_state_dict(loaded['optimizer'])
         move_optimizer_state(optimizer.optimizer,device)
@@ -443,12 +459,12 @@ def main(argv=None):
                 current_lr=scheduled_learning_rate(cfg,progress['steps'])
                 for group in optimizer.optimizer.param_groups:
                     group['lr']=current_lr
-                metrics=optimizer.update(records)
+                metrics=optimizer.update(records,current_steps=progress['steps']) if use_anchored_ppo else optimizer.update(records)
                 metrics['learningRate']=current_lr
                 progress.update(steps=progress['steps']+len(records),updates=progress['updates']+1,
                                 episodes=progress['episodes']+len(episodes),nextEpisode=collector.episode_index)
                 if pool is not None:
-                    if progress['updates']%snapshot_every==0:
+                    if progress['updates']%snapshot_every==0 and not metrics.get('criticWarmup'):
                         pool.add_snapshot(model.state_dict(),label=f"u{progress['updates']}")
                     # Persist any new pool weight files BEFORE atomically committing the checkpoint,
                     # and bind the exact pool manifest + collector RNG into progress['selfPlayPool'].

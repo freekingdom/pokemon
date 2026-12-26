@@ -18,6 +18,7 @@ Stage 7 CancelGuard).
 import argparse
 from collections import Counter
 from datetime import datetime, timezone
+import hashlib
 import json
 import math
 import os
@@ -31,6 +32,7 @@ import uuid
 import torch
 
 from .pokemon_env import ParallelPokemonEnv, PokemonEnv
+from .replay_failures import collect_failure_state_corrections, select_failure_episodes
 from .rl import stage7
 from .rl.architectures import architecture_summary, build_policy_network
 from .rl.bc import (
@@ -49,11 +51,43 @@ from .rl.config import load_config, resolve_device, validate_config
 from .rl.deck_variants import variant_generator_fingerprint
 from .rl.encoding import Encoder
 from .rl.network import collate
+from .rl.self_play import _state_dict_sha256
 from .rl.session import PolicySession
 from .rl.teacher import TeacherClient
 from .stage7_migrate import STAGE6, columns
 
 WEAK_PRESET_DECKS = ('preset-eevee-box', 'preset-joltik', 'preset-gardevoir')
+KL_ONLY_PREFIX = 'kl_only:'
+DEFAULT_NUDGE_FOCUS_DECKS = (
+    'preset-joltik',
+    's7-generator',
+    's7-alakazam',
+    's7-poison',
+    's7-blissey',
+    's7-ancient',
+    's7-thorns',
+)
+
+
+def parse_focus_decks(raw, curriculum):
+    """Parse and validate optional --focus-decks list (comma-separated or repeated args)."""
+    if not raw:
+        return []
+    valid = set(curriculum.presets) | set(curriculum.custom.keys())
+    out = []
+    seen = set()
+    items = [raw] if isinstance(raw, str) else list(raw)
+    for item in items:
+        for tok in str(item).split(','):
+            name = tok.strip()
+            if not name:
+                continue
+            if name not in valid:
+                raise ValueError(f'Unknown focus deck {name!r}; valid decks: {sorted(valid)}')
+            if name not in seen:
+                seen.add(name)
+                out.append(name)
+    return out
 
 
 def compute_new_parameter_masks(old_encoder, new_encoder):
@@ -77,8 +111,12 @@ def compute_new_parameter_masks(old_encoder, new_encoder):
     }
 
 
-def stage7_bc_lineup(index, seed, curriculum, *, custom_ratio=0.60, weak_ratio=0.25, mirror_ratio=0.15):
-    """Balanced deterministic lineup across all 8 Stage-7 custom decks, 3 weak presets, and 8 other presets.
+def stage7_bc_lineup(
+    index, seed, curriculum, *,
+    custom_ratio=0.60, weak_ratio=0.25, mirror_ratio=0.15,
+    focus_decks=None, focus_ratio=0.70,
+):
+    """Balanced deterministic lineup across Stage-7 decks (warmup or targeted focus-deck nudge).
 
     Uses per-deck cycle counters so every deck gets an exact 50/50 split of first/second
     turn order and seat 0/seat 1 (eliminating any modulo phase-lock with block size).
@@ -88,52 +126,82 @@ def stage7_bc_lineup(index, seed, curriculum, *, custom_ratio=0.60, weak_ratio=0
     weak_ids = [d for d in WEAK_PRESET_DECKS if d in curriculum.presets]
     other_presets = [d for d in curriculum.presets if d not in weak_ids]
     all_presets = list(curriculum.presets)
+    all_decks = all_presets + custom_ids
 
-    # Deterministic stratified bucket per block of 20 episodes.
-    n_custom = int(round(20 * custom_ratio))
-    n_weak = int(round(20 * weak_ratio))
-    n_other = max(0, 20 - n_custom - n_weak)
     slot = index % 20
     block = index // 20
 
-    if slot < n_custom:
-        bucket = 'custom'
-        occ = block * n_custom + slot
-        pool = custom_ids
-        d0 = pool[occ % len(pool)]
-        cycle = occ // len(pool)
-        if rng.random() < mirror_ratio:
-            d1 = d0
-        elif rng.random() < 0.35 and len(custom_ids) > 1:
-            d1 = rng.choice([c for c in custom_ids if c != d0])
+    if focus_decks:
+        focus_list = list(focus_decks)
+        focus_set = set(focus_list)
+        replay_list = [d for d in all_decks if d not in focus_set] or all_decks
+        n_focus = int(round(20 * focus_ratio))
+        n_replay = max(0, 20 - n_focus)
+        if slot < n_focus:
+            bucket = 'focus'
+            occ = block * max(1, n_focus) + slot
+            d0 = focus_list[occ % len(focus_list)]
+            cycle = occ // len(focus_list)
+            if rng.random() < mirror_ratio:
+                d1 = d0
+            elif rng.random() < 0.65:
+                d1 = rng.choice([p for p in all_presets if p != d0] or all_presets)
+            else:
+                d1 = rng.choice([c for c in custom_ids if c != d0] or custom_ids or all_presets)
         else:
-            d1 = rng.choice(all_presets)
-    elif slot < n_custom + n_weak and weak_ids:
-        bucket = 'weak'
-        sub = slot - n_custom
-        occ = block * max(1, n_weak) + sub
-        pool = weak_ids
-        d0 = pool[occ % len(pool)]
-        cycle = occ // len(pool)
-        if rng.random() < mirror_ratio:
-            d1 = d0
-        elif rng.random() < 0.25 and custom_ids:
-            d1 = rng.choice(custom_ids)
-        else:
-            d1 = rng.choice([p for p in all_presets if p != d0] or all_presets)
+            bucket = 'replay'
+            sub = slot - n_focus
+            occ = block * max(1, n_replay) + sub
+            d0 = replay_list[occ % len(replay_list)]
+            cycle = occ // len(replay_list)
+            if rng.random() < mirror_ratio:
+                d1 = d0
+            else:
+                d1 = rng.choice([p for p in replay_list if p != d0] or replay_list)
     else:
-        bucket = 'balanced'
-        sub = slot - n_custom - n_weak
-        occ = block * max(1, n_other) + sub
-        pool = other_presets or all_presets
-        d0 = pool[occ % len(pool)]
-        cycle = occ // len(pool)
-        if rng.random() < mirror_ratio:
-            d1 = d0
-        elif rng.random() < 0.25 and custom_ids:
-            d1 = rng.choice(custom_ids)
+        # Deterministic stratified bucket per block of 20 episodes.
+        n_custom = int(round(20 * custom_ratio))
+        n_weak = int(round(20 * weak_ratio))
+        n_other = max(0, 20 - n_custom - n_weak)
+
+        if slot < n_custom:
+            bucket = 'custom'
+            occ = block * n_custom + slot
+            pool = custom_ids
+            d0 = pool[occ % len(pool)]
+            cycle = occ // len(pool)
+            if rng.random() < mirror_ratio:
+                d1 = d0
+            elif rng.random() < 0.35 and len(custom_ids) > 1:
+                d1 = rng.choice([c for c in custom_ids if c != d0])
+            else:
+                d1 = rng.choice(all_presets)
+        elif slot < n_custom + n_weak and weak_ids:
+            bucket = 'weak'
+            sub = slot - n_custom
+            occ = block * max(1, n_weak) + sub
+            pool = weak_ids
+            d0 = pool[occ % len(pool)]
+            cycle = occ // len(pool)
+            if rng.random() < mirror_ratio:
+                d1 = d0
+            elif rng.random() < 0.25 and custom_ids:
+                d1 = rng.choice(custom_ids)
+            else:
+                d1 = rng.choice([p for p in all_presets if p != d0] or all_presets)
         else:
-            d1 = rng.choice([p for p in all_presets if p != d0] or all_presets)
+            bucket = 'balanced'
+            sub = slot - n_custom - n_weak
+            occ = block * max(1, n_other) + sub
+            pool = other_presets or all_presets
+            d0 = pool[occ % len(pool)]
+            cycle = occ // len(pool)
+            if rng.random() < mirror_ratio:
+                d1 = d0
+            elif rng.random() < 0.25 and custom_ids:
+                d1 = rng.choice(custom_ids)
+            else:
+                d1 = rng.choice([p for p in all_presets if p != d0] or all_presets)
 
     # Rotate (primary_seat, primary_goes_first) across each deck's own cycle:
     # cycle % 4 -> (0, first), (1, first), (0, second), (1, second) -> exact 50/50 first/second & seat 0/1!
@@ -163,9 +231,10 @@ def collect_stage7_demos(
     env, encoder, config, curriculum, games, *,
     seed=72042, num_envs=1, teacher=None,
     custom_ratio=0.60, weak_ratio=0.25, mirror_ratio=0.15,
+    focus_decks=None, focus_ratio=0.70, replay_kl_only=False,
     on_progress=None, progress_every=0,
 ):
-    """Collect Teacher demonstrations across all 19 Stage-7 decks (11 presets + 8 custom)."""
+    """Collect Teacher demonstrations across Stage-7 decks (full warmup or targeted focus nudge)."""
     if games < 1:
         raise ValueError('games must be at least 1')
     if teacher is None:
@@ -173,12 +242,14 @@ def collect_stage7_demos(
     num_slots = max(1, min(num_envs, games))
     next_index = 0
     new_key_set = set(config['stage7']['new_keys'])
+    focus_set = set(focus_decks or ())
 
     def open_slot(env_id):
         nonlocal next_index
         spec, env_decks = stage7_bc_lineup(
             next_index, seed, curriculum,
             custom_ratio=custom_ratio, weak_ratio=weak_ratio, mirror_ratio=mirror_ratio,
+            focus_decks=focus_decks, focus_ratio=focus_ratio,
         )
         ep_index = next_index
         next_index += 1
@@ -307,7 +378,11 @@ def collect_stage7_demos(
                 if interrupted_tx is not None:
                     rows = [r for r in rows if r.transaction_id != interrupted_tx]
                 reward = p['rewards'][seat] if p['terminated'] else 0.0
-                ep_samples.extend(_finish_seat_samples(rows, reward, gamma=config['gamma'], terminated=p['terminated']))
+                finished = _finish_seat_samples(rows, reward, gamma=config['gamma'], terminated=p['terminated'])
+                if replay_kl_only and focus_set and slot['spec']['decks'][seat] not in focus_set:
+                    for row in finished:
+                        row.transaction_id = f'{KL_ONLY_PREFIX}{row.transaction_id}'
+                ep_samples.extend(finished)
             # Record which new cards were in the decks of this episode.
             ep_new_cards = set()
             for deck_id in slot['spec']['decks']:
@@ -401,6 +476,61 @@ def _select_phase_parameters(model, *, freeze_masks=None, unfreeze_scope='full')
     return list(model.parameters()), False
 
 
+def _is_kl_only_sample(sample):
+    return str(sample.transaction_id).startswith(KL_ONLY_PREFIX)
+
+
+@torch.no_grad()
+def _evaluate_stage7_val(
+    model, samples, *, batch_size=128, device='cpu', value_coef=0.5,
+    anchor_model=None, anchor_kl_coef=0.0, replay_kl_coef=1.0,
+):
+    """Evaluate BC validation set, reporting focus-CE and replay-KL separately when kl_only samples exist."""
+    if not samples:
+        return {}
+    focus_samples = [s for s in samples if not _is_kl_only_sample(s)]
+    replay_samples = [s for s in samples if _is_kl_only_sample(s)]
+    if not replay_samples:
+        return evaluate_bc_dataset(model, samples, batch_size=batch_size, device=device, value_coef=value_coef)
+
+    was_training = model.training
+    model.eval()
+    try:
+        focus_metrics = evaluate_bc_dataset(
+            model, focus_samples, batch_size=batch_size, device=device, value_coef=value_coef,
+        ) if focus_samples else {}
+
+        def _mean_kl(sub):
+            if not sub or anchor_model is None:
+                return 0.0
+            kl_sum = 0.0
+            for start in range(0, len(sub), batch_size):
+                chunk = sub[start:start + batch_size]
+                batch = collate([s.encoded for s in chunk], device)
+                dist, _ = model(batch)
+                anchor_dist, _ = anchor_model(batch)
+                p_a = anchor_dist.probs.clamp_min(1e-8)
+                p_n = dist.probs.clamp_min(1e-8)
+                p_a_masked = torch.where(batch['mask'], anchor_dist.probs, torch.zeros_like(p_a))
+                kl_sum += float((p_a_masked * (p_a.log() - p_n.log())).sum(dim=-1).sum())
+            return kl_sum / len(sub)
+
+        focus_kl = _mean_kl(focus_samples)
+        replay_kl = _mean_kl(replay_samples)
+        ce_loss = focus_metrics.get('ce_loss')
+        out = dict(focus_metrics)
+        out.setdefault('ce_loss', None)
+        out['samples'] = len(samples)
+        out['focus_samples'] = len(focus_samples)
+        out['replay_samples'] = len(replay_samples)
+        out['focus_kl'] = focus_kl
+        out['replay_kl'] = replay_kl
+        out['selection_score'] = (ce_loss if ce_loss is not None else 0.0) + anchor_kl_coef * focus_kl + replay_kl_coef * replay_kl
+        return out
+    finally:
+        model.train(was_training)
+
+
 def _train_phase(
     model,
     train_samples,
@@ -421,6 +551,7 @@ def _train_phase(
     unfreeze_scope='full',
     anchor_model=None,
     anchor_kl_coef=0.0,
+    replay_kl_coef=1.0,
     start_epoch=1,
     resume_optimizer_state=None,
     resume_best_metric=None,
@@ -485,9 +616,9 @@ def _train_phase(
             epoch_gen = torch.Generator()
             epoch_gen.manual_seed(int(shuffle_seed) + epoch * 9973)
             order = torch.randperm(len(train_samples), generator=epoch_gen).tolist()
-            total = root_total = choice_total = val_count = 0
+            total = focus_total = replay_total = root_total = choice_total = val_count = 0
             correct = root_correct = choice_correct = 0
-            ce_sum = val_sum = ent_sum = kl_sum = grad_sum = 0.0
+            ce_sum = val_sum = ent_sum = kl_sum = replay_kl_sum = grad_sum = 0.0
             batches = 0
             current_lr = learning_rate
 
@@ -504,29 +635,39 @@ def _train_phase(
                 target = torch.tensor([s.action for s in chunk], dtype=torch.long, device=device)
                 vtarget = torch.tensor([s.value_target for s in chunk], dtype=torch.float32, device=device)
                 vmask = torch.tensor([s.has_value for s in chunk], dtype=torch.bool, device=device)
+                ce_mask = torch.tensor([not _is_kl_only_sample(s) for s in chunk], dtype=torch.bool, device=device)
+                replay_mask = ~ce_mask
 
-                ce = -dist.log_prob(target).mean()
+                per_ce = -dist.log_prob(target)
+                ce_w = torch.where(ce_mask, torch.ones_like(per_ce), torch.zeros_like(per_ce))
                 ent = dist.entropy().mean()
-                if value_coef > 0.0 and bool(vmask.any()):
-                    vloss = 0.5 * (value[vmask] - vtarget[vmask]).square().mean()
-                    vn = int(vmask.sum())
+                if value_coef > 0.0 and bool((vmask & ce_mask).any()):
+                    eff_vmask = vmask & ce_mask
+                    vloss = 0.5 * (value[eff_vmask] - vtarget[eff_vmask]).square().mean()
+                    vn = int(eff_vmask.sum())
                     val_sum += float(vloss.detach()) * vn
                     val_count += vn
                 else:
                     vloss = value.new_tensor(0.0)
 
-                if anchor_model is not None and anchor_kl_coef > 0.0:
+                if anchor_model is not None and (anchor_kl_coef > 0.0 or (replay_kl_coef > 0.0 and bool(replay_mask.any()))):
                     with torch.no_grad():
                         anchor_dist, _ = anchor_model(batch)
                     # Mask-safe, -inf-free KL(pi_anchor || pi_new) over valid legal candidates only.
                     p_a = anchor_dist.probs.clamp_min(1e-8)
                     p_n = dist.probs.clamp_min(1e-8)
                     p_a_masked = torch.where(batch['mask'], anchor_dist.probs, torch.zeros_like(p_a))
-                    kl = (p_a_masked * (p_a.log() - p_n.log())).sum(dim=-1).mean()
+                    per_kl = (p_a_masked * (p_a.log() - p_n.log())).sum(dim=-1)
+                    kl_w = torch.where(
+                        ce_mask,
+                        torch.full_like(per_kl, anchor_kl_coef),
+                        torch.full_like(per_kl, replay_kl_coef),
+                    )
                 else:
-                    kl = value.new_tensor(0.0)
+                    per_kl = torch.zeros_like(per_ce)
+                    kl_w = torch.zeros_like(per_ce)
 
-                loss = ce + value_coef * vloss + anchor_kl_coef * kl - entropy_coef * ent
+                loss = (ce_w * per_ce + kl_w * per_kl).mean() + value_coef * vloss - entropy_coef * ent
                 if not bool(torch.isfinite(loss)):
                     raise FloatingPointError(f'Non-finite loss in {phase_name}')
 
@@ -542,14 +683,23 @@ def _train_phase(
                         model.card_rules_encoder.weight[:, old_cols_t] = frozen_rule_snap
 
                 n = len(chunk)
+                n_focus = int(ce_mask.sum())
+                n_replay = int(replay_mask.sum())
                 batches += 1
                 total += n
-                ce_sum += float(ce.detach()) * n
+                focus_total += n_focus
+                replay_total += n_replay
+                if n_focus:
+                    ce_sum += float(per_ce[ce_mask].detach().sum())
+                if n_replay:
+                    replay_kl_sum += float(per_kl[replay_mask].detach().sum())
                 ent_sum += float(ent.detach()) * n
-                kl_sum += float(kl.detach()) * n
+                kl_sum += float(per_kl.detach().sum())
                 grad_sum += float(gnorm)
                 preds = dist.probs.detach().argmax(-1).cpu().tolist()
                 for s, pred in zip(chunk, preds):
+                    if _is_kl_only_sample(s):
+                        continue
                     ok = int(pred == s.action)
                     correct += ok
                     if s.is_root:
@@ -559,22 +709,36 @@ def _train_phase(
                         choice_total += 1
                         choice_correct += ok
 
+            if focus_total == 0:
+                raise ValueError(f'{phase_name}: zero focus CE samples in training set; increase --games or --focus-ratio')
             train_metrics = {
                 'samples': total,
+                'focus_samples': focus_total,
+                'replay_samples': replay_total,
                 'value_samples': val_count,
-                'ce_loss': ce_sum / total,
+                'ce_loss': ce_sum / max(1, focus_total),
                 'value_loss': val_sum / val_count if val_count else None,
-                'anchor_kl': kl_sum / total if (anchor_model is not None and anchor_kl_coef > 0.0) else 0.0,
+                'anchor_kl': kl_sum / total if (anchor_model is not None and (anchor_kl_coef > 0.0 or replay_total > 0)) else 0.0,
+                'replay_kl': replay_kl_sum / replay_total if replay_total else None,
                 'entropy': ent_sum / total,
                 'grad_norm': grad_sum / batches,
-                'accuracy': correct / total,
+                'accuracy': correct / max(1, focus_total),
                 'root_accuracy': root_correct / root_total if root_total else None,
                 'choice_accuracy': choice_correct / choice_total if choice_total else None,
             }
-            val_metrics = evaluate_bc_dataset(
+            val_metrics = _evaluate_stage7_val(
                 model, val_samples, batch_size=batch_size, device=device, value_coef=value_coef,
+                anchor_model=anchor_model, anchor_kl_coef=anchor_kl_coef, replay_kl_coef=replay_kl_coef,
             ) if val_samples else {}
-            score = val_metrics['ce_loss'] if val_metrics else train_metrics['ce_loss']
+            if val_metrics:
+                if 'selection_score' in val_metrics:
+                    score = val_metrics['selection_score']
+                elif val_metrics.get('ce_loss') is not None:
+                    score = val_metrics['ce_loss']
+                else:
+                    raise RuntimeError(f'{phase_name}: validation metrics missing selection_score and ce_loss')
+            else:
+                score = train_metrics['ce_loss'] + (replay_kl_coef * (train_metrics['replay_kl'] or 0.0))
             if not math.isfinite(score):
                 raise FloatingPointError(f'Non-finite validation score in {phase_name}')
             is_best = score < best_metric
@@ -639,6 +803,7 @@ def main(argv=None):
     )
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--check', action='store_true', help='validate checkpoint, masks, decks and encoding; no training')
+    mode.add_argument('--verify-reuse', type=Path, help='verify an existing warmup/nudge output directory matches current init-weights, teacher, and focus settings')
     mode.add_argument('--collect-only', action='store_true', help='collect Stage 7 Teacher demos and save dataset only')
     mode.add_argument('--train', action='store_true', help='run frozen-backbone (+ optional unfreeze) Teacher BC warmup')
     mode.add_argument('--resume', type=Path, help='resume an interrupted BC warmup directory from saved dataset & resume_state.pt')
@@ -653,6 +818,22 @@ def main(argv=None):
     parser.add_argument('--games', type=int, default=640, help='Teacher demonstration games to collect (default: 640)')
     parser.add_argument('--custom-ratio', type=float, default=0.60, help='fraction of BC games anchored on s7-* custom decks')
     parser.add_argument('--weak-ratio', type=float, default=0.25, help='fraction of BC games anchored on weak-3 presets')
+    parser.add_argument('--focus-decks', nargs='+', help='optional targeted BC nudge deck list (comma or space separated)')
+    parser.add_argument('--focus-ratio', type=float, default=0.70, help='fraction of targeted nudge games anchored on --focus-decks (default: 0.70)')
+    parser.add_argument('--replay-kl-only', action='store_true',
+                        help='when --focus-decks is set, apply pure anchor KL (zero Teacher CE) to non-focus seats to preserve strong decks')
+    parser.add_argument('--replay-kl-coef', type=float, default=1.0,
+                        help='anchor KL coefficient on non-focus replay seats when --replay-kl-only is enabled (default: 1.0)')
+    parser.add_argument('--failure-reports', type=Path, nargs='+',
+                        help='optional evaluation JSON report(s) to mine real losing/repeat-cancel trajectories for on-policy Teacher correction (DAgger)')
+    parser.add_argument('--failure-max-games', type=int, default=64,
+                        help='max real failure episodes to replay for Teacher correction (default: 64)')
+    parser.add_argument('--failure-mode', choices=['repeat_cancel', 'losses', 'all'], default='all',
+                        help='which failure episodes to mine from --failure-reports (default: all)')
+    parser.add_argument('--failure-opponent-checkpoint', type=Path, default=Path('models/stage7-u1300.pt'),
+                        help='u1300 opponent checkpoint used when replaying vs-u1300 failure trajectories')
+    parser.add_argument('--failure-init-checkpoint', type=Path, default=None,
+                        help='optional init anchor checkpoint when replaying vs-init failure trajectories')
     parser.add_argument('--mirror-ratio', type=float, default=0.15, help='fraction of mirror games in BC collection')
     parser.add_argument('--val-fraction', type=float, default=0.10, help='validation episode split fraction in [0, 0.5)')
 
@@ -700,6 +881,14 @@ def main(argv=None):
         args.unfreeze_lr = float(saved_hp['unfreezeLr'])
         args.unfreeze_lr_end = float(saved_hp['unfreezeLrEnd'])
         args.anchor_kl_coef = float(saved_hp['anchorKlCoef'])
+        args.focus_decks = list(saved_hp.get('focusDecks') or []) or None
+        args.focus_ratio = float(saved_hp.get('focusRatio', 0.70))
+        args.replay_kl_only = bool(saved_hp.get('replayKlOnly', False))
+        args.replay_kl_coef = float(saved_hp.get('replayKlCoef', 1.0))
+        args.games = int(saved_hp.get('plannedGames', args.games))
+        args.failure_reports = [Path(p) for p in (saved_hp.get('failureReportSources') or [])] or None
+        args.failure_mode = str(saved_hp.get('failureMode', args.failure_mode))
+        args.failure_max_games = int(saved_hp.get('failureMaxGames', args.failure_max_games))
         args.batch_size = int(saved_hp['batchSize'])
         args.value_coef = float(saved_hp['valueCoef'])
         args.weight_decay = float(saved_hp['weightDecay'])
@@ -717,6 +906,16 @@ def main(argv=None):
         parser.error('at least one of --freeze-epochs or --unfreeze-epochs must be > 0')
     if not (0.0 <= args.custom_ratio <= 1.0 and 0.0 <= args.weak_ratio <= 1.0 and args.custom_ratio + args.weak_ratio <= 1.0 + 1e-9):
         parser.error('custom-ratio and weak-ratio must be in [0, 1] and sum to <= 1')
+    if not (0.0 < args.focus_ratio <= 1.0):
+        parser.error('focus-ratio must be in (0, 1]')
+    if args.replay_kl_coef < 0.0:
+        parser.error('replay-kl-coef must be >= 0')
+    if args.replay_kl_only and not args.focus_decks:
+        parser.error('--replay-kl-only requires --focus-decks')
+    if args.replay_kl_only and args.freeze_epochs > 0:
+        parser.error('--replay-kl-only is for targeted unfreeze nudge; set --freeze-epochs 0 --unfreeze-epochs >= 1')
+    if args.replay_kl_only and args.unfreeze_epochs == 0 and (args.train or resuming_dir is not None):
+        parser.error('--replay-kl-only requires --unfreeze-epochs >= 1')
     if not (0.0 <= args.val_fraction < 0.5):
         parser.error('val-fraction must be in [0, 0.5)')
     if args.collect_only and not args.save_dataset:
@@ -750,15 +949,87 @@ def main(argv=None):
         encoder = Encoder(catalog)
         stage7.bind_plan(cfg, catalog)
         curriculum = stage7.Curriculum(cfg, catalog)
+        focus_decks = parse_focus_decks(args.focus_decks, curriculum)
         masks = compute_new_parameter_masks(old_encoder, encoder)
         init_loaded = load_checkpoint(args.init_weights, encoder, evaluation_only=True)
         if init_loaded.get('formatVersion') != 5 or init_loaded.get('encoder') != encoder.metadata:
             raise ValueError('init-weights must match current Stage 7 v8 encoder schema')
         init_cfg = dict(init_loaded['config'])
+        init_model_sha = _state_dict_sha256(init_loaded['model'])
         model = build_policy_network(encoder, init_cfg).to(device)
         model.load_state_dict(init_loaded['model'], strict=True)
         arch_info = architecture_summary(init_cfg)
         arch_fp = init_loaded.get('architectureFingerprint') or arch_info.get('architectureFingerprint')
+
+        def _hash_failure_reports(paths):
+            out = []
+            for p in (paths or []):
+                rp = Path(p).expanduser().resolve()
+                if not rp.exists():
+                    raise ValueError(f'Failure report not found: {rp}')
+                out.append({'path': str(rp), 'sha256': hashlib.sha256(rp.read_bytes()).hexdigest()})
+            return out
+
+        failure_report_digests = _hash_failure_reports(args.failure_reports)
+
+        if args.verify_reuse is not None:
+            reuse_dir = args.verify_reuse.expanduser().resolve()
+            best_path = reuse_dir / 'best.pt'
+            if not best_path.exists():
+                raise ValueError(f'Reuse checkpoint not found: {best_path}')
+            reused = load_checkpoint(best_path, encoder, evaluation_only=True)
+            mig = reused.get('migration') or {}
+            mismatches = []
+            saved_init_sha = mig.get('warmupInitModelSha256')
+            if not saved_init_sha or saved_init_sha != init_model_sha:
+                mismatches.append(f'initWeights sha256 mismatch (saved={saved_init_sha}, current={init_model_sha})')
+            saved_planned_games = mig.get('warmupPlannedGames')
+            if saved_planned_games is None or int(saved_planned_games) != int(args.games):
+                mismatches.append(f'plannedGames mismatch (saved={saved_planned_games}, current={args.games})')
+            saved_focus = list(mig.get('focusDecks') or [])
+            if saved_focus != list(focus_decks):
+                mismatches.append(f'focusDecks mismatch (saved={saved_focus}, current={list(focus_decks)})')
+            if focus_decks and abs(float(mig.get('focusRatio', -1.0)) - float(args.focus_ratio)) > 1e-9:
+                mismatches.append(f'focusRatio mismatch (saved={mig.get("focusRatio")}, current={args.focus_ratio})')
+            saved_rko = bool(mig.get('replayKlOnly', False))
+            if saved_rko != bool(args.replay_kl_only):
+                mismatches.append(f'replayKlOnly mismatch (saved={saved_rko}, current={bool(args.replay_kl_only)})')
+            if bool(args.replay_kl_only) and abs(float(mig.get('replayKlCoef', -1.0)) - float(args.replay_kl_coef)) > 1e-9:
+                mismatches.append(f'replayKlCoef mismatch (saved={mig.get("replayKlCoef")}, current={args.replay_kl_coef})')
+            if abs(float(mig.get('warmupAnchorKlCoef', -1.0)) - float(args.anchor_kl_coef)) > 1e-9:
+                mismatches.append(f'anchorKlCoef mismatch (saved={mig.get("warmupAnchorKlCoef")}, current={args.anchor_kl_coef})')
+            if str(mig.get('warmupUnfreezeScope', '')) != str(args.unfreeze_scope):
+                mismatches.append(f'unfreezeScope mismatch (saved={mig.get("warmupUnfreezeScope")}, current={args.unfreeze_scope})')
+            if int(mig.get('warmupFreezeEpochs', -1)) != int(args.freeze_epochs) or int(mig.get('warmupUnfreezeEpochs', -1)) != int(args.unfreeze_epochs):
+                mismatches.append(
+                    f'epochs mismatch (saved=({mig.get("warmupFreezeEpochs")},{mig.get("warmupUnfreezeEpochs")}), '
+                    f'current=({args.freeze_epochs},{args.unfreeze_epochs}))'
+                )
+            saved_fail_digests = [d.get('sha256') for d in (mig.get('failureReportDigests') or [])]
+            cur_fail_digests = [d['sha256'] for d in failure_report_digests]
+            if saved_fail_digests != cur_fail_digests:
+                mismatches.append(f'failureReports mismatch (saved={saved_fail_digests}, current={cur_fail_digests})')
+            if cur_fail_digests:
+                if str(mig.get('failureMode', '')) != str(args.failure_mode):
+                    mismatches.append(f'failureMode mismatch (saved={mig.get("failureMode")}, current={args.failure_mode})')
+                if int(mig.get('failureMaxGames', -1)) != int(args.failure_max_games):
+                    mismatches.append(f'failureMaxGames mismatch (saved={mig.get("failureMaxGames")}, current={args.failure_max_games})')
+            with TeacherClient(workers=1) as teacher:
+                cur_teacher_fp = teacher.fingerprint
+            if mig.get('teacherFingerprint') != cur_teacher_fp:
+                mismatches.append(f'teacherFingerprint mismatch (saved={mig.get("teacherFingerprint")}, current={cur_teacher_fp})')
+            if mismatches:
+                raise ValueError('Refusing to reuse stale BC checkpoint ' + str(best_path) + ': ' + '; '.join(mismatches))
+            print(json.dumps({
+                'mode': 'stage7_bc_reuse_verified',
+                'checkpoint': str(best_path),
+                'initModelSha256': init_model_sha,
+                'plannedGames': args.games,
+                'focusDecks': focus_decks,
+                'replayKlOnly': bool(args.replay_kl_only),
+                'failureReports': len(cur_fail_digests),
+            }, ensure_ascii=False))
+            return 0
 
         if args.check:
             ds_meta = None
@@ -797,6 +1068,10 @@ def main(argv=None):
                 'unfreezeLr': args.unfreeze_lr,
                 'unfreezeLrEnd': args.unfreeze_lr_end,
                 'anchorKlCoef': args.anchor_kl_coef,
+                'focusDecks': focus_decks,
+                'focusRatio': args.focus_ratio if focus_decks else None,
+                'replayKlOnly': bool(args.replay_kl_only),
+                'replayKlCoef': args.replay_kl_coef if args.replay_kl_only else None,
                 'datasetValidated': ds_meta is not None,
                 'rulesFingerprint': encoder.metadata['rulesFingerprint'],
                 'layoutFingerprint': encoder.metadata['layoutFingerprint'],
@@ -828,6 +1103,25 @@ def main(argv=None):
         t0 = time.monotonic()
         train_samples, val_samples, ds_meta = load_bc_dataset(args.load_dataset, encoder)
         dataset_sha = ds_meta['datasetSha256']
+        if resume_state is not None:
+            expected_ds_sha = resume_state.get('datasetSha256')
+            if expected_ds_sha and expected_ds_sha != dataset_sha:
+                raise ValueError(
+                    f'Resume dataset SHA-256 mismatch: resume_state expects {expected_ds_sha}, '
+                    f'but {dataset_source} has {dataset_sha}'
+                )
+        has_kl_only = any(_is_kl_only_sample(s) for s in train_samples) or any(_is_kl_only_sample(s) for s in val_samples)
+        ds_replay_kl_only = bool(ds_meta.get('replayKlOnly', False))
+        ds_focus_decks = list(ds_meta.get('focusDecks') or [])
+        if bool(args.replay_kl_only) != has_kl_only or bool(args.replay_kl_only) != ds_replay_kl_only:
+            raise ValueError(
+                f'Dataset supervision mode mismatch: dataset(has_kl_only={has_kl_only}, replayKlOnly={ds_replay_kl_only}), '
+                f'requested --replay-kl-only={bool(args.replay_kl_only)}'
+            )
+        if ds_focus_decks != list(focus_decks):
+            raise ValueError(
+                f'Dataset focusDecks mismatch: dataset has {ds_focus_decks}, requested {list(focus_decks)}'
+            )
         teacher_fp = ds_meta.get('teacherFingerprint')
         dataset_stats = dict(ds_meta.get('dataset') or {})
         dataset_stats['loadedFrom'] = dataset_source
@@ -848,6 +1142,9 @@ def main(argv=None):
             'seed': args.seed,
             'customRatio': args.custom_ratio,
             'weakRatio': args.weak_ratio,
+            'focusDecks': focus_decks,
+            'focusRatio': args.focus_ratio if focus_decks else None,
+            'replayKlOnly': bool(args.replay_kl_only),
         }), flush=True)
         t0 = time.monotonic()
         with make_env(size=num_envs, max_steps=cfg['max_steps'], max_turns=cfg['max_turns']) as env, \
@@ -869,9 +1166,40 @@ def main(argv=None):
                 seed=args.seed, num_envs=num_envs, teacher=teacher,
                 custom_ratio=args.custom_ratio, weak_ratio=args.weak_ratio,
                 mirror_ratio=args.mirror_ratio,
+                focus_decks=focus_decks, focus_ratio=args.focus_ratio,
+                replay_kl_only=bool(args.replay_kl_only),
                 on_progress=_on_progress,
                 progress_every=max(40, args.games // 8) if args.games >= 40 else 0,
             )
+            failure_episodes = []
+            if args.failure_reports:
+                ep_specs = select_failure_episodes(
+                    args.failure_reports,
+                    mode=args.failure_mode,
+                    decks=focus_decks or None,
+                    max_games=args.failure_max_games,
+                )
+                if ep_specs:
+                    opp_models = {}
+                    needed_opps = {s.get('opponent', 'u1300') for s in ep_specs}
+                    if 'u1300' in needed_opps:
+                        opp_ck = load_checkpoint(args.failure_opponent_checkpoint, encoder, evaluation_only=True)
+                        om = build_policy_network(encoder, opp_ck['config']).to(device).eval()
+                        om.load_state_dict(opp_ck['model'], strict=True)
+                        opp_models['u1300'] = om
+                    if 'init' in needed_opps:
+                        if args.failure_init_checkpoint is None:
+                            raise ValueError('Failure report includes opponent="init"; pass --failure-init-checkpoint explicitly')
+                        init_opp_ck = load_checkpoint(args.failure_init_checkpoint, encoder, evaluation_only=True)
+                        im = build_policy_network(encoder, init_opp_ck['config']).to(device).eval()
+                        im.load_state_dict(init_opp_ck['model'], strict=True)
+                        opp_models['init'] = im
+                    with PokemonEnv(size=1, max_steps=cfg['max_steps'], max_turns=cfg['max_turns']) as replay_env:
+                        failure_episodes = collect_failure_state_corrections(
+                            replay_env, encoder, model.eval(), opp_models.get('u1300'), cfg, curriculum, ep_specs,
+                            teacher=teacher, device=device, opp_models_by_label=opp_models,
+                        )
+                    episodes.extend(failure_episodes)
         collect_seconds = round(time.monotonic() - t0, 2)
         card_counter = Counter()
         bucket_counter = Counter()
@@ -884,8 +1212,14 @@ def main(argv=None):
         if not train_samples:
             raise RuntimeError('No demonstration samples collected')
         num_games = len(episodes)
+        focus_train_count = sum(1 for s in train_samples if not _is_kl_only_sample(s))
+        replay_train_count = len(train_samples) - focus_train_count
         dataset_stats = {
             'games': num_games,
+            'failureCorrectionGames': len(failure_episodes),
+            'failureCorrectionSamples': sum(e['sampleCount'] for e in failure_episodes),
+            'failureCorrectionChoiceSamples': sum(e.get('choiceLabeled', 0) for e in failure_episodes),
+            'failureCorrectionOutcomeMatched': sum(1 for e in failure_episodes if e.get('outcomeMatched')),
             'buckets': dict(bucket_counter),
             'terminated': sum(e['terminated'] for e in episodes),
             'truncated': sum(e['truncated'] for e in episodes),
@@ -893,6 +1227,8 @@ def main(argv=None):
             'totalSamples': len(train_samples) + len(val_samples),
             'trainSamples': len(train_samples),
             'valSamples': len(val_samples),
+            'focusTrainSamples': focus_train_count,
+            'replayTrainSamples': replay_train_count,
             'newCardsCovered': sum(1 for v in new_card_episodes.values() if v > 0),
             'totalNewCards': len(new_card_episodes),
             'minNewCardEpisodes': min(new_card_episodes.values()) if new_card_episodes else 0,
@@ -903,13 +1239,18 @@ def main(argv=None):
         # Always persist dataset atomically (to --save-dataset or <output>/dataset.pt) so interrupted BC runs can resume!
         effective_ds_path = save_ds_path if save_ds_path is not None else (output / 'dataset.pt')
         saved_meta = save_bc_dataset(effective_ds_path, train_samples, val_samples, {
-            'mode': 'stage7_bc_warmup',
+            'mode': 'stage7_targeted_bc_nudge' if focus_decks else 'stage7_bc_warmup',
             'sourcePolicy': 'teacher',
             'seed': args.seed,
             'valFraction': args.val_fraction,
             'customRatio': args.custom_ratio,
             'weakRatio': args.weak_ratio,
             'mirrorRatio': args.mirror_ratio,
+            'focusDecks': focus_decks,
+            'focusRatio': args.focus_ratio if focus_decks else None,
+            'replayKlOnly': bool(args.replay_kl_only),
+            'failureReportSources': [str(p) for p in (args.failure_reports or [])],
+            'failureCorrectionGames': len(failure_episodes),
             'teacherFingerprint': teacher_fp,
             'stage7Decks': list(curriculum.custom.keys()),
             'newCardEpisodes': new_card_episodes,
@@ -935,6 +1276,7 @@ def main(argv=None):
         p.requires_grad = False
 
     hyperparameters = {
+        'plannedGames': args.games,
         'freezeEpochs': args.freeze_epochs,
         'freezeLr': args.freeze_lr,
         'freezeLrEnd': args.freeze_lr_end,
@@ -943,6 +1285,13 @@ def main(argv=None):
         'unfreezeLr': args.unfreeze_lr,
         'unfreezeLrEnd': args.unfreeze_lr_end,
         'anchorKlCoef': args.anchor_kl_coef,
+        'focusDecks': focus_decks,
+        'focusRatio': args.focus_ratio,
+        'replayKlOnly': bool(args.replay_kl_only),
+        'replayKlCoef': args.replay_kl_coef,
+        'failureReportSources': [d['path'] for d in failure_report_digests],
+        'failureMode': args.failure_mode,
+        'failureMaxGames': args.failure_max_games,
         'batchSize': args.batch_size,
         'valueCoef': args.value_coef,
         'weightDecay': args.weight_decay,
@@ -954,14 +1303,18 @@ def main(argv=None):
     base_migration = dict(init_loaded.get('migration') or {})
     warmup_meta = {
         **base_migration,
-        'warmupMode': 'stage7_frozen_backbone_bc',
+        'warmupMode': 'stage7_targeted_bc_nudge' if focus_decks else 'stage7_frozen_backbone_bc',
         'warmupRunId': run_id,
         'warmupInitWeights': str(args.init_weights.expanduser().resolve()),
+        'warmupInitModelSha256': init_model_sha,
+        'warmupPlannedGames': args.games,
         'warmupGames': num_games,
         'warmupFreezeEpochs': args.freeze_epochs,
         'warmupUnfreezeEpochs': args.unfreeze_epochs,
         'warmupUnfreezeScope': args.unfreeze_scope,
         'warmupAnchorKlCoef': args.anchor_kl_coef,
+        **({'focusDecks': focus_decks, 'focusRatio': args.focus_ratio, 'replayKlOnly': bool(args.replay_kl_only), 'replayKlCoef': args.replay_kl_coef} if focus_decks else {}),
+        **({'failureReportDigests': failure_report_digests, 'failureMode': args.failure_mode, 'failureMaxGames': args.failure_max_games} if failure_report_digests else {}),
         'teacherFingerprint': teacher_fp,
         **({'datasetSha256': dataset_sha} if dataset_sha else {}),
     }
@@ -984,8 +1337,9 @@ def main(argv=None):
             'encoder': encoder.metadata,
             'config': cfg,
         })
-        pre_val = evaluate_bc_dataset(
+        pre_val = _evaluate_stage7_val(
             model, val_samples, batch_size=args.batch_size, device=device, value_coef=args.value_coef,
+            anchor_model=anchor_model, anchor_kl_coef=args.anchor_kl_coef, replay_kl_coef=args.replay_kl_coef,
         ) if val_samples else {}
         print(json.dumps({
             'mode': 'stage7_bc_baseline',
@@ -1011,6 +1365,7 @@ def main(argv=None):
             'initWeights': str(args.init_weights.expanduser().resolve()),
             'sourceCatalog': str(args.source_catalog.expanduser().resolve()),
             'datasetPath': dataset_source,
+            'datasetSha256': dataset_sha,
             'hyperparameters': hyperparameters,
             'phase': phase_name,
             'completedEpoch': completed_epoch,
@@ -1124,6 +1479,7 @@ def main(argv=None):
             unfreeze_scope=args.unfreeze_scope,
             anchor_model=anchor_model,
             anchor_kl_coef=args.anchor_kl_coef,
+            replay_kl_coef=args.replay_kl_coef,
             start_epoch=p2_start,
             resume_optimizer_state=p2_opt,
             resume_best_metric=p2_best_metric,
