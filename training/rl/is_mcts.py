@@ -673,41 +673,68 @@ def _select_root_decision_from_q(
     q_scale: float,
     terminal_progress_tiebreak: float = 0.0,
 ) -> tuple[int, np.ndarray, float, float, float]:
-    """Select root action & improved policy with strict win/loss preservation and conservative world agreement.
+    """Select root action & improved policy with strict lexicographic terminal tiers and conservative world agreement.
 
     Invariants:
-    1. Guaranteed win stays strictly +1.0 and guaranteed loss stays strictly -1.0 in `candidate_q`
-       and `expected_v`; `candidate_tb` (prize/damage progress) NEVER overrides a higher primary Q
-       (e.g. a +1.0 guaranteed win NEVER loses to a +0.99 prediction, and a -1.0 guaranteed loss
-       NEVER beats a -0.95 survival line).
-    2. `candidate_tb` is ONLY used as a secondary tie-breaker among candidates sharing the same
-       terminal outcome (e.g. when every candidate is a forced -1.0 loss, or exact-tie guaranteed wins).
-    3. `world_agreement` divides by configured `worlds` (never just `shared_w`), is 0.0 whenever
+    1. Tier 1 (Guaranteed Win): If any candidate achieves +1.0 across its valid worlds, selection is
+       restricted strictly to guaranteed-win candidates — NEVER beaten by a non-win (< +1.0),
+       regardless of prior probabilities (e.g. 40% prior +1.0 ALWAYS beats 60% prior +0.99).
+    2. Tier 2 (Avoid Guaranteed Loss): If no guaranteed win exists but at least one candidate
+       survives (> -1.0), guaranteed-loss candidates (-1.0) are excluded from selection — NEVER
+       chosen over a surviving line, regardless of prior (e.g. 60% prior -1.0 NEVER beats 40% prior -0.95).
+    3. Tier 3 (All Forced Loss): Only when EVERY searched candidate is -1.0 does `candidate_tb`
+       (prize/damage progress) break the deadlock, while `expected_v` stays exact -1.0.
+    4. `world_agreement` divides by configured `worlds` (never just `shared_w`), is 0.0 whenever
        `top1_idx` lacks a valid simulation, and `q_margin` is computed strictly on shared valid worlds.
     """
-    improved, expected_v = _gumbel_improved_policy(prior_probs, mask, candidate_q, q_scale)
     valid_cands = sorted(candidate_q)
-    best_cand = max(valid_cands, key=lambda c: (round(float(improved[c]), 5), -c))
-
     tb_amp = float(terminal_progress_tiebreak or 0.0)
-    if tb_amp > 0.0 and len(valid_cands) >= 2:
-        all_forced_loss = all(candidate_q[c] <= -1.0 + 1e-6 for c in valid_cands)
-        all_forced_win = all(candidate_q[c] >= 1.0 - 1e-6 for c in valid_cands)
-        if all_forced_loss or all_forced_win:
-            tb_q = {c: candidate_q[c] + tb_amp * float(candidate_tb.get(c, 0.0)) for c in valid_cands}
+    win_cands = [c for c in valid_cands if candidate_q[c] >= 1.0 - 1e-6]
+    surv_cands = [c for c in valid_cands if candidate_q[c] > -1.0 + 1e-6]
+
+    if win_cands:
+        # Tier 1: Restrict strictly to guaranteed-win candidates (100% immune to prior dominance!)
+        win_mask = np.zeros_like(mask, dtype=bool)
+        for c in win_cands:
+            win_mask[c] = True
+        if tb_amp > 0.0 and len(win_cands) > 1:
+            tb_q = {c: 1.0 + tb_amp * float(candidate_tb.get(c, 0.0)) for c in win_cands}
+            improved, _ = _gumbel_improved_policy(prior_probs, win_mask, tb_q, q_scale)
+            best_cand = max(
+                win_cands,
+                key=lambda c: (round(float(improved[c]), 5), round(float(candidate_tb.get(c, 0.0)), 5), -c),
+            )
+        else:
+            win_q = {c: 1.0 for c in win_cands}
+            improved, _ = _gumbel_improved_policy(prior_probs, win_mask, win_q, q_scale)
+            best_cand = max(win_cands, key=lambda c: (round(float(improved[c]), 5), -c))
+        expected_v = 1.0
+    elif surv_cands and len(surv_cands) < len(valid_cands):
+        # Tier 2: Exclude guaranteed-loss (-1.0) candidates whenever any surviving line exists!
+        surv_mask = mask.copy()
+        for c in valid_cands:
+            if c not in surv_cands:
+                surv_mask[c] = False
+        surv_q = {c: candidate_q[c] for c in surv_cands}
+        improved, expected_v = _gumbel_improved_policy(prior_probs, surv_mask, surv_q, q_scale)
+        best_cand = max(surv_cands, key=lambda c: (round(float(improved[c]), 5), -c))
+    elif not surv_cands:
+        # Tier 3: Every searched candidate is a guaranteed -1.0 loss -> break tie by prize/damage progress
+        if tb_amp > 0.0 and len(valid_cands) >= 2:
+            tb_q = {c: -1.0 + tb_amp * float(candidate_tb.get(c, 0.0)) for c in valid_cands}
             improved, _ = _gumbel_improved_policy(prior_probs, mask, tb_q, q_scale)
             best_cand = max(
                 valid_cands,
                 key=lambda c: (round(float(candidate_tb.get(c, 0.0)), 5), round(float(improved[c]), 5), -c),
             )
-            expected_v = -1.0 if all_forced_loss else 1.0
-        elif candidate_q[best_cand] >= 1.0 - 1e-6:
-            tied_wins = [
-                c for c in valid_cands
-                if candidate_q[c] >= 1.0 - 1e-6 and abs(float(improved[c]) - float(improved[best_cand])) <= 1e-5
-            ]
-            if len(tied_wins) > 1:
-                best_cand = max(tied_wins, key=lambda c: (round(float(candidate_tb.get(c, 0.0)), 5), -c))
+        else:
+            improved, _ = _gumbel_improved_policy(prior_probs, mask, candidate_q, q_scale)
+            best_cand = max(valid_cands, key=lambda c: (round(float(improved[c]), 5), -c))
+        expected_v = -1.0
+    else:
+        # Normal non-terminal comparison
+        improved, expected_v = _gumbel_improved_policy(prior_probs, mask, candidate_q, q_scale)
+        best_cand = max(valid_cands, key=lambda c: (round(float(improved[c]), 5), -c))
 
     if int(best_cand) == int(top1_idx):
         world_agree = 1.0
@@ -1304,17 +1331,26 @@ class GumbelISSearcher:
                     ]
                     child_q = {node_edge_action[cid]: node_values[cid] for cid in valid_cids}
                     if len(child_q) >= 2:
-                        _, v_node = _gumbel_improved_policy(
-                            meta['prior_probs'], meta['mask'], child_q, cfg.deep_q_scale
-                        )
-                        node_values[nid] = float(v_node)
-                        if all(v <= -1.0 + 1e-6 for v in child_q.values()):
+                        win_cids = [cid for cid in valid_cids if node_values[cid] >= 1.0 - 1e-6]
+                        surv_cids = [cid for cid in valid_cids if node_values[cid] > -1.0 + 1e-6]
+                        if win_cids:
+                            # Learner controls internal same-turn node: any guaranteed-win child makes node +1.0!
+                            node_values[nid] = 1.0
+                            node_tiebreaks[nid] = max(node_tiebreaks.get(cid, 0.0) for cid in win_cids)
+                        elif not surv_cids:
                             node_values[nid] = -1.0
                             node_tiebreaks[nid] = max(node_tiebreaks.get(cid, 0.0) for cid in valid_cids)
-                        elif all(v >= 1.0 - 1e-6 for v in child_q.values()):
-                            node_values[nid] = 1.0
-                            node_tiebreaks[nid] = max(node_tiebreaks.get(cid, 0.0) for cid in valid_cids)
                         else:
+                            if len(surv_cids) < len(valid_cids):
+                                surv_mask = np.asarray(meta['mask'], dtype=bool).copy()
+                                for cid in valid_cids:
+                                    if cid not in surv_cids:
+                                        surv_mask[node_edge_action[cid]] = False
+                                surv_q = {node_edge_action[cid]: node_values[cid] for cid in surv_cids}
+                                _, v_node = _gumbel_improved_policy(meta['prior_probs'], surv_mask, surv_q, cfg.deep_q_scale)
+                            else:
+                                _, v_node = _gumbel_improved_policy(meta['prior_probs'], meta['mask'], child_q, cfg.deep_q_scale)
+                            node_values[nid] = float(v_node)
                             node_tiebreaks[nid] = 0.0
                     elif len(child_q) == 1:
                         only_cid = valid_cids[0]

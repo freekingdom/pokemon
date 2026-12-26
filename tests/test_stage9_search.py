@@ -1105,23 +1105,31 @@ class Stage9SearchTests(unittest.TestCase):
         self.assertGreater(tb_fight, tb_giveup + 0.5)
         self.assertGreater(tb_win, 0.0)
 
-        # 2) Exact win-priority & avoid-guaranteed-loss regression (equal priors [0.5, 0.5]):
-        eq_prior = np.array([0.5, 0.5], dtype=np.float32)
+        # 2) Exact win-priority & avoid-guaranteed-loss regression (BOTH equal AND unequal priors!):
         mask2 = np.array([True, True], dtype=bool)
-        # 2a) Guaranteed win (+1.0, tb=0.0) MUST beat non-terminal high-winrate prediction (+0.99)!
-        bc_win, _, ev_win, _, _ = _select_root_decision_from_q(
-            eq_prior, mask2, {0: 1.0, 1: 0.99}, {0: 0.0, 1: 0.0},
-            top1_idx=1, node_values={(0, 0, 0): 1.0, (0, 0, 1): 0.99},
-            req_idx=0, worlds=1, q_scale=3.0, terminal_progress_tiebreak=0.12,
-        )
-        self.assertEqual(bc_win, 0, 'Guaranteed win (+1.0) must NEVER lose to non-terminal +0.99')
-        # 2b) Survival (-0.95) MUST beat guaranteed loss even with 5 prizes taken (-1.0, tb=0.85)!
-        bc_surv, _, _, _, _ = _select_root_decision_from_q(
-            eq_prior, mask2, {0: -1.0, 1: -0.95}, {0: 0.85, 1: 0.0},
-            top1_idx=0, node_values={(0, 0, 0): -1.0, (0, 0, 1): -0.95},
-            req_idx=0, worlds=1, q_scale=3.0, terminal_progress_tiebreak=0.12,
-        )
-        self.assertEqual(bc_surv, 1, 'Survival (-0.95) must NEVER lose to guaranteed loss (-1.0) with high prize tiebreak')
+        for p_win, p_other in ((0.50, 0.50), (0.40, 0.60), (0.10, 0.90)):
+            bc_win, imp_win, ev_win, _, _ = _select_root_decision_from_q(
+                np.array([p_win, p_other], dtype=np.float32), mask2,
+                {0: 1.0, 1: 0.99}, {0: 0.0, 1: 0.0},
+                top1_idx=1, node_values={(0, 0, 0): 1.0, (0, 0, 1): 0.99},
+                req_idx=0, worlds=1, q_scale=3.0, terminal_progress_tiebreak=0.12,
+            )
+            self.assertEqual(bc_win, 0, f'Guaranteed win (+1.0, prior={p_win}) must ALWAYS beat +0.99 (prior={p_other})')
+            self.assertAlmostEqual(float(imp_win[0]), 1.0, places=5)
+            self.assertEqual(ev_win, 1.0)
+
+        for p_loss, p_surv in ((0.50, 0.50), (0.60, 0.40), (0.90, 0.10)):
+            bc_surv, imp_surv, ev_surv, _, _ = _select_root_decision_from_q(
+                np.array([p_loss, p_surv], dtype=np.float32), mask2,
+                {0: -1.0, 1: -0.95}, {0: 0.85, 1: 0.0},
+                top1_idx=0, node_values={(0, 0, 0): -1.0, (0, 0, 1): -0.95},
+                req_idx=0, worlds=1, q_scale=3.0, terminal_progress_tiebreak=0.12,
+            )
+            self.assertEqual(bc_surv, 1, f'Survival (-0.95, prior={p_surv}) must ALWAYS beat guaranteed loss (-1.0, prior={p_loss})')
+            self.assertAlmostEqual(float(imp_surv[0]), 0.0, places=5)
+            self.assertAlmostEqual(float(imp_surv[1]), 1.0, places=5)
+            self.assertAlmostEqual(ev_surv, -0.95, places=5)
+
         # 2c) When EVERY candidate is a guaranteed loss (-1.0), secondary progress tiebreak breaks deadlock cleanly!
         bc_fight, _, ev_all_loss, _, _ = _select_root_decision_from_q(
             np.array([0.75, 0.25], dtype=np.float32), mask2,
