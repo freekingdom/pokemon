@@ -288,6 +288,68 @@ class Stage9ValueNetTests(unittest.TestCase):
             self.assertEqual(proc2.returncode, 0, f'mp reuse failed:\nSTDOUT:\n{proc2.stdout}\nSTDERR:\n{proc2.stderr}')
             self.assertTrue((out_dir2 / 'best.pt').exists())
 
+            # Verify --merge-datasets without --load-dataset validates paths upfront (NEVER silently ignored!)
+            bad_proc = subprocess.run([
+                sys.executable, '-m', 'training.stage9_value_net',
+                '--config', str(CFG_PATH),
+                '--policy-checkpoint', str(CKPT),
+                '--device', 'cpu',
+                '--games', '2',
+                '--workers', '1',
+                '--envs', '1',
+                '--merge-datasets', str(Path(tmp) / 'does-not-exist.pt'),
+                '--epochs', '1',
+                '--output', str(Path(tmp) / 'val-bad-merge'),
+            ], cwd=str(ROOT), capture_output=True, text=True, check=False)
+            self.assertNotEqual(bad_proc.returncode, 0, 'Nonexistent --merge-datasets must fail even without --load-dataset')
+
+            # Collect a second distinct dataset (different seed) so we can verify real cross-dataset merge + duplicate dedup!
+            out_dir_b = Path(tmp) / 'val-mp-b'
+            proc_b = subprocess.run([
+                sys.executable, '-m', 'training.stage9_value_net',
+                '--config', str(CFG_PATH),
+                '--policy-checkpoint', str(CKPT),
+                '--device', 'cpu',
+                '--games', '4',
+                '--workers', '1',
+                '--envs', '2',
+                '--epochs', '1',
+                '--batch-size', '32',
+                '--seed', '919888',
+                '--output', str(out_dir_b),
+            ], cwd=str(ROOT), capture_output=True, text=True, check=False)
+            self.assertEqual(proc_b.returncode, 0, f'second dataset collect failed:\n{proc_b.stderr}')
+
+            # Verify Stage 9.3b ValueNet V3 pipeline: --load-dataset + --merge-datasets (distinct + duplicate) + --primary-repeat + --warm-start-value
+            out_dir3 = Path(tmp) / 'val-v3-merged'
+            cmd3 = [
+                sys.executable, '-m', 'training.stage9_value_net',
+                '--config', str(CFG_PATH),
+                '--policy-checkpoint', str(CKPT),
+                '--warm-start-value', str(out_dir / 'best.pt'),
+                '--device', 'cpu',
+                '--load-dataset', str(out_dir / 'dataset.pt'),
+                '--merge-datasets', str(out_dir_b / 'dataset.pt'), str(out_dir / 'dataset.pt'),
+                '--merge-max-samples', '16',
+                '--primary-repeat', '2',
+                '--epochs', '1',
+                '--batch-size', '32',
+                '--lr', '1e-4',
+                '--output', str(out_dir3),
+            ]
+            proc3 = subprocess.run(cmd3, cwd=str(ROOT), capture_output=True, text=True, check=False)
+            self.assertEqual(proc3.returncode, 0, f'v3 merge failed:\nSTDOUT:\n{proc3.stdout}\nSTDERR:\n{proc3.stderr}')
+            self.assertTrue((out_dir3 / 'best.pt').exists())
+            m3 = json.loads((out_dir3 / 'manifest.json').read_text(encoding='utf8'))
+            self.assertEqual(m3['warmStartValue'], str((out_dir / 'best.pt').resolve()))
+            self.assertEqual(m3['dataset']['primaryRepeat'], 2)
+            self.assertGreater(m3['dataset']['dedupDroppedMergedTrain'], 0, 'Duplicate merged samples must be deduplicated')
+            self.assertIn('extraValMetrics', m3)
+            self.assertGreater(len(m3['extraValMetrics']), 0)
+            first_ev = next(iter(m3['extraValMetrics'].values()))
+            self.assertGreater(first_ev['samples'], 0)
+            self.assertGreater(m3['dataset']['totalMergedTrainSamples'], m3['dataset']['trainSamples'])
+
 
 if __name__ == '__main__':
     unittest.main()

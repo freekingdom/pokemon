@@ -339,22 +339,32 @@ case "$mode" in
   stage9-exit)
     preflight
     s9e_init="${STAGE9_EXIT_INIT:-$PWD/../stage7-bc-nudge-r2/best.pt}"
-    s9e_val="${STAGE9_EXIT_VALUE:-$PWD/../stage9-value-v1/best.pt}"
+    s9e_val="${STAGE9_EXIT_VALUE:-$PWD/../stage9-value-v2/best.pt}"
+    if [[ ! -f "$s9e_val" && -f "$PWD/../stage9-value-v1/best.pt" ]]; then
+      s9e_val="$PWD/../stage9-value-v1/best.pt"
+    fi
     s9e_cfg="${STAGE9_EXIT_CONFIG:-training/configs/stage7-rlhf.json}"
-    s9e_games="${STAGE9_EXIT_GAMES:-800}"
+    s9e_games="${STAGE9_EXIT_GAMES:-2000}"
     s9e_workers="${STAGE9_EXIT_WORKERS:-6}"
     s9e_envs="${STAGE9_EXIT_ENVS_PER_WORKER:-4}"
-    s9e_epochs="${STAGE9_EXIT_EPOCHS:-6}"
-    s9e_out="${STAGE9_EXIT_DIR:-$PWD/../stage9-exit-r1}"
-    [[ -f "$s9e_init" ]] || { echo "找不到 Stage 9.2 起点策略权重 $s9e_init" >&2; exit 1; }
-    echo "=== Stage 9.2 Expert Iteration 多进程搜索蒸馏 (init=$s9e_init, games=$s9e_games, workers=$s9e_workers x $s9e_envs envs, out=$s9e_out) ==="
+    s9e_epochs="${STAGE9_EXIT_EPOCHS:-8}"
+    s9e_out="${STAGE9_EXIT_DIR:-$PWD/../stage9-exit-r2}"
+    [[ -f "$s9e_init" ]] || { echo "找不到 Stage 9.3b 起点策略权重 $s9e_init" >&2; exit 1; }
+    echo "=== Stage 9.3b Expert Iteration 多进程搜索蒸馏 (init=$s9e_init, val=$s9e_val, games=$s9e_games, workers=$s9e_workers x $s9e_envs envs, out=$s9e_out) ==="
     s9e_extra=()
     if [[ -f "$s9e_val" ]]; then
       s9e_extra+=(--value-checkpoint "$s9e_val")
     fi
     "$PY" -m training.stage9_exit --config "$s9e_cfg" --init-checkpoint "$s9e_init" \
       "${s9e_extra[@]}" --device "$DEVICE" --games "$s9e_games" \
-      --workers "$s9e_workers" --envs-per-worker "$s9e_envs" --epochs "$s9e_epochs" \
+      --workers "$s9e_workers" --envs-per-worker "$s9e_envs" \
+      --worlds 3 --top-k 3 --turn-horizon 2 --max-sim-steps 48 --skip-prior 0.85 \
+      --choice-scope board_hand --choice-top-k 3 --choice-skip-prior 0.85 \
+      --search-depth 3 --ply2-top-k 2 --ply2-skip-prior 0.70 --ply3-skip-prior 0.65 \
+      --deep-q-scale 1.0 --max-deep-splits 4 --terminal-progress-tiebreak 0.12 \
+      --min-flip-margin 0.10 --min-world-agreement 0.66 --min-q-margin 0.05 --drop-noisy-flips \
+      --flipped-weight 2.5 --flipped-one-hot-blend 0.25 --anchor-kl-coef 0.10 --select-by flipped \
+      --epochs "$s9e_epochs" --lr 4e-5 \
       --output "$s9e_out" "$@" ;;
   pack)
     [[ -f "$OUT/latest.pt" ]] || { echo "找不到 $OUT/latest.pt" >&2; exit 1; }

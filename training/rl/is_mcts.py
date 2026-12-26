@@ -216,6 +216,7 @@ class SearchConfig:
     jitter_slots: int = 4
     posterior_temp: float = 1.0
     cancel_penalty: float = 0.15
+    terminal_progress_tiebreak: float = 0.12
 
     def __post_init__(self):
         if self.choice_scope not in ('all', 'board', 'board_hand', 'none'):
@@ -261,6 +262,8 @@ class SearchResult:
     ply2_splits: int = 0
     ko_promotion: bool = False
     planned_next_action_sig: str = None
+    world_agreement: float = 1.0
+    q_margin: float = 0.0
 
 
 def deterministic_argmax_probs(probs, mask, *, tol=1e-5):
@@ -636,6 +639,97 @@ def _gumbel_improved_policy(prior_probs, mask, candidate_q, q_scale):
     return improved.astype(np.float32), expected_v
 
 
+def _terminal_progress_score(pkt, root_seat: int, base_r: float) -> float:
+    """Secondary tie-break score in [0, 1] for equal-outcome terminal branches ONLY.
+
+    Never modifies the primary terminal value (+1.0 for win, -1.0 for loss).
+    """
+    if base_r == 0.0:
+        return 0.0
+    players = ((pkt.get('observation') or {}).get('state') or {}).get('players') or []
+    if len(players) < 2:
+        return 0.0
+    own_p = len(players[root_seat].get('prizes') or [])
+    opp_pl = players[1 - root_seat]
+    opp_p = len(opp_pl.get('prizes') or [])
+    if base_r < 0.0:
+        prize_prog = max(0.0, min(1.0, (6.0 - float(own_p)) / 6.0))
+        opp_mons = [m for m in ([opp_pl.get('active')] + list(opp_pl.get('bench') or [])) if isinstance(m, dict)]
+        opp_dmg = sum(float(m.get('damage', 0) or 0) for m in opp_mons)
+        dmg_prog = max(0.0, min(1.0, opp_dmg / 600.0))
+        return float(0.85 * prize_prog + 0.15 * dmg_prog)
+    return float(max(0.0, min(1.0, float(opp_p) / 6.0)))
+
+
+def _select_root_decision_from_q(
+    prior_probs: np.ndarray,
+    mask: np.ndarray,
+    candidate_q: dict[int, float],
+    candidate_tb: dict[int, float],
+    top1_idx: int,
+    node_values: dict,
+    req_idx: int,
+    worlds: int,
+    q_scale: float,
+    terminal_progress_tiebreak: float = 0.0,
+) -> tuple[int, np.ndarray, float, float, float]:
+    """Select root action & improved policy with strict win/loss preservation and conservative world agreement.
+
+    Invariants:
+    1. Guaranteed win stays strictly +1.0 and guaranteed loss stays strictly -1.0 in `candidate_q`
+       and `expected_v`; `candidate_tb` (prize/damage progress) NEVER overrides a higher primary Q
+       (e.g. a +1.0 guaranteed win NEVER loses to a +0.99 prediction, and a -1.0 guaranteed loss
+       NEVER beats a -0.95 survival line).
+    2. `candidate_tb` is ONLY used as a secondary tie-breaker among candidates sharing the same
+       terminal outcome (e.g. when every candidate is a forced -1.0 loss, or exact-tie guaranteed wins).
+    3. `world_agreement` divides by configured `worlds` (never just `shared_w`), is 0.0 whenever
+       `top1_idx` lacks a valid simulation, and `q_margin` is computed strictly on shared valid worlds.
+    """
+    improved, expected_v = _gumbel_improved_policy(prior_probs, mask, candidate_q, q_scale)
+    valid_cands = sorted(candidate_q)
+    best_cand = max(valid_cands, key=lambda c: (round(float(improved[c]), 5), -c))
+
+    tb_amp = float(terminal_progress_tiebreak or 0.0)
+    if tb_amp > 0.0 and len(valid_cands) >= 2:
+        all_forced_loss = all(candidate_q[c] <= -1.0 + 1e-6 for c in valid_cands)
+        all_forced_win = all(candidate_q[c] >= 1.0 - 1e-6 for c in valid_cands)
+        if all_forced_loss or all_forced_win:
+            tb_q = {c: candidate_q[c] + tb_amp * float(candidate_tb.get(c, 0.0)) for c in valid_cands}
+            improved, _ = _gumbel_improved_policy(prior_probs, mask, tb_q, q_scale)
+            best_cand = max(
+                valid_cands,
+                key=lambda c: (round(float(candidate_tb.get(c, 0.0)), 5), round(float(improved[c]), 5), -c),
+            )
+            expected_v = -1.0 if all_forced_loss else 1.0
+        elif candidate_q[best_cand] >= 1.0 - 1e-6:
+            tied_wins = [
+                c for c in valid_cands
+                if candidate_q[c] >= 1.0 - 1e-6 and abs(float(improved[c]) - float(improved[best_cand])) <= 1e-5
+            ]
+            if len(tied_wins) > 1:
+                best_cand = max(tied_wins, key=lambda c: (round(float(candidate_tb.get(c, 0.0)), 5), -c))
+
+    if int(best_cand) == int(top1_idx):
+        world_agree = 1.0
+        q_margin = 0.0
+    else:
+        world_agree = 0.0
+        q_margin = 0.0
+        if int(top1_idx) in candidate_q:
+            shared_diffs = []
+            for w_idx in range(max(1, int(worlds))):
+                nid_b = (req_idx, w_idx, int(best_cand))
+                nid_t = (req_idx, w_idx, int(top1_idx))
+                if nid_b in node_values and nid_t in node_values:
+                    shared_diffs.append(float(node_values[nid_b]) - float(node_values[nid_t]))
+            if shared_diffs:
+                agree_w = sum(1 for d in shared_diffs if d > 1e-4)
+                world_agree = float(agree_w) / float(max(1, int(worlds)))
+                q_margin = float(sum(shared_diffs) / len(shared_diffs))
+
+    return int(best_cand), improved, float(expected_v), float(world_agree), float(q_margin)
+
+
 class GumbelISSearcher:
     """Batched Cross-Turn Incomplete-Information Gumbel Searcher.
 
@@ -876,6 +970,7 @@ class GumbelISSearcher:
                             'sessions': sessions,
                             'packet': None,
                             'value': None,
+                            'terminal_tiebreak': 0.0,
                             'failed': False,
                             'done': False,
                         }
@@ -1179,6 +1274,7 @@ class GumbelISSearcher:
 
             # 5. Recursive bottom-up debiased backup (depth 3 -> 2 -> 1 via `deep_q_scale`, then cross-world mean -> root!)
             node_values = {}
+            node_tiebreaks = {}
             node_edge_action = {}
             node_edge_sig = {}
             children_by_parent = {}
@@ -1192,6 +1288,7 @@ class GumbelISSearcher:
                     continue
                 nid = bm['node_id']
                 node_values[nid] = float(bm['value'])
+                node_tiebreaks[nid] = float(bm.get('terminal_tiebreak', 0.0) or 0.0)
                 node_edge_action[nid] = bm['edge_action']
                 node_edge_sig[nid] = bm['edge_sig']
                 if bm['parent_node_id'] is not None:
@@ -1201,18 +1298,28 @@ class GumbelISSearcher:
                 for nid, meta in tree_nodes.items():
                     if meta['depth'] != d_lvl:
                         continue
-                    child_q = {
-                        node_edge_action[cid]: node_values[cid]
-                        for cid in children_by_parent.get(nid, [])
+                    valid_cids = [
+                        cid for cid in children_by_parent.get(nid, [])
                         if cid in node_values and node_edge_action.get(cid) is not None
-                    }
+                    ]
+                    child_q = {node_edge_action[cid]: node_values[cid] for cid in valid_cids}
                     if len(child_q) >= 2:
                         _, v_node = _gumbel_improved_policy(
                             meta['prior_probs'], meta['mask'], child_q, cfg.deep_q_scale
                         )
                         node_values[nid] = float(v_node)
+                        if all(v <= -1.0 + 1e-6 for v in child_q.values()):
+                            node_values[nid] = -1.0
+                            node_tiebreaks[nid] = max(node_tiebreaks.get(cid, 0.0) for cid in valid_cids)
+                        elif all(v >= 1.0 - 1e-6 for v in child_q.values()):
+                            node_values[nid] = 1.0
+                            node_tiebreaks[nid] = max(node_tiebreaks.get(cid, 0.0) for cid in valid_cids)
+                        else:
+                            node_tiebreaks[nid] = 0.0
                     elif len(child_q) == 1:
-                        node_values[nid] = float(next(iter(child_q.values())))
+                        only_cid = valid_cids[0]
+                        node_values[nid] = float(node_values[only_cid])
+                        node_tiebreaks[nid] = float(node_tiebreaks.get(only_cid, 0.0))
 
             for req_idx, req, kind, branch_mode, _adv, entries, top1_idx in active_reqs:
                 cands = [c for c, _ in entries]
@@ -1221,17 +1328,24 @@ class GumbelISSearcher:
                     if bm['req_idx'] == req_idx and (bm['failed'] or bm['value'] is None)
                 )
                 q_buckets = {c: [] for c in cands}
+                tb_buckets = {c: [] for c in cands}
                 for c_idx in cands:
                     for w_idx in range(cfg.worlds):
                         root_nid = (req_idx, w_idx, c_idx)
                         if root_nid in node_values:
                             q_buckets[c_idx].append(float(node_values[root_nid]))
+                            tb_buckets[c_idx].append(float(node_tiebreaks.get(root_nid, 0.0)))
 
                 # Only include candidates that actually have >=1 valid non-failed simulation!
                 candidate_q = {
                     c: sum(vs) / len(vs)
                     for c, vs in q_buckets.items()
                     if len(vs) > 0
+                }
+                candidate_tb = {
+                    c: sum(tbs) / len(tbs)
+                    for c, tbs in tb_buckets.items()
+                    if len(tbs) > 0
                 }
                 mask = np.asarray(req.encoded.mask, dtype=bool)
                 if len(candidate_q) < 2:
@@ -1250,14 +1364,23 @@ class GumbelISSearcher:
                         failed_branches=failed_count,
                         ply2_splits=int(req_ply2_splits.get(req_idx, 0)),
                         ko_promotion=(branch_mode == 'ko_promote'),
+                        world_agreement=0.0,
+                        q_margin=0.0,
                     )
                     continue
 
-                improved, expected_v = _gumbel_improved_policy(
-                    req.prior_probs, mask, candidate_q, cfg.q_scale
+                best_cand, improved, expected_v, world_agree, q_margin = _select_root_decision_from_q(
+                    req.prior_probs,
+                    mask,
+                    candidate_q,
+                    candidate_tb,
+                    int(top1_idx),
+                    node_values,
+                    req_idx,
+                    cfg.worlds,
+                    cfg.q_scale,
+                    cfg.terminal_progress_tiebreak,
                 )
-                valid_cands = sorted(candidate_q)
-                best_cand = max(valid_cands, key=lambda c: (round(float(improved[c]), 5), -c))
 
                 # Extract best cross-world non-`end` continuation action signature for turn-level plan coherence!
                 planned_next_sig = None
@@ -1293,6 +1416,8 @@ class GumbelISSearcher:
                     ply2_splits=int(req_ply2_splits.get(req_idx, 0)),
                     ko_promotion=(branch_mode == 'ko_promote'),
                     planned_next_action_sig=planned_next_sig,
+                    world_agreement=float(world_agree),
+                    q_margin=float(q_margin),
                 )
         finally:
             rel_pending = [(senv, senv.send_release_slots(sids)) for senv, sids in env_slots.values()]
@@ -1310,7 +1435,11 @@ class GumbelISSearcher:
             bm['done'] = True
             return
         if pkt.get('terminated'):
-            bm['value'] = float(pkt['rewards'][bm['root_seat']])
+            base_r = float(pkt['rewards'][bm['root_seat']])
+            # Primary terminal value stays strictly exact (+1.0 win / -1.0 loss / 0.0 tie)!
+            # Secondary progress score is stored separately for equal-outcome tie-breaking only.
+            bm['value'] = float(base_r)
+            bm['terminal_tiebreak'] = _terminal_progress_score(pkt, bm['root_seat'], base_r)
             bm['done'] = True
             return
         if pkt.get('truncated') or pkt.get('decision') is None:

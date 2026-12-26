@@ -62,7 +62,12 @@ from training.rl.stage8 import (
 )
 from training.rl.checkpoint import atomic_json
 from training.stage8_distill import save_distilled_checkpoint
-from training.stage9_value_net import load_value_network
+from training.stage9_value_net import (
+    VALUE_DATASET_VERSION,
+    ValueSample,
+    _phase_bucket,
+    load_value_network,
+)
 
 
 EXIT_DATASET_VERSION = 1
@@ -84,6 +89,10 @@ class ExitSample:
     episode_id: int
     deck_id: str
     is_custom: bool
+    world_agreement: float | None = None
+    q_margin: float | None = None
+    turn: int = 0
+    opponent_deck_id: str = ''
 
 
 def _sha256_file(path: Path) -> str:
@@ -232,6 +241,11 @@ def collect_exit_episodes(
         'choiceDecisions': 0,
         'choiceSearched': 0,
         'choiceFlipped': 0,
+        'koPromotionsSearched': 0,
+        'koPromotionsFlipped': 0,
+        'ply2Splits': 0,
+        'unanimousFlips': 0,
+        'majorityFlips': 0,
         'searchedSamples': 0,
         'replaySamples': 0,
         'totalSimSteps': 0,
@@ -261,7 +275,10 @@ def collect_exit_episodes(
             'search_env': search_envs[env_id],
             'step_counter': 0,
             'tx_root': None,
+            'planned_sig': None,
+            'planned_turn': None,
             'raw_records': [],
+            'value_candidates': [],
         }
 
     def record_submitted(slot, pkt_before, selection):
@@ -347,12 +364,20 @@ def collect_exit_episodes(
                     slot = slots[env_id]
                     pkt = slot['packet']
                     kind = (pkt.get('decision') or {}).get('kind')
+                    state_cur = (pkt.get('observation') or {}).get('state') or {}
+                    cur_turn = int(state_cur.get('turn') or 0)
+                    plan_sig = None
                     if kind == 'action':
                         stats['rootDecisions'] += 1
+                        if state_cur.get('phase') == 'play':
+                            slot['value_candidates'].append((enc, cur_turn))
+                            plan_sig = slot['planned_sig'] if slot['planned_turn'] == cur_turn else None
+                        slot['planned_sig'] = None
+                        slot['planned_turn'] = None
                     elif kind == 'choice':
                         stats['choiceDecisions'] += 1
 
-                    # Pass active ChoiceController for board-choice search when in choice menu
+                    # Pass active ChoiceController for board/hand-choice search when in choice menu
                     ctrl_peek = slot['sessions'][0].controller if kind == 'choice' else None
                     req_seed = int((slot['spec']['seed'] + slot['step_counter'] * 4099) & 0xffffffff)
                     search_reqs.append(SearchRequest(
@@ -367,6 +392,7 @@ def collect_exit_episodes(
                         session_history=slot['sessions'][0].history,
                         controller=ctrl_peek,
                         tx_root=slot.get('tx_root'),
+                        planned_action_sig=plan_sig,
                     ))
                     search_row_map.append((row_i, env_id, seat, enc, float(val_f)))
 
@@ -375,14 +401,19 @@ def collect_exit_episodes(
                     slot = slots[env_id]
                     pkt = slot['packet']
                     kind = (pkt.get('decision') or {}).get('kind')
+                    cur_turn = int(((pkt.get('observation') or {}).get('state') or {}).get('turn') or 0)
                     is_root = (kind == 'action')
                     anchor_p = _norm_legal_probs(probs_np[row_i], enc.mask)
                     anchor_act = deterministic_argmax_probs(anchor_p, enc.mask)
 
                     stats['totalSimSteps'] += int(res.sim_steps)
                     stats['failedBranches'] += int(res.failed_branches)
+                    stats['ply2Splits'] += int(getattr(res, 'ply2_splits', 0))
 
                     if res.searched:
+                        if res.planned_next_action_sig:
+                            slot['planned_sig'] = res.planned_next_action_sig
+                            slot['planned_turn'] = cur_turn
                         if is_root:
                             stats['rootSearched'] += 1
                             if res.flipped_top1:
@@ -391,6 +422,17 @@ def collect_exit_episodes(
                             stats['choiceSearched'] += 1
                             if res.flipped_top1:
                                 stats['choiceFlipped'] += 1
+                            if getattr(res, 'ko_promotion', False):
+                                stats['koPromotionsSearched'] += 1
+                                if res.flipped_top1:
+                                    stats['koPromotionsFlipped'] += 1
+                        wa = float(getattr(res, 'world_agreement', 1.0))
+                        qm = float(getattr(res, 'q_margin', 0.0))
+                        if res.flipped_top1:
+                            if wa >= 0.99:
+                                stats['unanimousFlips'] += 1
+                            if wa >= 0.66:
+                                stats['majorityFlips'] += 1
                         target_p = _norm_legal_probs(res.improved_probs, enc.mask)
                         target_act = int(res.action_index)
                         slot['raw_records'].append({
@@ -403,6 +445,9 @@ def collect_exit_episodes(
                             'is_searched': True,
                             'is_root': bool(is_root),
                             'flipped_top1': bool(res.flipped_top1),
+                            'world_agreement': wa,
+                            'q_margin': qm,
+                            'turn': cur_turn,
                         })
                         stats['searchedSamples'] += 1
                         # Play from improved distribution (greedy by default, or mild temp exploration)
@@ -428,6 +473,9 @@ def collect_exit_episodes(
                                 'is_searched': False,
                                 'is_root': bool(is_root),
                                 'flipped_top1': False,
+                                'world_agreement': 1.0,
+                                'q_margin': 0.0,
+                                'turn': cur_turn,
                             })
                             stats['replaySamples'] += 1
                         chosen_act = int(anchor_act)
@@ -548,6 +596,7 @@ def collect_exit_episodes(
                 stats['policyLoops'] += int(is_loop or ((pkt.get('info') or {}).get('reason') == 'policy_loop'))
 
                 deck_id = spec['learnerDeck']
+                opp_deck_id = spec['opponentDeck']
                 is_custom = deck_id.startswith('s7-')
                 ep_samples = [
                     ExitSample(
@@ -565,18 +614,55 @@ def collect_exit_episodes(
                         episode_id=int(spec['index']),
                         deck_id=deck_id,
                         is_custom=is_custom,
+                        world_agreement=float(rec.get('world_agreement', 1.0)),
+                        q_margin=float(rec.get('q_margin', 0.0)),
+                        turn=int(rec.get('turn', 0)),
+                        opponent_deck_id=opp_deck_id,
                     )
                     for rec in slot['raw_records']
                 ]
+                # Stratified ValueSample export for ValueNet V3 flywheel (0 extra sim cost!)
+                ep_value_samples = []
+                if has_term and slot['value_candidates']:
+                    target_prob = 1.0 if z > 0.0 else (0.0 if z < 0.0 else 0.5)
+                    by_phase = {'early': [], 'mid': [], 'late': []}
+                    for enc_v, turn_v in slot['value_candidates']:
+                        by_phase[_phase_bucket(turn_v)].append((enc_v, turn_v))
+                    chosen_v = []
+                    per_bucket = max(1, 8 // 3)
+                    ep_rng = random.Random(int(spec['seed']) + 77771)
+                    for bname in ('early', 'mid', 'late'):
+                        pool = by_phase[bname]
+                        if pool:
+                            k_take = min(len(pool), per_bucket)
+                            chosen_v.extend(ep_rng.sample(pool, k_take))
+                    if len(chosen_v) < 8:
+                        used_ids = {id(x[0]) for x in chosen_v}
+                        rem = [x for x in slot['value_candidates'] if id(x[0]) not in used_ids]
+                        if rem:
+                            chosen_v.extend(ep_rng.sample(rem, min(len(rem), 8 - len(chosen_v))))
+                    for enc_v, turn_v in chosen_v:
+                        ep_value_samples.append(ValueSample(
+                            encoded=enc_v,
+                            target_prob=float(target_prob),
+                            episode_index=int(spec['index']),
+                            deck_id=deck_id,
+                            opponent_deck_id=opp_deck_id,
+                            turn=int(turn_v),
+                            phase_bucket=_phase_bucket(turn_v),
+                            exploratory=True,
+                        ))
+
                 episodes.append({
                     'index': int(spec['index']),
                     'learnerDeck': deck_id,
-                    'opponentDeck': spec['opponentDeck'],
+                    'opponentDeck': opp_deck_id,
                     'opponentName': spec['opponentName'],
                     'terminated': bool(terminated),
                     'truncated': bool(truncated),
                     'learnerWon': bool(won),
                     'samples': ep_samples,
+                    'valueSamples': ep_value_samples,
                 })
 
                 if on_progress is not None and progress_every > 0 and (
@@ -664,6 +750,23 @@ def _flip_margin(s: ExitSample) -> float:
     return float(s.target_probs[s.target_action] - s.target_probs[s.anchor_action])
 
 
+def _is_decisive_flip(s: ExitSample, *, min_flip_margin: float = 0.0, min_world_agreement: float = 0.0, min_q_margin: float = 0.0) -> bool:
+    if not (s.is_searched and s.flipped_top1):
+        return False
+    if _flip_margin(s) < float(min_flip_margin):
+        return False
+    # Never treat legacy datasets missing `world_agreement` / `q_margin` as 100% reliable!
+    if float(min_world_agreement) > 0.0:
+        wa = s.__dict__.get('world_agreement', None)
+        if wa is None or float(wa) < float(min_world_agreement):
+            return False
+    if float(min_q_margin) > 0.0:
+        qm = s.__dict__.get('q_margin', None)
+        if qm is None or float(qm) < float(min_q_margin):
+            return False
+    return True
+
+
 def _exit_batch_loss(
     model,
     chunk: list[ExitSample],
@@ -675,6 +778,9 @@ def _exit_batch_loss(
     nonflipped_weight: float = 1.0,
     flipped_one_hot_blend: float = 0.0,
     min_flip_margin: float = 0.0,
+    min_world_agreement: float = 0.0,
+    min_q_margin: float = 0.0,
+    drop_noisy_flips: bool = False,
     value_coef: float = 0.25,
     value_mc_blend: float = 0.25,
 ):
@@ -685,14 +791,19 @@ def _exit_batch_loss(
     t_probs = torch.zeros((bsz, max_c), dtype=torch.float32, device=device)
     a_probs = torch.zeros((bsz, max_c), dtype=torch.float32, device=device)
     decisive_flags = []
+    noisy_drop_flags = []
     alpha = max(0.0, min(1.0, float(flipped_one_hot_blend)))
     min_m = max(0.0, float(min_flip_margin))
+    min_wa = max(0.0, float(min_world_agreement))
+    min_qm = max(0.0, float(min_q_margin))
     for i, s in enumerate(chunk):
         nt = len(s.target_probs)
         na = len(s.anchor_probs)
-        tp = s.target_probs
-        is_dec = bool(s.is_searched and s.flipped_top1 and _flip_margin(s) >= min_m)
+        is_dec = _is_decisive_flip(s, min_flip_margin=min_m, min_world_agreement=min_wa, min_q_margin=min_qm)
+        is_noisy = bool(drop_noisy_flips and s.is_searched and s.flipped_top1 and not is_dec)
         decisive_flags.append(is_dec)
+        noisy_drop_flags.append(is_noisy)
+        tp = s.anchor_probs if is_noisy else s.target_probs
         if is_dec and alpha > 0.0 and 0 <= s.target_action < nt:
             tp = (1.0 - alpha) * tp
             tp = tp.copy()
@@ -712,6 +823,8 @@ def _exit_batch_loss(
 
     is_searched = torch.tensor([s.is_searched for s in chunk], dtype=torch.bool, device=device)
     is_decisive = torch.tensor(decisive_flags, dtype=torch.bool, device=device)
+    is_noisy_drop = torch.tensor(noisy_drop_flags, dtype=torch.bool, device=device)
+    effective_searched = is_searched & (~is_noisy_drop)
 
     search_w = torch.where(
         is_decisive,
@@ -719,25 +832,25 @@ def _exit_batch_loss(
         torch.full((bsz,), float(nonflipped_weight), dtype=torch.float32, device=device),
     )
     weights = torch.where(
-        is_searched,
+        effective_searched,
         search_w,
         torch.full((bsz,), float(replay_kl_coef), dtype=torch.float32, device=device),
     )
     per_policy = torch.where(
-        is_searched,
+        effective_searched,
         per_target_kl + float(anchor_kl_coef) * per_anchor_kl,
         per_anchor_kl,
     )
     policy_loss = (weights * per_policy).sum() / weights.sum().clamp_min(1e-8)
 
-    # Value loss ONLY on calibrated searched samples (never old uncalibrated policy-critic replay values!)
-    if bool(is_searched.any()) and value_coef > 0.0:
+    # Value loss ONLY on effective searched samples (excludes dropped noisy flips AND replay!)
+    if bool(effective_searched.any()) and value_coef > 0.0:
         s_val = torch.tensor([s.search_value for s in chunk], dtype=torch.float32, device=device)
         t_val = torch.tensor([s.terminal_value for s in chunk], dtype=torch.float32, device=device)
         has_t = torch.tensor([s.has_terminal for s in chunk], dtype=torch.bool, device=device)
         blend = float(value_mc_blend)
         v_target = torch.where(has_t, (1.0 - blend) * s_val + blend * t_val, s_val)
-        v_diff = value[is_searched] - v_target[is_searched]
+        v_diff = value[effective_searched] - v_target[effective_searched]
         value_loss = 0.5 * v_diff.square().mean()
     else:
         value_loss = torch.zeros((), dtype=torch.float32, device=device)
@@ -767,6 +880,9 @@ def evaluate_exit(
     nonflipped_weight: float = 1.0,
     flipped_one_hot_blend: float = 0.0,
     min_flip_margin: float = 0.0,
+    min_world_agreement: float = 0.0,
+    min_q_margin: float = 0.0,
+    drop_noisy_flips: bool = False,
     select_by: str = 'all',
     value_coef: float = 0.25,
     value_mc_blend: float = 0.25,
@@ -775,12 +891,14 @@ def evaluate_exit(
         return {}
     was_training = model.training
     model.eval()
-    total = searched_n = replay_n = flipped_n = decisive_n = preset_s_n = custom_s_n = 0
+    total = searched_n = replay_n = flipped_n = decisive_n = dropped_noisy_n = preset_s_n = custom_s_n = 0
     agree_all = agree_searched = agree_flipped = agree_decisive = agree_replay = 0
     s_kl_sum = f_kl_sum = d_kl_sum = r_kl_sum = a_kl_sum = ent_sum = 0.0
     preset_s_kl = custom_s_kl = 0.0
     v_loss_weighted = 0.0
     min_m = max(0.0, float(min_flip_margin))
+    min_wa = max(0.0, float(min_world_agreement))
+    min_qm = max(0.0, float(min_q_margin))
     try:
         for offset in range(0, len(samples), batch_size):
             chunk = samples[offset:offset + batch_size]
@@ -792,6 +910,9 @@ def evaluate_exit(
                 nonflipped_weight=nonflipped_weight,
                 flipped_one_hot_blend=flipped_one_hot_blend,
                 min_flip_margin=min_flip_margin,
+                min_world_agreement=min_world_agreement,
+                min_q_margin=min_q_margin,
+                drop_noisy_flips=drop_noisy_flips,
                 value_coef=value_coef,
                 value_mc_blend=value_mc_blend,
             )
@@ -799,7 +920,13 @@ def evaluate_exit(
             tkl_list = per_tkl.cpu().tolist()
             akl_list = per_akl.cpu().tolist()
             ent_list = ent.cpu().tolist()
-            s_in_chunk = sum(1 for s in chunk if s.is_searched)
+            s_in_chunk = sum(
+                1 for s in chunk
+                if s.is_searched and not (
+                    drop_noisy_flips and s.flipped_top1
+                    and not _is_decisive_flip(s, min_flip_margin=min_m, min_world_agreement=min_wa, min_q_margin=min_qm)
+                )
+            )
             if s_in_chunk:
                 v_loss_weighted += float(vloss) * s_in_chunk
 
@@ -807,9 +934,11 @@ def evaluate_exit(
                 total += 1
                 a_kl_sum += akl_i
                 ent_sum += ent_i
-                ok = int(pred == s.target_action)
-                agree_all += ok
-                if s.is_searched:
+                is_dec = _is_decisive_flip(s, min_flip_margin=min_m, min_world_agreement=min_wa, min_q_margin=min_qm)
+                is_noisy_drop = bool(drop_noisy_flips and s.is_searched and s.flipped_top1 and not is_dec)
+                if s.is_searched and not is_noisy_drop:
+                    ok = int(pred == s.target_action)
+                    agree_all += ok
                     searched_n += 1
                     s_kl_sum += tkl_i
                     agree_searched += ok
@@ -823,14 +952,18 @@ def evaluate_exit(
                         flipped_n += 1
                         f_kl_sum += tkl_i
                         agree_flipped += ok
-                        if _flip_margin(s) >= min_m:
+                        if is_dec:
                             decisive_n += 1
                             d_kl_sum += tkl_i
                             agree_decisive += ok
                 else:
+                    ok_anchor = int(pred == s.anchor_action)
+                    agree_all += ok_anchor
                     replay_n += 1
                     r_kl_sum += akl_i
-                    agree_replay += int(pred == s.anchor_action)
+                    agree_replay += ok_anchor
+                    if is_noisy_drop:
+                        dropped_noisy_n += 1
     finally:
         model.train(was_training)
 
@@ -848,6 +981,7 @@ def evaluate_exit(
         'searched_samples': searched_n,
         'flipped_samples': flipped_n,
         'decisive_flipped_samples': decisive_n,
+        'dropped_noisy_flips': dropped_noisy_n,
         'replay_samples': replay_n,
         'searched_kl': searched_kl,
         'preset_searched_kl': (preset_s_kl / preset_s_n) if preset_s_n else None,
@@ -882,6 +1016,9 @@ def train_exit(
     nonflipped_weight: float = 1.0,
     flipped_one_hot_blend: float = 0.0,
     min_flip_margin: float = 0.0,
+    min_world_agreement: float = 0.0,
+    min_q_margin: float = 0.0,
+    drop_noisy_flips: bool = False,
     select_by: str = 'all',
     value_coef: float = 0.25,
     value_mc_blend: float = 0.25,
@@ -905,6 +1042,8 @@ def train_exit(
         anchor_kl_coef=anchor_kl_coef, replay_kl_coef=replay_kl_coef,
         flipped_weight=flipped_weight, nonflipped_weight=nonflipped_weight,
         flipped_one_hot_blend=flipped_one_hot_blend, min_flip_margin=min_flip_margin,
+        min_world_agreement=min_world_agreement, min_q_margin=min_q_margin,
+        drop_noisy_flips=drop_noisy_flips,
         select_by=select_by, value_coef=value_coef, value_mc_blend=value_mc_blend,
     )
     # Log epoch 0 (init baseline before any gradient update) so improvement is directly measurable
@@ -943,6 +1082,9 @@ def train_exit(
                 nonflipped_weight=nonflipped_weight,
                 flipped_one_hot_blend=flipped_one_hot_blend,
                 min_flip_margin=min_flip_margin,
+                min_world_agreement=min_world_agreement,
+                min_q_margin=min_q_margin,
+                drop_noisy_flips=drop_noisy_flips,
                 value_coef=value_coef,
                 value_mc_blend=value_mc_blend,
             )
@@ -959,14 +1101,22 @@ def train_exit(
             tkl_l = per_tkl.cpu().tolist()
             akl_l = per_akl.cpu().tolist()
             ent_l = ent.cpu().tolist()
-            s_in_c = sum(1 for s in chunk if s.is_searched)
+            s_in_c = sum(
+                1 for s in chunk
+                if s.is_searched and not (
+                    drop_noisy_flips and s.flipped_top1
+                    and not _is_decisive_flip(s, min_flip_margin=min_flip_margin, min_world_agreement=min_world_agreement, min_q_margin=min_q_margin)
+                )
+            )
             if s_in_c:
                 v_loss_sum += float(vloss) * s_in_c
             for s, pred, tkl_i, akl_i, ent_i in zip(chunk, preds, tkl_l, akl_l, ent_l):
                 total += 1
                 a_kl_sum += akl_i
                 ent_sum += ent_i
-                if s.is_searched:
+                is_dec = _is_decisive_flip(s, min_flip_margin=min_flip_margin, min_world_agreement=min_world_agreement, min_q_margin=min_q_margin)
+                is_noisy_drop = bool(drop_noisy_flips and s.is_searched and s.flipped_top1 and not is_dec)
+                if s.is_searched and not is_noisy_drop:
                     searched_n += 1
                     s_kl_sum += tkl_i
                     ok = int(pred == s.target_action)
@@ -1046,12 +1196,23 @@ def _run_multiprocess_collection(args, out_dir: Path, num_workers: int) -> tuple
                 '--choice-scope', str(args.choice_scope),
                 '--choice-top-k', str(args.choice_top_k),
                 '--choice-skip-prior', str(args.choice_skip_prior),
+                '--search-depth', str(args.search_depth),
+                '--ply2-top-k', str(args.ply2_top_k),
+                '--ply2-skip-prior', str(args.ply2_skip_prior),
+                '--ply3-skip-prior', str(args.ply3_skip_prior),
+                '--deep-q-scale', str(args.deep_q_scale),
+                '--max-deep-splits', str(args.max_deep_splits),
+                '--terminal-progress-tiebreak', str(args.terminal_progress_tiebreak),
                 '--jitter-slots', str(args.jitter_slots),
                 '--replay-keep-prob', str(args.replay_keep_prob),
                 '--explore-temp', str(args.explore_temp),
                 '--_worker-shard', f'{w}/{num_workers}',
                 '--_shard-output', str(sp),
             ]
+            if args.no_ply2_on_choices:
+                cmd.append('--no-ply2-on-choices')
+            if args.no_opp_turn_promotions:
+                cmd.append('--no-opp-turn-promotions')
             if args.value_checkpoint:
                 cmd.extend(['--value-checkpoint', str(args.value_checkpoint)])
             if args.extra_checkpoints:
@@ -1110,8 +1271,9 @@ def _run_multiprocess_collection(args, out_dir: Path, num_workers: int) -> tuple
 def main():
     parser = argparse.ArgumentParser(description='Stage 9.2 Expert Iteration: Multi-Process Closed-Decklist Search Distillation')
     parser.add_argument('--config', default='training/configs/stage7-rlhf.json', help='Student architecture & Stage 7 deck config')
-    parser.add_argument('--init-checkpoint', required=True, help='Initial policy & anchor checkpoint (e.g. BC_r2 best.pt)')
-    parser.add_argument('--value-checkpoint', default=None, help='Decoupled Stage 9 ValueNet checkpoint (e.g. stage9-value-v1/best.pt)')
+    parser.add_argument('--init-checkpoint', required=True, help='Search teacher & default student init checkpoint (e.g. BC_r2 best.pt)')
+    parser.add_argument('--student-init-checkpoint', default=None, help='Optional separate student init checkpoint (e.g. 2.22M Stage 8 ckpt)')
+    parser.add_argument('--value-checkpoint', default=None, help='Decoupled Stage 9 ValueNet checkpoint (e.g. stage9-value-v2/best.pt)')
     parser.add_argument('--extra-checkpoints', nargs='*', default=[], help='Optional extra opponent policy checkpoints')
     parser.add_argument('--self-play-only', action='store_true', help='Only play against init policy (skip u1300 reference)')
     parser.add_argument('--decks', default=None, help='Optional comma-separated learner deck IDs (default: all 19)')
@@ -1120,7 +1282,7 @@ def main():
     parser.add_argument('--envs-per-worker', type=int, default=6, help='Parallel game envs per Python worker')
     parser.add_argument('--device', default='auto')
     parser.add_argument('--seed', type=int, default=921001)
-    # Search config (matches proven Stage 9.1 board-choice winning config)
+    # Search config (supports full Stage 9.3b 3-ply coherent plan tree + board_hand!)
     parser.add_argument('--worlds', type=int, default=3)
     parser.add_argument('--top-k', type=int, default=3)
     parser.add_argument('--turn-horizon', type=int, default=2)
@@ -1128,13 +1290,22 @@ def main():
     parser.add_argument('--q-scale', type=float, default=3.0)
     parser.add_argument('--skip-prior', type=float, default=0.85)
     parser.add_argument('--include-retreat', action='store_true')
-    parser.add_argument('--choice-scope', choices=('all', 'board', 'none'), default='board')
+    parser.add_argument('--choice-scope', choices=('all', 'board', 'board_hand', 'none'), default='board_hand')
     parser.add_argument('--choice-top-k', type=int, default=3)
     parser.add_argument('--choice-skip-prior', type=float, default=0.85)
+    parser.add_argument('--search-depth', type=int, default=1, help='1=flat, 2/3=Stage 9.3 within-turn combo tree')
+    parser.add_argument('--ply2-top-k', type=int, default=2)
+    parser.add_argument('--ply2-skip-prior', type=float, default=0.70)
+    parser.add_argument('--ply3-skip-prior', type=float, default=0.65)
+    parser.add_argument('--deep-q-scale', type=float, default=1.0)
+    parser.add_argument('--max-deep-splits', type=int, default=4)
+    parser.add_argument('--no-ply2-on-choices', action='store_true')
+    parser.add_argument('--no-opp-turn-promotions', action='store_true')
+    parser.add_argument('--terminal-progress-tiebreak', type=float, default=0.12)
     parser.add_argument('--jitter-slots', type=int, default=4)
     parser.add_argument('--replay-keep-prob', type=float, default=0.45, help='Subsample ratio for unsearched anchor-replay states')
     parser.add_argument('--explore-temp', type=float, default=0.0, help='Optional root sampling temperature on improved_probs (0=greedy)')
-    # Distillation training hyperparameters
+    # Distillation training & multi-world consistency filtering hyperparameters
     parser.add_argument('--val-fraction', type=float, default=0.10)
     parser.add_argument('--epochs', type=int, default=6)
     parser.add_argument('--batch-size', type=int, default=256)
@@ -1148,11 +1319,19 @@ def main():
                         help='Blend ratio toward one-hot search winner on decisive flipped samples (0..1)')
     parser.add_argument('--min-flip-margin', type=float, default=0.0,
                         help='Minimum (p_new - p_old) margin for a flip to count as decisive')
+    parser.add_argument('--min-world-agreement', type=float, default=0.0,
+                        help='Minimum fraction of worlds agreeing on the flip (e.g. 0.66 for >=2/3, 0.99 for 3/3 unanimous)')
+    parser.add_argument('--min-q-margin', type=float, default=0.0,
+                        help='Minimum Q(new) - Q(old) advantage for a flip to count as decisive')
+    parser.add_argument('--drop-noisy-flips', action='store_true',
+                        help='Treat non-decisive noisy flips as anchor-replay instead of distilling them')
     parser.add_argument('--select-by', choices=('all', 'flipped'), default='all',
                         help='Validation criterion for best.pt selection')
     parser.add_argument('--value-coef', type=float, default=0.25)
     parser.add_argument('--value-mc-blend', type=float, default=0.25)
     parser.add_argument('--weight-decay', type=float, default=1e-2)
+    parser.add_argument('--no-export-value-dataset', action='store_true',
+                        help='Skip exporting searched-trajectory ValueNet V3 dataset (`value_dataset.pt`)')
     parser.add_argument('--load-dataset', default=None, help='Reuse an existing dataset.pt without re-collecting')
     parser.add_argument('--output', required=True)
     # Internal worker-shard flags
@@ -1187,6 +1366,15 @@ def main():
         choice_scope=args.choice_scope,
         choice_top_k=args.choice_top_k,
         choice_skip_prior_threshold=args.choice_skip_prior,
+        search_depth=args.search_depth,
+        ply2_top_k=args.ply2_top_k,
+        ply2_skip_prior_threshold=args.ply2_skip_prior,
+        ply3_skip_prior_threshold=args.ply3_skip_prior,
+        deep_q_scale=args.deep_q_scale,
+        max_deep_splits_per_world=args.max_deep_splits,
+        ply2_on_choices=(not args.no_ply2_on_choices),
+        search_opponent_turn_promotions=(not args.no_opp_turn_promotions),
+        terminal_progress_tiebreak=args.terminal_progress_tiebreak,
         q_scale=args.q_scale,
         jitter_slots=args.jitter_slots,
     )
@@ -1317,6 +1505,37 @@ def main():
                 )
 
         train_samples, val_samples = split_exit_episodes(episodes, val_fraction=args.val_fraction, seed=args.seed)
+        train_ep_ids = {s.episode_id for s in train_samples}
+        val_ep_ids = {s.episode_id for s in val_samples}
+
+        # Export matched-split searched-trajectory ValueSample dataset (`value_dataset.pt`) for ValueNet V3!
+        value_ds_path = None
+        value_ds_stats = None
+        if not args.no_export_value_dataset:
+            v_train = [vs for ep in episodes if ep['index'] in train_ep_ids for vs in (ep.get('valueSamples') or [])]
+            v_val = [vs for ep in episodes if ep['index'] in val_ep_ids for vs in (ep.get('valueSamples') or [])]
+            if v_train and v_val:
+                value_ds_stats = {
+                    'games': len(episodes),
+                    'terminated': sum(1 for ep in episodes if ep.get('terminated')),
+                    'truncated': sum(1 for ep in episodes if ep.get('truncated')),
+                    'exploratoryGames': len(episodes),
+                    'trainSamples': len(v_train),
+                    'valSamples': len(v_val),
+                    'decksCovered': len({vs.deck_id for vs in v_train}),
+                    'phaseCounts': dict(Counter(vs.phase_bucket for vs in v_train)),
+                    'source': 'stage9_exit_searched_trajectories',
+                }
+                value_ds_path = out_dir / 'value_dataset.pt'
+                _atomic_torch_save(value_ds_path, {
+                    'version': VALUE_DATASET_VERSION,
+                    'encoder': encoder.metadata,
+                    'policySha256': init_sha,
+                    'dataset': value_ds_stats,
+                    'train': v_train,
+                    'val': v_val,
+                })
+
         ds_stats = {
             **collect_stats,
             'trainSamples': len(train_samples),
@@ -1328,6 +1547,8 @@ def main():
             'valFlipped': sum(1 for s in val_samples if s.flipped_top1),
             'valReplay': sum(1 for s in val_samples if not s.is_searched),
             'decksCovered': len({s.deck_id for s in train_samples}),
+            'exportedValueDataset': str(value_ds_path) if value_ds_path else None,
+            'exportedValueStats': value_ds_stats,
         }
         del episodes
         _atomic_torch_save(out_dir / 'dataset.pt', {
@@ -1341,8 +1562,9 @@ def main():
             'val': val_samples,
         })
 
-    # Initialize student from init_checkpoint (supports both 928k and 2.22M seamlessly!)
-    student, init_ck = load_checkpoint_network(init_path, encoder, device)
+    # Initialize student from student_init_checkpoint (or init_checkpoint; supports both 928k and 2.22M seamlessly!)
+    student_init_path = Path(args.student_init_checkpoint).expanduser().resolve() if args.student_init_checkpoint else init_path
+    student, init_ck = load_checkpoint_network(student_init_path, encoder, device)
     for param in student.parameters():
         param.requires_grad_(True)
     student_cfg = dict(init_ck.get('config') or cfg)
@@ -1352,6 +1574,7 @@ def main():
 
     print(json.dumps({
         'mode': 'stage9_exit_training',
+        'studentInitCheckpoint': str(student_init_path),
         'studentParams': student_params,
         'epochs': args.epochs,
         'lr': args.lr,
@@ -1359,6 +1582,9 @@ def main():
         'anchorKlCoef': args.anchor_kl_coef,
         'replayKlCoef': args.replay_kl_coef,
         'flippedWeight': args.flipped_weight,
+        'minWorldAgreement': args.min_world_agreement,
+        'minQMargin': args.min_q_margin,
+        'dropNoisyFlips': bool(args.drop_noisy_flips),
         'valueCoef': args.value_coef,
         'valueMcBlend': args.value_mc_blend,
         'dataset': ds_stats,
@@ -1380,6 +1606,9 @@ def main():
         nonflipped_weight=args.nonflipped_weight,
         flipped_one_hot_blend=args.flipped_one_hot_blend,
         min_flip_margin=args.min_flip_margin,
+        min_world_agreement=args.min_world_agreement,
+        min_q_margin=args.min_q_margin,
+        drop_noisy_flips=bool(args.drop_noisy_flips),
         select_by=args.select_by,
         value_coef=args.value_coef,
         value_mc_blend=args.value_mc_blend,
@@ -1392,7 +1621,8 @@ def main():
     exit_meta = {
         'warmupMode': 'stage9_expert_iteration',
         'warmupRunId': run_id,
-        'warmupInitWeights': str(init_path),
+        'warmupInitWeights': str(student_init_path),
+        'exitTeacherCheckpoint': str(init_path),
         'exitInitSha256': init_sha,
         'exitValueCheckpoint': str(value_path) if value_path else None,
         'exitValueSha256': value_sha,

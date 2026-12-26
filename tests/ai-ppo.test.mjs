@@ -1076,5 +1076,6 @@ test('ppo-search engine bypasses rule guardrails and runs real Stage 9 closed-de
  await until(()=>r2.game.s.phase==='finished'||r2.pending?.spec.owner===0||(!r2.busy&&r2.game.s.current===0&&r2.game.p(1).turns>=1),30000);
  assert.equal(r2.errors[1],null);
  assert.ok(r2.game.p(1).turns>=1||r2.game.s.phase==='finished');
- assert.ok(metrics.some(m=>m.engine==='ppo-search'&&m.stage9Search),'Real Stage 9 search metrics must be recorded');
+ assert.ok(metrics.some(m=>m.engine==='ppo-search'&&m.stage9Search&&!m.stage9Search.error),'Real Stage 9 search metrics must be recorded without error');
+ assert.equal(metrics.some(m=>m.stage9Search?.error),false,'Real Stage 9 search must not silently fail');
 });

@@ -22,6 +22,7 @@ from training.rl.is_mcts import (
     _select_choice_candidates,
     _select_ply2_candidates,
     _select_root_candidates,
+    _select_root_decision_from_q,
     canonical_action_signature,
 )
 from training.rl.network import collate
@@ -740,6 +741,9 @@ class Stage9SearchTests(unittest.TestCase):
                 self.assertEqual(senv.release_slots([])['activeSlots'], 0, '2-ply search must leak zero slots')
                 if res1.searched and res1.ply2_splits > 0:
                     self.assertEqual(res1.failed_branches, 0)
+                    self.assertGreaterEqual(res1.world_agreement, 0.0)
+                    self.assertLessEqual(res1.world_agreement, 1.0)
+                    self.assertTrue(np.isfinite(res1.q_margin))
                     self.assertEqual(res1.action_index, res2.action_index, '2-ply search must be deterministic for same seed')
                     self.assertAlmostEqual(res1.search_value, res2.search_value, places=5)
                     if not found_2ply:
@@ -930,7 +934,8 @@ class Stage9SearchTests(unittest.TestCase):
         catalog = {'cards': {'gardevoir': {'ex': True}, 'munkidori': {'ex': False}}}
         aud = HumanBlunderAuditor(0, catalog)
 
-        # Turn 2: legal direct KO available, learner ends turn + discards wasted TM Evolution
+        # Turn 2: legal direct KO available via real engine ruleFacts.options[0].before.attacks[*].knockOutPossible,
+        # learner ends turn + discards wasted TM Evolution
         p_t2 = {
             'player': 0,
             'observation': {'state': {
@@ -944,7 +949,20 @@ class Stage9SearchTests(unittest.TestCase):
             'decision': {
                 'id': '1:1', 'kind': 'action',
                 'candidates': [
-                    {'id': 'a0', 'action': {'type': 'attack', 'id': 'a0', 'index': 0}, 'features': {'ruleFacts': {'knockOut': True}}},
+                    {
+                        'id': 'a0',
+                        'action': {'type': 'attack', 'id': 'a0', 'index': 0},
+                        'features': {
+                            'ruleFacts': {
+                                'conditional': False,
+                                'options': [{
+                                    'before': {
+                                        'attacks': [{'index': 0, 'usable': True, 'knockOutPossible': True}],
+                                    }
+                                }],
+                            }
+                        },
+                    },
                     {'id': 'a1', 'action': {'type': 'end'}, 'features': {}},
                 ],
             },
@@ -960,7 +978,7 @@ class Stage9SearchTests(unittest.TestCase):
             'info': {},
         })
 
-        # Turn 3 (opp turn): KO promotion exposes ex over non-ex, and ex gets KO'd on Turn 5!
+        # Turn 3 (opp turn): KO promotion exposes ex over non-ex, and ex gets KO'd on Turn 5 (koTurn=5 BEFORE prize pick!)
         p_promo = {
             'player': 0,
             'observation': {'state': {
@@ -969,7 +987,7 @@ class Stage9SearchTests(unittest.TestCase):
                     {'hand': [{'id': 'h1', 'key': 'ultra'}], 'active': None, 'bench': [
                         {'id': 'b_ex', 'stack': [{'key': 'gardevoir'}]},
                         {'id': 'b_1p', 'stack': [{'key': 'munkidori'}]},
-                    ], 'prizes': [1, 2]},
+                    ], 'prizes': [1, 2], 'koTurn': 3, 'damageKoTurn': 3},
                     {'hand': [], 'active': {'id': 'o0', 'stack': [{'key': 'gardevoir'}]}, 'bench': [], 'prizes': [1, 2]},
                 ],
                 'logs': [],
@@ -987,25 +1005,27 @@ class Stage9SearchTests(unittest.TestCase):
         }
         aud.observe_before_decision(p_promo, {'decisionId': '1:2', 'operation': 'select', 'ids': ['o0']})
         aud.observe_after_packet({
-            'player': 0,
+            'player': 1,
             'observation': {'state': {
                 'phase': 'play', 'turn': 5, 'current': 1,
                 'players': [
-                    {'hand': [{'id': 'h1', 'key': 'ultra'}], 'active': None, 'bench': [{'id': 'b_1p', 'stack': [{'key': 'munkidori'}]}], 'prizes': [1, 2]},
-                    {'hand': [], 'active': {'id': 'o0', 'stack': [{'key': 'gardevoir'}]}, 'bench': [], 'prizes': []},
+                    {'hand': [{'id': 'h1', 'key': 'ultra'}], 'active': None, 'bench': [{'id': 'b_1p', 'stack': [{'key': 'munkidori'}]}], 'prizes': [1, 2], 'koTurn': 5, 'damageKoTurn': 5},
+                    {'hand': [], 'active': {'id': 'o0', 'stack': [{'key': 'gardevoir'}]}, 'bench': [], 'prizes': [1, 2]},
                 ],
                 'logs': [],
             }},
             'info': {},
         })
 
-        # Turn 4: gains 'gardevoir' into hand, then discards 'gardevoir' same turn -> contradictoryDiscard!
-        p_t4_gain = {
+        # Turn 4:
+        # (a) Randomly drawn 'lillie' appears in hand without tutor choice -> discarding it MUST NOT count as contradictory!
+        # (b) Explicitly tutored 'gardevoir' via non-discard choice -> discarding it same turn MUST count as contradictory!
+        p_t4_tutor = {
             'player': 0,
             'observation': {'state': {
                 'phase': 'play', 'turn': 4, 'current': 0,
                 'players': [
-                    {'hand': [{'id': 'h1', 'key': 'ultra'}, {'id': 'h_new', 'key': 'gardevoir'}], 'active': {'id': 'b_1p', 'stack': [{'key': 'munkidori'}]}, 'bench': [], 'prizes': [1, 2]},
+                    {'hand': [{'id': 'h1', 'key': 'ultra'}, {'id': 'h_draw', 'key': 'lillie'}], 'active': {'id': 'b_1p', 'stack': [{'key': 'munkidori'}]}, 'bench': [], 'prizes': [1, 2]},
                     {'hand': [], 'active': {'id': 'o0', 'stack': [{'key': 'gardevoir'}]}, 'bench': [], 'prizes': [1]},
                 ],
                 'logs': [],
@@ -1013,23 +1033,129 @@ class Stage9SearchTests(unittest.TestCase):
             'decision': {
                 'id': '1:3', 'kind': 'choice',
                 'choice': {
-                    'title': '高级球：弃掉1张手牌', 'min': 1, 'max': 1,
+                    'title': '夜间担架：从弃牌区选择1张宝可梦加入手牌', 'min': 1, 'max': 1,
                     'options': [
-                        {'id': 'o0', 'card': {'id': 'h_new', 'key': 'gardevoir'}},
+                        {'id': 'o_rec', 'card': {'id': 'd_g', 'key': 'gardevoir'}},
                     ],
                 },
             },
         }
-        aud.observe_before_decision(p_t4_gain, {'decisionId': '1:3', 'operation': 'select', 'ids': ['o0']})
+        aud.observe_before_decision(p_t4_tutor, {'decisionId': '1:3', 'operation': 'select', 'ids': ['o_rec']})
+
+        p_t4_discard = {
+            'player': 0,
+            'observation': {'state': {
+                'phase': 'play', 'turn': 4, 'current': 0,
+                'players': [
+                    {'hand': [{'id': 'h1', 'key': 'ultra'}, {'id': 'h_draw', 'key': 'lillie'}, {'id': 'd_g', 'key': 'gardevoir'}], 'active': {'id': 'b_1p', 'stack': [{'key': 'munkidori'}]}, 'bench': [], 'prizes': [1, 2]},
+                    {'hand': [], 'active': {'id': 'o0', 'stack': [{'key': 'gardevoir'}]}, 'bench': [], 'prizes': [1]},
+                ],
+                'logs': [],
+            }},
+            'decision': {
+                'id': '1:4', 'kind': 'choice',
+                'choice': {
+                    'title': '高级球：弃掉2张手牌', 'min': 2, 'max': 2,
+                    'options': [
+                        {'id': 'o0', 'card': {'id': 'h_draw', 'key': 'lillie'}},
+                        {'id': 'o1', 'card': {'id': 'd_g', 'key': 'gardevoir'}},
+                    ],
+                },
+            },
+        }
+        aud.observe_before_decision(p_t4_discard, {'decisionId': '1:4', 'operation': 'select', 'ids': ['o0', 'o1']})
 
         s = aud.summary()
         self.assertEqual(s['wastedTempTools'], 1)
         self.assertEqual(s['missedDirectKOs'], 1)
         self.assertEqual(s['exposedExPromotions'], 1)
-        self.assertEqual(s['contradictoryDiscards'], 1)
+        self.assertEqual(s['contradictoryDiscards'], 1, 'Only explicitly tutored/recovered card discard counts, NOT random draw')
         self.assertEqual(s['totalBlunders'], 4)
         agg = aggregate_human_audits([{'humanAudit': s}])
         self.assertEqual(agg['blundersPer100Games'], 400.0)
+
+        # Anti-resignation terminal tie-breaker & multi-world consistency regression tests:
+        # 1) Primary terminal value MUST stay strictly exact (+1.0 win / -1.0 loss); progress goes ONLY to terminal_tiebreak!
+        def _eval_terminal(own_prizes_left, opp_damage, reward_val, tb):
+            pkt = {
+                'terminated': True,
+                'truncated': False,
+                'decision': None,
+                'rewards': [reward_val, -reward_val],
+                'observation': {'state': {
+                    'turn': 10, 'current': 1,
+                    'players': [
+                        {'prizes': [1] * own_prizes_left, 'active': None, 'bench': []},
+                        {'prizes': [1, 2] if reward_val > 0 else [], 'active': {'damage': opp_damage, 'maxHp': 200}, 'bench': []},
+                    ],
+                }},
+            }
+            bm = {'packet': pkt, 'root_seat': 0, 'root_turn': 9, 'steps': 4, 'done': False, 'value': None, 'terminal_tiebreak': 0.0}
+            fake_searcher = SimpleNamespace(config=SearchConfig(terminal_progress_tiebreak=tb))
+            GumbelISSearcher._check_branch_terminal_or_horizon(fake_searcher, bm)
+            self.assertTrue(bm['done'])
+            return bm['value'], bm['terminal_tiebreak']
+
+        v_giveup, tb_giveup = _eval_terminal(6, 0, -1.0, 0.12)
+        v_fight, tb_fight = _eval_terminal(1, 160, -1.0, 0.12)
+        v_win, tb_win = _eval_terminal(0, 200, +1.0, 0.12)
+        self.assertEqual(v_giveup, -1.0)
+        self.assertEqual(v_fight, -1.0, 'Guaranteed loss must keep exact primary value -1.0')
+        self.assertEqual(v_win, 1.0, 'Guaranteed win must keep exact primary value +1.0')
+        self.assertGreater(tb_fight, tb_giveup + 0.5)
+        self.assertGreater(tb_win, 0.0)
+
+        # 2) Exact win-priority & avoid-guaranteed-loss regression (equal priors [0.5, 0.5]):
+        eq_prior = np.array([0.5, 0.5], dtype=np.float32)
+        mask2 = np.array([True, True], dtype=bool)
+        # 2a) Guaranteed win (+1.0, tb=0.0) MUST beat non-terminal high-winrate prediction (+0.99)!
+        bc_win, _, ev_win, _, _ = _select_root_decision_from_q(
+            eq_prior, mask2, {0: 1.0, 1: 0.99}, {0: 0.0, 1: 0.0},
+            top1_idx=1, node_values={(0, 0, 0): 1.0, (0, 0, 1): 0.99},
+            req_idx=0, worlds=1, q_scale=3.0, terminal_progress_tiebreak=0.12,
+        )
+        self.assertEqual(bc_win, 0, 'Guaranteed win (+1.0) must NEVER lose to non-terminal +0.99')
+        # 2b) Survival (-0.95) MUST beat guaranteed loss even with 5 prizes taken (-1.0, tb=0.85)!
+        bc_surv, _, _, _, _ = _select_root_decision_from_q(
+            eq_prior, mask2, {0: -1.0, 1: -0.95}, {0: 0.85, 1: 0.0},
+            top1_idx=0, node_values={(0, 0, 0): -1.0, (0, 0, 1): -0.95},
+            req_idx=0, worlds=1, q_scale=3.0, terminal_progress_tiebreak=0.12,
+        )
+        self.assertEqual(bc_surv, 1, 'Survival (-0.95) must NEVER lose to guaranteed loss (-1.0) with high prize tiebreak')
+        # 2c) When EVERY candidate is a guaranteed loss (-1.0), secondary progress tiebreak breaks deadlock cleanly!
+        bc_fight, _, ev_all_loss, _, _ = _select_root_decision_from_q(
+            np.array([0.75, 0.25], dtype=np.float32), mask2,
+            {0: -1.0, 1: -1.0}, {0: 0.0, 1: 0.72},
+            top1_idx=0, node_values={(0, 0, 0): -1.0, (0, 0, 1): -1.0},
+            req_idx=0, worlds=1, q_scale=3.0, terminal_progress_tiebreak=0.12,
+        )
+        self.assertEqual(bc_fight, 1, 'Among all-forced-loss candidates, higher prize/damage progress must win tiebreak')
+        self.assertEqual(ev_all_loss, -1.0, 'All-forced-loss expected_v must remain exact -1.0')
+
+        # 3) Conservative multi-world agreement & shared-world q_margin regression:
+        # 3a) worlds=3, only 1 shared world succeeded -> agreement must be 1/3 (NOT 100%)!
+        #     Also world 1 only has cand 1 (-0.8), so shared-world q_margin must be (0.6 - 0.1) = +0.5!
+        bc_w, _, _, wa_1of3, qm_shared = _select_root_decision_from_q(
+            np.array([0.5, 0.5], dtype=np.float32), mask2,
+            {0: 0.1, 1: 0.4}, {0: 0.0, 1: 0.0},
+            top1_idx=0,
+            node_values={(0, 0, 0): 0.1, (0, 0, 1): 0.6, (0, 1, 1): -0.8},
+            req_idx=0, worlds=3, q_scale=3.0, terminal_progress_tiebreak=0.12,
+        )
+        self.assertEqual(bc_w, 1)
+        self.assertAlmostEqual(wa_1of3, 1.0 / 3.0, places=5, msg='Denominator must be configured worlds=3, not shared_w=1')
+        self.assertAlmostEqual(qm_shared, 0.5, places=5, msg='q_margin must be computed strictly on shared valid worlds')
+        # 3b) Missing top1_idx simulation -> world_agreement must be 0.0 (NOT 1.0)!
+        bc_miss, _, _, wa_miss, qm_miss = _select_root_decision_from_q(
+            np.array([0.5, 0.3, 0.2], dtype=np.float32), np.array([True, True, True], dtype=bool),
+            {1: 0.2, 2: 0.5}, {1: 0.0, 2: 0.0},
+            top1_idx=0,
+            node_values={(0, 0, 1): 0.2, (0, 0, 2): 0.5},
+            req_idx=0, worlds=3, q_scale=3.0, terminal_progress_tiebreak=0.12,
+        )
+        self.assertEqual(bc_miss, 2)
+        self.assertEqual(wa_miss, 0.0, 'Missing top1_idx simulation must yield world_agreement=0.0')
+        self.assertEqual(qm_miss, 0.0)
 
         # Mirror schedule check
         cur = SimpleNamespace(presets=['preset-fire', 'preset-gardevoir'], custom={'s7-embrace': {}})

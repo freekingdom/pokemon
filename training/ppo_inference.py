@@ -7,6 +7,7 @@ strict read-only checkpoint verification.
 import argparse
 import copy
 import json
+import os
 from pathlib import Path
 import sys
 import time
@@ -92,12 +93,13 @@ class _RoomEntry:
 
 
 class PPOInferenceService:
-    def __init__(self, checkpoint_path, *, value_checkpoint_path=None, deterministic=True, device='cpu', threads=1):
+    def __init__(self, checkpoint_path, *, value_checkpoint_path=None, deterministic=True, device='cpu', threads=1, node_bin=None):
         self.checkpoint_path = Path(checkpoint_path)
         self.value_checkpoint_path = Path(value_checkpoint_path) if value_checkpoint_path else None
         self.deterministic = bool(deterministic)
         self.device = device
         self.threads = max(1, int(threads))
+        self.node_bin = str(node_bin or os.environ.get('PPO_NODE_BIN') or 'node')
         self.encoder = None
         self.use_root_resources = False
         self.model = None
@@ -131,8 +133,15 @@ class PPOInferenceService:
 
     def _ensure_searcher(self):
         if self._searcher is not None and self._search_env is not None:
-            return self._search_env, self._searcher
-        self._search_env = SearchEnv(max_steps=320, max_turns=80)
+            proc = getattr(self._search_env, '_process', None)
+            if proc is not None and proc.poll() is None:
+                return self._search_env, self._searcher
+            # SearchEnv child exited unexpectedly -> reset & cleanly respawn!
+            self.close()
+            for entry in self.rooms.values():
+                entry.tracker_id = None
+                entry.tx_root = None
+        self._search_env = SearchEnv(max_steps=320, max_turns=80, node=self.node_bin)
         search_cfg = SearchConfig(
             worlds=3,
             top_k=3,
@@ -152,12 +161,13 @@ class PPOInferenceService:
             ply2_include_attack=True,
             ply2_on_choices=True,
             deep_q_scale=1.0,
-            max_deep_splits_per_world=8,
+            max_deep_splits_per_world=4,
             search_opponent_turn_promotions=True,
             q_scale=3.0,
             jitter_slots=4,
             posterior_temp=1.0,
             cancel_penalty=0.15,
+            terminal_progress_tiebreak=0.12,
         )
         sim_cfg = {
             **self.config,
@@ -495,9 +505,10 @@ class PPOInferenceService:
         if entry.tracker_id is None or entry.seat != seat:
             self._release_room_tracker(entry)
             self._tracker_seq += 1
+            new_tid = f'web_{self._tracker_seq}'
+            senv.belief_create(new_tid, seat, own_deck_list=entry.own_deck_list)
             entry.seat = seat
-            entry.tracker_id = f'web_{self._tracker_seq}'
-            senv.belief_create(entry.tracker_id, seat, own_deck_list=entry.own_deck_list)
+            entry.tracker_id = new_tid
         senv.belief_observe(entry.tracker_id, packet)
         if (packet.get('decision') or {}).get('kind') == 'action':
             entry.tx_root = None
@@ -519,11 +530,25 @@ class PPOInferenceService:
 
         use_stage9_search = bool(search or entry.search)
         senv = searcher = None
+        stage9_error = None
         if use_stage9_search:
             try:
                 senv, searcher = self._sync_room_belief(entry, packet)
-            except Exception:
-                use_stage9_search = False
+            except Exception as first_exc:
+                # Auto-recover once if SearchEnv died or tracker desynced
+                sys.stderr.write(f'[ppo_inference] Stage 9 search sync error (retrying): {first_exc}\n')
+                sys.stderr.flush()
+                self.close()
+                for r_entry in self.rooms.values():
+                    r_entry.tracker_id = None
+                    r_entry.tx_root = None
+                try:
+                    senv, searcher = self._sync_room_belief(entry, packet)
+                except Exception as second_exc:
+                    stage9_error = f'{type(second_exc).__name__}: {second_exc}'
+                    sys.stderr.write(f'[ppo_inference] Stage 9 search disabled for step: {stage9_error}\n')
+                    sys.stderr.flush()
+                    use_stage9_search = False
 
         snapshot = _snapshot_session(session)
         self._proposal_seq += 1
@@ -681,6 +706,8 @@ class PPOInferenceService:
                 }
                 if stage9_meta is not None:
                     out['stage9Search'] = stage9_meta
+                elif stage9_error is not None:
+                    out['stage9Search'] = {'searched': False, 'flippedTop1': False, 'error': stage9_error}
                 return out
 
             raise RuntimeError(f'Exceeded maximum sequential sub-steps ({MAX_SUBSTEPS})')
@@ -945,6 +972,7 @@ def main(argv=None):
     parser.add_argument('--stochastic', action='store_true', help='Sample instead of deterministic argmax')
     parser.add_argument('--device', default='cpu', choices=['cpu', 'mps', 'cuda', 'auto'])
     parser.add_argument('--threads', type=int, default=1)
+    parser.add_argument('--node', default=None, help='Explicit Node.js binary path for SearchEnv worker')
     args = parser.parse_args(argv)
     service = PPOInferenceService(
         args.checkpoint,
@@ -952,6 +980,7 @@ def main(argv=None):
         deterministic=not args.stochastic,
         device=resolve_device(args.device),
         threads=args.threads,
+        node_bin=args.node,
     )
     try:
         serve(service)

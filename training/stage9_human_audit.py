@@ -50,8 +50,6 @@ class HumanBlunderAuditor:
         self._turn_took_ko = False
         self._turn_gained_keys = set()
         self._seen_log_waste_turns = set()
-        self._prev_own_hand_ids = set()
-        self._prev_opp_prizes = None
         self._pending_ex_promo = None  # {'monId': str, 'expireTurn': int}
 
     def _is_ex_mon(self, mon):
@@ -90,18 +88,7 @@ class HumanBlunderAuditor:
         if state.get('current') == self.seat and turn != self._cur_turn:
             self._reset_turn(turn)
 
-        # Track newly added hand cards on learner's turn (from tutor / recovery)
         cur_hand_ids = {c.get('id') for c in (own.get('hand') or []) if isinstance(c, dict) and c.get('id')}
-        if state.get('current') == self.seat and self._prev_own_hand_ids:
-            for c in (own.get('hand') or []):
-                cid = c.get('id') if isinstance(c, dict) else None
-                if cid and cid not in self._prev_own_hand_ids:
-                    ck = _card_key(c)
-                    if ck:
-                        self._turn_gained_keys.add(ck)
-        self._prev_own_hand_ids = cur_hand_ids
-        if self._prev_opp_prizes is None:
-            self._prev_opp_prizes = len(opp.get('prizes') or [])
 
         decision = packet.get('decision') or {}
         kind = decision.get('kind')
@@ -112,8 +99,19 @@ class HumanBlunderAuditor:
                 act = c.get('action') or {}
                 if act.get('type') == 'attack':
                     rf = (c.get('features') or {}).get('ruleFacts') or {}
-                    if rf.get('knockOut') or rf.get('activeKnockOut'):
-                        self._turn_saw_direct_ko = True
+                    if not rf.get('conditional'):
+                        if rf.get('knockOut') or rf.get('activeKnockOut'):
+                            self._turn_saw_direct_ko = True
+                        else:
+                            opts = rf.get('options') or []
+                            atks = ((opts[0].get('before') or {}).get('attacks') or []) if opts else []
+                            act_idx = act.get('index')
+                            for a_info in atks:
+                                if (a_info.get('index') == act_idx
+                                        and a_info.get('usable')
+                                        and a_info.get('knockOutPossible')):
+                                    self._turn_saw_direct_ko = True
+                                    break
             chosen = next((c for c in cands if c.get('id') == selection.get('actionId')), None)
             if chosen is not None:
                 act = chosen.get('action') or {}
@@ -143,11 +141,31 @@ class HumanBlunderAuditor:
                         'expireTurn': turn + 2,
                     }
 
-            # 2) Contradictory hand discard (discarding a card key gained this same turn)
+            is_hand_discard = (
+                state.get('current') == self.seat
+                and op == 'select' and bool(sel_ids)
+                and ('弃掉' in title or '弃牌' in title)
+                and bool(options)
+                and all(isinstance(o.get('card'), dict) and o['card'].get('id') in cur_hand_ids for o in options)
+            )
+            # 2a) Record explicitly tutored / recovered cards into hand (excludes random draw!)
             if (state.get('current') == self.seat
-                    and op == 'select' and sel_ids
-                    and ('弃掉' in title or '弃牌' in title)
-                    and options and all(isinstance(o.get('card'), dict) and o['card'].get('id') in cur_hand_ids for o in options)):
+                    and op == 'select' and bool(sel_ids)
+                    and not is_hand_discard
+                    and bool(options)
+                    and not any(isinstance(o.get('mon'), dict) for o in options)
+                    and not any((o.get('card') or {}).get('hidden') for o in options)
+                    and '备战区' not in title and '附着' not in title and '进化' not in title):
+                for o in options:
+                    if o.get('id') in sel_ids and isinstance(o.get('card'), dict):
+                        cid = o['card'].get('id')
+                        if cid and cid not in cur_hand_ids:
+                            ck = _card_key(o['card'])
+                            if ck:
+                                self._turn_gained_keys.add(ck)
+
+            # 2b) Contradictory hand discard (discarding a card key explicitly tutored/recovered THIS turn!)
+            if is_hand_discard:
                 for o in options:
                     if o.get('id') in sel_ids:
                         ck = _card_key(o.get('card'))
@@ -203,20 +221,17 @@ class HumanBlunderAuditor:
                         break
 
         # Detect exposed ex promotion getting KO'd before expiring
+        # (Check `own.koTurn == turn` or `damageKoTurn == turn` because engine pauses for prize-pick BEFORE shrinking opp.prizes!)
         if self._pending_ex_promo is not None:
             mon_id = self._pending_ex_promo['monId']
             exp_turn = self._pending_ex_promo['expireTurn']
             in_play_ids = {m.get('id') for m in ([own.get('active')] + list(own.get('bench') or [])) if isinstance(m, dict)}
             if mon_id not in in_play_ids:
-                # Check if opponent took prizes (KO, not Penny/Turo bounce)
-                opp_prizes_now = len(opp.get('prizes') or [])
-                if self._prev_opp_prizes is not None and opp_prizes_now < self._prev_opp_prizes:
+                if own.get('koTurn') == turn or own.get('damageKoTurn') == turn:
                     self.exposed_ex_promotions += 1
                 self._pending_ex_promo = None
             elif turn > exp_turn:
                 self._pending_ex_promo = None
-
-        self._prev_opp_prizes = len(opp.get('prizes') or [])
 
         # Finalize missed direct KO when turn advances away from learner or game finishes
         if self._cur_turn is not None and (

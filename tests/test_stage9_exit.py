@@ -21,16 +21,28 @@ from training.stage9_exit import (
     EXIT_DATASET_VERSION,
     ExitSample,
     _exit_batch_loss,
+    _is_decisive_flip,
+    evaluate_exit,
     split_exit_episodes,
     validate_exit_dataset,
 )
+from training.stage9_value_net import VALUE_DATASET_VERSION, ValueSample
 
 ROOT = Path(__file__).resolve().parents[1]
 CFG_PATH = ROOT / 'training' / 'configs' / 'stage7-rlhf.json'
 CKPT = ROOT / 'models' / 'ppo-stage7-latest.pt'
 
 
-def _dummy_sample(ep_id: int, enc, *, is_searched: bool, flipped: bool = False, search_val: float = 0.25) -> ExitSample:
+def _dummy_sample(
+    ep_id: int,
+    enc,
+    *,
+    is_searched: bool,
+    flipped: bool = False,
+    search_val: float = 0.25,
+    world_agreement: float = 1.0,
+    q_margin: float = 0.25,
+) -> ExitSample:
     n = len(enc.mask)
     legal = np.flatnonzero(enc.mask)
     a0 = int(legal[0])
@@ -61,6 +73,8 @@ def _dummy_sample(ep_id: int, enc, *, is_searched: bool, flipped: bool = False, 
         episode_id=ep_id,
         deck_id='preset-joltik',
         is_custom=False,
+        world_agreement=float(world_agreement),
+        q_margin=float(q_margin),
     )
 
 
@@ -148,6 +162,84 @@ class Stage9ExitTests(unittest.TestCase):
             _, _, vloss_rep, _, _, _, _ = _exit_batch_loss(model, [s_replay_a], 'cpu')
             self.assertEqual(float(vloss_rep), 0.0)
 
+            # Multi-world consistency filter + drop_noisy_flips:
+            # Using the model's real prior as anchor_probs, dropping a 1/3-world noisy flip must yield ~0 KL
+            # (exact match to pure anchor), whereas keeping it yields strictly positive KL to the flipped target!
+            dist0, _ = model(collate([enc], 'cpu'))
+            real_anchor = dist0.probs[0].cpu().numpy().astype(np.float32)
+            a_top = int(np.argmax(real_anchor))
+            legal_other = [int(i) for i in np.flatnonzero(enc.mask) if int(i) != a_top]
+            a_alt = legal_other[0]
+            flipped_target = np.zeros_like(real_anchor)
+            flipped_target[a_alt] = 0.85
+            flipped_target[a_top] = 0.15
+
+            s_noisy = ExitSample(
+                encoded=enc, target_probs=flipped_target, anchor_probs=real_anchor,
+                target_action=a_alt, anchor_action=a_top, search_value=0.2, terminal_value=1.0,
+                has_terminal=True, is_searched=True, is_root=True, flipped_top1=True,
+                episode_id=3, deck_id='preset-joltik', is_custom=False,
+                world_agreement=1.0 / 3.0, q_margin=0.02,
+            )
+            s_clean = ExitSample(
+                encoded=enc, target_probs=flipped_target, anchor_probs=real_anchor,
+                target_action=a_alt, anchor_action=a_top, search_value=0.2, terminal_value=1.0,
+                has_terminal=True, is_searched=True, is_root=True, flipped_top1=True,
+                episode_id=4, deck_id='preset-joltik', is_custom=False,
+                world_agreement=1.0, q_margin=0.25,
+            )
+            s_real_replay = ExitSample(
+                encoded=enc, target_probs=real_anchor, anchor_probs=real_anchor,
+                target_action=a_top, anchor_action=a_top, search_value=0.2, terminal_value=1.0,
+                has_terminal=True, is_searched=False, is_root=True, flipped_top1=False,
+                episode_id=5, deck_id='preset-joltik', is_custom=False,
+            )
+            self.assertFalse(_is_decisive_flip(s_noisy, min_flip_margin=0.10, min_world_agreement=0.66, min_q_margin=0.05))
+            self.assertTrue(_is_decisive_flip(s_clean, min_flip_margin=0.10, min_world_agreement=0.66, min_q_margin=0.05))
+
+            # Legacy ExitSample missing world_agreement/q_margin must NOT default to 100% reliable!
+            s_legacy = ExitSample(
+                encoded=enc, target_probs=flipped_target, anchor_probs=real_anchor,
+                target_action=a_alt, anchor_action=a_top, search_value=0.2, terminal_value=1.0,
+                has_terminal=True, is_searched=True, is_root=True, flipped_top1=True,
+                episode_id=6, deck_id='preset-joltik', is_custom=False,
+            )
+            s_legacy.__dict__.pop('world_agreement', None)
+            s_legacy.__dict__.pop('q_margin', None)
+            self.assertFalse(_is_decisive_flip(s_legacy, min_world_agreement=0.66))
+            self.assertFalse(_is_decisive_flip(s_legacy, min_q_margin=0.05))
+
+            tot_kept, pkl_noisy_kept, vl_noisy_kept, _, _, _, _ = _exit_batch_loss(
+                model, [s_noisy], 'cpu',
+                min_flip_margin=0.10, min_world_agreement=0.66, min_q_margin=0.05, drop_noisy_flips=False,
+            )
+            tot_drop, pkl_noisy_dropped, vl_noisy_dropped, _, _, _, _ = _exit_batch_loss(
+                model, [s_noisy], 'cpu',
+                min_flip_margin=0.10, min_world_agreement=0.66, min_q_margin=0.05, drop_noisy_flips=True,
+            )
+            tot_anc, pkl_anchor_only, vl_anchor_only, _, _, _, _ = _exit_batch_loss(
+                model, [s_real_replay], 'cpu',
+                min_flip_margin=0.10, min_world_agreement=0.66, min_q_margin=0.05, drop_noisy_flips=True,
+            )
+            # Dropped noisy flip must match normal Anchor Replay on policy_loss, value_loss (=0), AND total_loss!
+            self.assertAlmostEqual(float(pkl_noisy_dropped), float(pkl_anchor_only), places=6)
+            self.assertEqual(float(vl_noisy_dropped), 0.0)
+            self.assertEqual(float(vl_anchor_only), 0.0)
+            self.assertAlmostEqual(float(tot_drop), float(tot_anc), places=6)
+            self.assertLess(float(pkl_noisy_dropped), 1e-5)
+            self.assertGreater(float(pkl_noisy_kept), 0.1)
+            self.assertGreater(float(vl_noisy_kept), 0.0)
+
+            # Validation stats must also classify dropped noisy flips uniformly as Anchor Replay
+            ev_drop = evaluate_exit(
+                model, [s_noisy], device='cpu',
+                min_flip_margin=0.10, min_world_agreement=0.66, min_q_margin=0.05, drop_noisy_flips=True,
+            )
+            self.assertEqual(ev_drop['searched_samples'], 0)
+            self.assertEqual(ev_drop['replay_samples'], 1)
+            self.assertEqual(ev_drop['dropped_noisy_flips'], 1)
+            self.assertEqual(ev_drop['value_loss'], 0.0)
+
     def test_multiprocess_e2e_collect_train_reload_and_reuse_dataset(self):
         with tempfile.TemporaryDirectory() as tmp:
             out_dir = Path(tmp) / 'exit-run'
@@ -166,7 +258,12 @@ class Stage9ExitTests(unittest.TestCase):
                 '--turn-horizon', '1',
                 '--max-sim-steps', '10',
                 '--skip-prior', '0.99',
-                '--choice-scope', 'board',
+                '--choice-scope', 'board_hand',
+                '--search-depth', '2',
+                '--max-deep-splits', '4',
+                '--min-world-agreement', '0.66',
+                '--min-q-margin', '0.05',
+                '--drop-noisy-flips',
                 '--epochs', '2',
                 '--batch-size', '32',
                 '--seed', '921777',
@@ -175,9 +272,21 @@ class Stage9ExitTests(unittest.TestCase):
             proc = subprocess.run(cmd, cwd=str(ROOT), capture_output=True, text=True, check=False)
             self.assertEqual(proc.returncode, 0, f'stage9_exit failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}')
 
-            for fname in ('dataset.pt', 'best.pt', 'latest.pt', 'metrics.jsonl', 'manifest.json'):
+            for fname in ('dataset.pt', 'value_dataset.pt', 'best.pt', 'latest.pt', 'metrics.jsonl', 'manifest.json'):
                 self.assertTrue((out_dir / fname).exists(), f'Missing expected artifact {fname}')
             self.assertFalse((out_dir / '.shards').exists(), 'Temporary shard directory should be cleaned up')
+
+            # Verify exported value_dataset.pt schema & zero train/val episode overlap
+            vblob = torch.load(out_dir / 'value_dataset.pt', map_location='cpu', weights_only=False)
+            self.assertEqual(vblob['version'], VALUE_DATASET_VERSION)
+            self.assertGreater(len(vblob['train']), 0)
+            self.assertGreater(len(vblob['val']), 0)
+            self.assertIsInstance(vblob['train'][0], ValueSample)
+            self.assertEqual(
+                {s.episode_index for s in vblob['train']} & {s.episode_index for s in vblob['val']},
+                set(),
+                'Exported value_dataset.pt must have zero train/val episode overlap',
+            )
 
             manifest = json.loads((out_dir / 'manifest.json').read_text(encoding='utf8'))
             self.assertEqual(manifest['mode'], 'stage9_expert_iteration')

@@ -272,7 +272,7 @@ export class PPOClient{
    if(!this.existsImpl(this.python))throw new AIModelError('ppo_python_missing','未检测到本地 PPO Python 运行环境');
    if(!this.existsImpl(this.checkpoint))throw new AIModelError('ppo_checkpoint_missing','未找到 PPO 模型权重文件');
    const hasValCkpt=Boolean(this.valueCheckpoint&&this.existsImpl(this.valueCheckpoint));
-   const args=['-B','-m','training.ppo_inference','--checkpoint',this.checkpoint,...(hasValCkpt?['--value-checkpoint',this.valueCheckpoint]:[]),'--threads',String(this.threads),...(this.deterministic?[]:['--stochastic'])];
+   const args=['-B','-m','training.ppo_inference','--checkpoint',this.checkpoint,...(hasValCkpt?['--value-checkpoint',this.valueCheckpoint]:[]),'--node',process.execPath,'--threads',String(this.threads),...(this.deterministic?[]:['--stochastic'])];
    let child;
    try{
     child=this.spawnImpl(this.python,args,{cwd:repoRoot,stdio:['pipe','pipe','pipe']});

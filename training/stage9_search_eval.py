@@ -490,6 +490,8 @@ def main():
     parser.add_argument('--max-deep-splits', type=int, default=8, help='Max deep splits per (decision, world) to bound latency')
     parser.add_argument('--no-ply2-on-choices', action='store_true', help='Disable deep combo expansion after searched choices')
     parser.add_argument('--no-opp-turn-promotions', action='store_true', help='Disable opponent-turn post-KO promotion search')
+    parser.add_argument('--terminal-progress-tiebreak', type=float, default=0.12,
+                        help='Anti-resignation terminal tie-break amplitude (0 disables)')
     parser.add_argument('--jitter-slots', type=int, default=4)
     parser.add_argument('--output', required=True)
     args = parser.parse_args()
@@ -542,6 +544,7 @@ def main():
             max_deep_splits_per_world=args.max_deep_splits,
             ply2_on_choices=(not args.no_ply2_on_choices),
             search_opponent_turn_promotions=(not args.no_opp_turn_promotions),
+            terminal_progress_tiebreak=args.terminal_progress_tiebreak,
             q_scale=args.q_scale,
             jitter_slots=args.jitter_slots,
         )

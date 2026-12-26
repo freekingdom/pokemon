@@ -411,6 +411,19 @@ def collect_value_episodes(
     return episodes
 
 
+def _value_sample_fingerprint(s: ValueSample) -> str:
+    """Canonical content fingerprint of a ValueSample for cross-dataset train/val dedup."""
+    h = hashlib.sha1()
+    h.update(f'{s.deck_id}|{s.opponent_deck_id}|{int(s.turn)}|{float(s.target_prob):.4f}'.encode('utf8'))
+    enc = s.encoded
+    if enc is not None:
+        for attr in ('global_features', 'board_cards', 'board', 'bags'):
+            arr = getattr(enc, attr, None)
+            if arr is not None:
+                h.update(np.ascontiguousarray(arr).tobytes())
+    return h.hexdigest()
+
+
 def split_value_episodes(episodes, *, val_fraction: float = 0.10, seed: int = 919101):
     """Strict episode-level train/val split (zero cross-leak of same-game frames).
 
@@ -729,6 +742,14 @@ def main():
     parser.add_argument('--weight-decay', type=float, default=1e-2)
     parser.add_argument('--dropout', type=float, default=0.15)
     parser.add_argument('--load-dataset', default=None, help='Reuse an existing dataset.pt without re-collecting')
+    parser.add_argument('--merge-datasets', nargs='*', default=[],
+                        help='Optional extra ValueNet dataset.pt files to blend into training (e.g. V2 + S9.3b searched trajectories)')
+    parser.add_argument('--merge-max-samples', type=int, default=0,
+                        help='Optional cap on train samples taken from each merged dataset (0=all)')
+    parser.add_argument('--primary-repeat', type=int, default=1,
+                        help='Upweight factor for primary dataset train samples when merging (e.g. 2 or 3)')
+    parser.add_argument('--warm-start-value', default=None,
+                        help='Optional existing StandaloneValueNet checkpoint to fine-tune from (e.g. stage9-value-v2/best.pt)')
     parser.add_argument('--output', required=True)
     parser.add_argument('--_worker-shard', default=None, help=argparse.SUPPRESS)
     parser.add_argument('--_shard-output', default=None, help=argparse.SUPPRESS)
@@ -746,6 +767,14 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     policy_path = Path(args.policy_checkpoint).expanduser().resolve()
     policy_sha = _sha256_file(policy_path)
+
+    # Validate --merge-datasets paths upfront (works with OR without --load-dataset; never silently ignored!)
+    resolved_merge_paths = []
+    for mp in (args.merge_datasets or []):
+        m_path = Path(mp).expanduser().resolve()
+        if not m_path.is_file():
+            raise FileNotFoundError(f'--merge-datasets file not found: {m_path}')
+        resolved_merge_paths.append(m_path)
 
     # Worker-shard child process path: collect assigned slice, save atomically, and exit!
     if args._worker_shard:
@@ -810,11 +839,16 @@ def main():
         stage7.bind_plan(cfg, catalog)
         curriculum = stage7.Curriculum(cfg, catalog)
 
+        extra_val_sets = []
+        merged_sources = []
         if args.load_dataset:
             ds_path = Path(args.load_dataset).expanduser().resolve()
             ds = torch.load(ds_path, map_location='cpu', weights_only=False)
             train_samples, val_samples, ds_stats = validate_loaded_dataset(ds, encoder)
-            dataset_source = {'reusedFrom': str(ds_path), 'datasetPolicySha256': ds.get('policySha256')}
+            dataset_source = {
+                'reusedFrom': str(ds_path),
+                'datasetPolicySha256': ds.get('policySha256'),
+            }
         else:
             t0 = time.monotonic()
             if num_workers > 1:
@@ -895,12 +929,94 @@ def main():
                 'val': val_samples,
             })
 
-    # Construct StandaloneValueNet (warm-started from policy backbone unless --from-scratch)
+        # Blend any --merge-datasets (works with BOTH --load-dataset AND fresh collection)
+        # with content-fingerprint deduplication across ALL train & val sets to prevent leakage!
+        if resolved_merge_paths:
+            loaded_merges = []
+            for m_path in resolved_merge_paths:
+                m_ds = torch.load(m_path, map_location='cpu', weights_only=False)
+                m_tr, m_val, _ = validate_loaded_dataset(m_ds, encoder)
+                loaded_merges.append((m_path, m_tr, m_val))
+
+            all_val_fps = {_value_sample_fingerprint(s) for s in val_samples}
+            for _, _, m_val in loaded_merges:
+                for s in m_val:
+                    all_val_fps.add(_value_sample_fingerprint(s))
+
+            # Drop any primary train sample that matches any merged val set, then apply primary_repeat
+            primary_clean = []
+            primary_fps = set()
+            dropped_primary = 0
+            for s in train_samples:
+                fp = _value_sample_fingerprint(s)
+                if fp in all_val_fps:
+                    dropped_primary += 1
+                    continue
+                primary_clean.append(s)
+                primary_fps.add(fp)
+            rep = max(1, int(args.primary_repeat))
+            train_samples = list(primary_clean) * rep
+
+            seen_train_fps = set(primary_fps)
+            dropped_merged = 0
+            merge_rng = random.Random(int(args.seed) + 55109)
+            for m_idx, (m_path, m_tr, m_val) in enumerate(loaded_merges):
+                offset_id = (m_idx + 1) * 10_000_000
+                dedup_m_tr = []
+                for s in m_tr:
+                    fp = _value_sample_fingerprint(s)
+                    if fp in all_val_fps or fp in seen_train_fps:
+                        dropped_merged += 1
+                        continue
+                    seen_train_fps.add(fp)
+                    dedup_m_tr.append(s)
+                if int(args.merge_max_samples) > 0 and len(dedup_m_tr) > int(args.merge_max_samples):
+                    dedup_m_tr = merge_rng.sample(dedup_m_tr, int(args.merge_max_samples))
+                m_tr_shifted = [
+                    ValueSample(
+                        encoded=s.encoded, target_prob=s.target_prob,
+                        episode_index=int(s.episode_index) + offset_id,
+                        deck_id=s.deck_id, opponent_deck_id=s.opponent_deck_id,
+                        turn=s.turn, phase_bucket=s.phase_bucket, exploratory=s.exploratory,
+                    )
+                    for s in dedup_m_tr
+                ]
+                train_samples.extend(m_tr_shifted)
+                extra_val_sets.append((m_path.parent.name + '/' + m_path.name, m_val))
+                merged_sources.append({
+                    'path': str(m_path),
+                    'addedTrainSamples': len(m_tr_shifted),
+                    'valSamples': len(m_val),
+                })
+
+            ds_stats = {
+                **ds_stats,
+                'primaryRepeat': rep,
+                'mergedSources': merged_sources,
+                'dedupDroppedPrimaryTrain': dropped_primary,
+                'dedupDroppedMergedTrain': dropped_merged,
+                'totalMergedTrainSamples': len(train_samples),
+            }
+            dataset_source = {
+                **(dataset_source or {'collectedFresh': True}),
+                'mergedSources': merged_sources,
+            }
+
+    # Construct StandaloneValueNet (warm-started from previous ValueNet OR policy backbone unless --from-scratch)
     backbone = build_policy_network(encoder, cfg).to(device)
-    if not args.from_scratch:
-        p_ck = torch.load(policy_path, map_location=device, weights_only=False)
-        backbone.load_state_dict(p_ck['model'], strict=True)
-    net = StandaloneValueNet(backbone, hidden_dim=int(cfg['hidden']), dropout=args.dropout).to(device)
+    if args.warm_start_value:
+        v_ck = torch.load(Path(args.warm_start_value).expanduser().resolve(), map_location=device, weights_only=False)
+        if v_ck.get('kind') != VALUE_NET_KIND:
+            raise ValueError(f'--warm-start-value must be a {VALUE_NET_KIND} checkpoint')
+        if v_ck.get('encoder') != encoder.metadata:
+            raise ValueError('--warm-start-value encoder metadata mismatch')
+        net = StandaloneValueNet(backbone, hidden_dim=int(cfg['hidden']), dropout=args.dropout).to(device)
+        net.load_state_dict(v_ck['model'], strict=True)
+    else:
+        if not args.from_scratch:
+            p_ck = torch.load(policy_path, map_location=device, weights_only=False)
+            backbone.load_state_dict(p_ck['model'], strict=True)
+        net = StandaloneValueNet(backbone, hidden_dim=int(cfg['hidden']), dropout=args.dropout).to(device)
     # Only count actually trained backbone+head params (exclude unused actor/cand modules from grad!)
     for name, param in net.backbone.named_parameters():
         if name.startswith(('cand_proj.', 'cand_cross.', 'actor.', 'mode_embedding.', 'critic.')):
@@ -933,6 +1049,10 @@ def main():
 
     net.load_state_dict(best_state, strict=True)
     detailed_val = evaluate_value_net(net, val_samples, batch_size=args.batch_size, device=device, detailed=True)
+    extra_val_metrics = {}
+    for ev_name, ev_samples in extra_val_sets:
+        if ev_samples:
+            extra_val_metrics[ev_name] = evaluate_value_net(net, ev_samples, batch_size=args.batch_size, device=device, detailed=False)
 
     arch_fp = architecture_fingerprint(cfg.get('architecture', 'mlp'))
     ckpt_payload = {
@@ -959,8 +1079,10 @@ def main():
         'seed': int(args.seed),
         'trainableParams': trainable_params,
         'warmStart': not args.from_scratch,
+        'warmStartValue': str(Path(args.warm_start_value).expanduser().resolve()) if args.warm_start_value else None,
         'dataset': ds_stats,
         'valDetailed': detailed_val,
+        'extraValMetrics': extra_val_metrics,
     })
     print(json.dumps({
         'mode': 'stage9_value_done',
@@ -969,6 +1091,7 @@ def main():
         'trainableParams': trainable_params,
         'valSummary': {k: detailed_val.get(k) for k in ('samples', 'log_loss', 'brier', 'mse_v', 'sign_acc', 'corr', 'ece')},
         'byPhase': detailed_val.get('byPhase'),
+        'extraValMetrics': extra_val_metrics,
     }, ensure_ascii=False), flush=True)
     return 0
 

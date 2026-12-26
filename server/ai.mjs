@@ -279,7 +279,8 @@ export class AIPlayers{
     return {value:selection,source:'PPO自动确认',reason:'唯一必选或零费撤退合并确认',metrics,proposalId};
    }
    const s9=result.stage9Search;
-   const reason=s9?.flippedTop1?'暗表搜索跨回合修正（零规则）':s9?.searched?'暗表搜索确认':undefined;
+   if(s9?.error)console.warn('[PPO暗表搜索异常]',s9.error);
+   const reason=s9?.error?`暗表搜索异常回退（${String(s9.error).slice(0,80)}）`:s9?.flippedTop1?'暗表搜索跨回合修正（零规则）':s9?.searched?'暗表搜索确认':undefined;
    return {value:selection,source:useStage9Search?'PPO暗表搜索':'PPO模型',...(reason?{reason}:{}),metrics,proposalId,cancelGuardIds:result.cancelGuardIds};
   }catch(error){
    if(e.controller.signal.aborted){
