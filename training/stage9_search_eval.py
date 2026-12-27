@@ -26,6 +26,7 @@ from training.rl.is_mcts import (
     SearchRequest,
     canonical_action_signature,
     deterministic_argmax_probs,
+    match_planned_choice_token,
     semantic_choice_selection,
 )
 from training.rl.network import collate
@@ -154,6 +155,8 @@ def run_benchmark_arm(
             'tx_root': None,
             'planned_sig': None,
             'planned_turn': None,
+            'planned_choice_id': None,
+            'planned_choice_sigs': None,
         }
 
     def record_learner_submitted_selection(slot, pkt_before, selection):
@@ -248,6 +251,8 @@ def run_benchmark_arm(
                             continue
                         kind = pkt['decision']['kind']
                         if kind == 'action':
+                            slot['planned_choice_id'] = None
+                            slot['planned_choice_sigs'] = None
                             search_stats['rootDecisions'] += 1
                             cur_turn = int(pkt['observation']['state']['turn'])
                             plan_sig = slot['planned_sig'] if slot['planned_turn'] == cur_turn else None
@@ -267,6 +272,20 @@ def run_benchmark_arm(
                                 planned_action_sig=plan_sig,
                             ))
                         elif kind == 'choice' and search_cfg.search_choices:
+                            dec_id = pkt['decision'].get('id')
+                            if slot.get('planned_choice_id') != dec_id:
+                                slot['planned_choice_id'] = None
+                                slot['planned_choice_sigs'] = None
+                            if slot.get('planned_choice_sigs'):
+                                ptok, prem = match_planned_choice_token(
+                                    pkt, slot['sessions'][0].controller, enc, slot['planned_choice_sigs']
+                                )
+                                if ptok is not None:
+                                    chosen_acts[i_r] = int(ptok)
+                                    slot['planned_choice_sigs'] = prem
+                                    continue
+                                slot['planned_choice_id'] = None
+                                slot['planned_choice_sigs'] = None
                             search_stats['choiceDecisions'] += 1
                             s_map.append(i_r)
                             s_reqs.append(SearchRequest(
@@ -295,6 +314,9 @@ def run_benchmark_arm(
                                 if res.planned_next_action_sig:
                                     slot_r['planned_sig'] = res.planned_next_action_sig
                                     slot_r['planned_turn'] = int(slot_r['packet']['observation']['state']['turn'])
+                                if res.planned_choice_option_sigs:
+                                    slot_r['planned_choice_id'] = slot_r['packet']['decision'].get('id')
+                                    slot_r['planned_choice_sigs'] = list(res.planned_choice_option_sigs)
                                 search_stats['searchedDecisions'] += 1
                                 search_stats['totalSimSteps'] += res.sim_steps
                                 search_stats['ply2Splits'] += int(getattr(res, 'ply2_splits', 0))
@@ -322,6 +344,8 @@ def run_benchmark_arm(
                     if sel is None:
                         slot['packet'], _ = sess.finish_step(pkt, ctrl, tok, None, pkt, tr)
                     else:
+                        slot['planned_choice_id'] = None
+                        slot['planned_choice_sigs'] = None
                         record_learner_submitted_selection(slot, pkt, sel)
                         forced_steps.append((env_id, sel, (0, pkt, ctrl, tok, tr)))
 

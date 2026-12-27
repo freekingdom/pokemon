@@ -14,8 +14,12 @@ export {isStage6Deck} from '../dist/ppo-card-pool.js';
 
 const repoRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 export const DEFAULT_PPO_CHECKPOINT=path.resolve(repoRoot,'models/ppo-stage7-latest.pt');
+export const DEFAULT_STAGE9_VALUE_V3_CHECKPOINT=path.resolve(repoRoot,'models/stage9-value-v3.pt');
 export const DEFAULT_STAGE9_VALUE_V2_CHECKPOINT=path.resolve(repoRoot,'models/stage9-value-v2.pt');
-export const DEFAULT_STAGE9_VALUE_CHECKPOINT=existsSync(DEFAULT_STAGE9_VALUE_V2_CHECKPOINT)?DEFAULT_STAGE9_VALUE_V2_CHECKPOINT:path.resolve(repoRoot,'models/stage9-value-v1.pt');
+export const DEFAULT_STAGE9_VALUE_V1_CHECKPOINT=path.resolve(repoRoot,'models/stage9-value-v1.pt');
+export const DEFAULT_STAGE9_VALUE_CHECKPOINT=existsSync(DEFAULT_STAGE9_VALUE_V3_CHECKPOINT)
+ ?DEFAULT_STAGE9_VALUE_V3_CHECKPOINT
+ :(existsSync(DEFAULT_STAGE9_VALUE_V2_CHECKPOINT)?DEFAULT_STAGE9_VALUE_V2_CHECKPOINT:DEFAULT_STAGE9_VALUE_V1_CHECKPOINT);
 export const LEGACY_STAGE6_PPO_CHECKPOINT=path.resolve(repoRoot,'models/ppo-stage6-all11-u1300-best.pt');
 export const LEGACY_STAGE1_PPO_CHECKPOINT=path.resolve(repoRoot,'models/ppo-stage1-best.pt');
 export const DEFAULT_PPO_PYTHON=path.resolve(repoRoot,'.runtime/ppo-venv/bin/python');

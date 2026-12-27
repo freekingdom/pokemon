@@ -531,3 +531,113 @@ test('Stage 9.0 Regression #5: Brock (小刚的发掘) and Thwackey Groove (咚�
   });
   assert.equal(tracker2.ownPrizeExact[targetBasic], 1, `小刚的发掘 must deduce 1 prized copy of ${targetBasic}`);
 });
+
+test('Stage 9.3c Public Opponent Hand Tracking: Crispin, Pokégear, Stretcher vs Super Rod, chronological Lillie reset, and no double-subtract', () => {
+  const g = new Game(null, seededRandom(123));
+  g.newGame(0, [DECKS[0], DECKS[1]]);
+  const base = visibleBattleState(g.s, 0);
+  base.phase = 'play';
+  base.first = 0; // Seat 0 plays odd turns (1,3,5...), Seat 1 (opponent) plays even turns (2,4,6...)
+  base.turn = 1;
+  base.players[1].name = '电电虫';
+  base.players[1].hand = Array.from({length: 5}, () => ({hidden: true}));
+  base.players[1].deck = Array.from({length: 35}, () => ({hidden: true}));
+  base.players[1].discard = [];
+  base.logs = [];
+
+  const tracker = new BeliefTracker(0, DECKS[0].list);
+  tracker.observe({player: 0, observation: {state: base, knownDeckTop: {cards: []}}, decision: {id: '1:1', kind: 'action', candidates: []}});
+
+  // Turn 2 (opponent): Pokégear reveals Boss, Crispin reveals Lightning+Metal and attaches Lightning -> Metal & Boss stay in opp hand!
+  const sT3 = structuredClone(base);
+  sT3.turn = 3;
+  sT3.players[1].discard.push({id: 'od1', key: 'pokegear'}, {id: 'od2', key: 'crispin'});
+  sT3.players[1].active = {id: 'oa0', stack: [{id: 'oa0', key: 'pikachu'}], energies: [{id: 'oe1', key: 'lightning'}], tool: null, damage: 0};
+  sT3.logs = [
+    {turn: 2, text: '电电虫使用宝可装置3.0。'},
+    {turn: 2, text: '宝可装置3.0展示并加入手牌：老大的指令。'},
+    {turn: 2, text: '电电虫使用赤松。'},
+    {turn: 2, text: '赤松展示：基本雷能量、基本钢能量。'},
+    {turn: 2, text: '赤松为皮卡丘ex附着基本雷能量（不占通常附能次数）。'},
+  ];
+  tracker.observe({player: 0, observation: {state: sT3, knownDeckTop: {cards: []}}, decision: {id: '1:2', kind: 'action', candidates: []}});
+  assert.equal(tracker.knownOppHand.boss, 1, 'Pokégear-revealed Boss must be pinned in knownOppHand');
+  assert.equal(tracker.knownOppHand.metal, 1, 'Unattached Crispin Metal energy must be pinned in knownOppHand');
+  assert.equal(tracker.knownOppHand.lightning || 0, 0, 'Attached Crispin Lightning energy must NOT stay in knownOppHand');
+
+  // Determinized worlds MUST place BOTH Boss and Metal energy into opp.hand!
+  const detT3 = determinizeState(sT3, 0, {seed: 77, belief: tracker});
+  const oppHandT3 = detT3.state.players[1].hand.map(c => c.key);
+  assert.ok(oppHandT3.includes('boss'), 'Determinized opp.hand must include revealed Boss');
+  assert.ok(oppHandT3.includes('metal'), 'Determinized opp.hand must include revealed Metal energy');
+
+  // Turn 4 (opponent): plays Lillie (wipes old Boss+Metal!), then plays Stretcher -> recovers Pikachu ex to hand,
+  // then plays Super Rod -> shuffles Fire+Charmander into DECK (must NOT pin into hand!), then Arven -> finds Nest+Charm,
+  // then plays Nest immediately -> only Pikachu ex & Charm stay in knownOppHand!
+  const sT5 = structuredClone(sT3);
+  sT5.turn = 5;
+  sT5.players[1].discard.push({id: 'od3', key: 'lillie'}, {id: 'od4', key: 'stretcher'}, {id: 'od5', key: 'rod'}, {id: 'od6', key: 'arven'}, {id: 'od7', key: 'nest'});
+  sT5.logs = [
+    ...sT3.logs.slice(-2),
+    {turn: 4, text: '电电虫使用莉莉艾的决心。'},
+    {turn: 4, text: '电电虫重新洗手并抽6张。'},
+    {turn: 4, text: '电电虫使用夜间担架。'},
+    {turn: 4, text: '回收皮卡丘ex。'},
+    {turn: 4, text: '电电虫使用厉害钓竿。'},
+    {turn: 4, text: '回收基本火能量、小火龙。'},
+    {turn: 4, text: '电电虫使用派帕。'},
+    {turn: 4, text: '派帕找到巢穴球、勇气护符。'},
+    {turn: 4, text: '电电虫使用巢穴球。'},
+  ];
+  tracker.observe({player: 0, observation: {state: sT5, knownDeckTop: {cards: []}}, decision: {id: '1:3', kind: 'action', candidates: []}});
+  assert.deepEqual(tracker.knownOppHand, {pikachu: 1, braveryCharm: 1}, 'Lillie must clear old pins, Stretcher pins hand, Super Rod ignores deck, played Nest subtracts');
+
+  // Turn 6 (opponent): Eri-like 2-copy Boss no-double-subtraction check!
+  tracker.knownOppHand = {boss: 2};
+  const sT7 = structuredClone(sT5);
+  sT7.turn = 7;
+  sT7.players[1].discard.push({id: 'od8', key: 'boss'});
+  sT7.logs = [...sT5.logs.slice(-6), {turn: 6, text: '电电虫使用老大的指令。'}];
+  tracker.observe({player: 0, observation: {state: sT7, knownDeckTop: {cards: []}}, decision: {id: '1:4', kind: 'action', candidates: []}});
+  assert.equal(tracker.knownOppHand.boss, 1, 'Playing 1 of 2 known Boss copies must subtract exactly 1, never double-subtract');
+
+  // Review Regression #2: Lillie reset + Pokégear reveals Boss + Earthen Vessel unlogged-discards Boss in SAME turn!
+  // Boss MUST be subtracted via public discard delta even though Lillie reset happened earlier in the same turn!
+  const sT9 = structuredClone(sT7);
+  sT9.turn = 9;
+  sT9.players[1].discard.push(
+    {id: 'od9', key: 'lillie'},
+    {id: 'od10', key: 'pokegear'},
+    {id: 'od11', key: 'vessel'},
+    {id: 'od12', key: 'boss'}, // Earthen Vessel cost discarded without a discard-name log!
+  );
+  sT9.logs = [
+    ...sT7.logs.slice(-2),
+    {turn: 8, text: '电电虫使用莉莉艾的决心。'},
+    {turn: 8, text: '电电虫重新洗手并抽6张。'},
+    {turn: 8, text: '电电虫使用宝可装置3.0。'},
+    {turn: 8, text: '宝可装置3.0展示并加入手牌：老大的指令。'},
+    {turn: 8, text: '电电虫使用大地容器。'},
+    {turn: 8, text: '电电虫检索基本火能量，并洗牌。'},
+  ];
+  tracker.observe({player: 0, observation: {state: sT9, knownDeckTop: {cards: []}}, decision: {id: '1:5', kind: 'action', candidates: []}});
+  assert.equal(tracker.knownOppHand.boss || 0, 0, 'Unlogged Earthen Vessel discard of Boss after Lillie MUST be subtracted');
+  assert.equal(tracker.knownOppHand.fire, 1, 'Fire energy searched after Earthen Vessel MUST remain in knownOppHand');
+
+  // Review Regression #2b: Alternate printing name constraint (knownOppHand has `munkidori`, archetype uses `munkidoriM2c`)
+  const gholdengoDeck = DECKS.find(d => d.id === 'preset-gholdengo');
+  assert.ok(gholdengoDeck && gholdengoDeck.list.munkidoriM2c === 1);
+  const {deckList: sampledAlt} = sampleClosedOpponentDeck(
+    {gimmighoul: 2, gholdengo: 2, genesect: 1},
+    {munkidori: 1}, // Printed name 愿增猿 resolved to default key `munkidori`
+    60,
+    [gholdengoDeck],
+    seededRng(42),
+    {jitterSlots: 0},
+  );
+  assert.equal(
+    (sampledAlt.munkidori || 0) + (sampledAlt.munkidoriM2c || 0),
+    1,
+    'Should satisfy 愿增猿 name constraint using archetype printing munkidoriM2c without injecting duplicate munkidori',
+  );
+});

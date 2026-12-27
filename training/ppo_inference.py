@@ -26,6 +26,7 @@ from .rl.is_mcts import (
     SearchRequest,
     canonical_action_signature,
     deterministic_argmax_probs,
+    match_planned_choice_token,
     semantic_choice_selection,
 )
 from .rl.network import collate
@@ -33,6 +34,7 @@ from .stage9_value_net import load_value_network
 
 MAX_SUBSTEPS = 64
 MAX_ROOMS = 128
+DEFAULT_STAGE9_VALUE_V3_CHECKPOINT = Path(__file__).resolve().parents[1] / 'models' / 'stage9-value-v3.pt'
 DEFAULT_STAGE9_VALUE_V2_CHECKPOINT = Path(__file__).resolve().parents[1] / 'models' / 'stage9-value-v2.pt'
 DEFAULT_STAGE9_VALUE_CHECKPOINT = Path(__file__).resolve().parents[1] / 'models' / 'stage9-value-v1.pt'
 
@@ -168,6 +170,14 @@ class PPOInferenceService:
             posterior_temp=1.0,
             cancel_penalty=0.15,
             terminal_progress_tiebreak=0.12,
+            cvar_alpha=0.20,
+            endgame_cvar_alpha=0.35,
+            empty_search_penalty=0.12,
+            known_top_shuffle_penalty=0.10,
+            supporter_skip_prior_threshold=0.92,
+            ko_promotion_skip_prior_threshold=0.995,
+            hand_discard_skip_prior_threshold=0.98,
+            near_loss_threshold=-0.92,
         )
         sim_cfg = {
             **self.config,
@@ -217,7 +227,9 @@ class PPOInferenceService:
         self.value_net_name = None
         val_path = self.value_checkpoint_path
         if val_path is None:
-            if DEFAULT_STAGE9_VALUE_V2_CHECKPOINT.is_file():
+            if DEFAULT_STAGE9_VALUE_V3_CHECKPOINT.is_file():
+                val_path = DEFAULT_STAGE9_VALUE_V3_CHECKPOINT
+            elif DEFAULT_STAGE9_VALUE_V2_CHECKPOINT.is_file():
                 val_path = DEFAULT_STAGE9_VALUE_V2_CHECKPOINT
             elif DEFAULT_STAGE9_VALUE_CHECKPOINT.is_file():
                 val_path = DEFAULT_STAGE9_VALUE_CHECKPOINT
@@ -574,6 +586,7 @@ class PPOInferenceService:
             stage9_meta = None
             next_planned_sig = None
             next_planned_turn = None
+            planned_choice_sigs = None
             cur_turn = int(((packet.get('observation') or {}).get('state') or {}).get('turn') or 0)
             active_plan_sig = entry.planned_sig if (entry.planned_turn == cur_turn) else None
             for _ in range(MAX_SUBSTEPS):
@@ -599,8 +612,20 @@ class PPOInferenceService:
                 value = float(values[0])
                 diag = details[0]
 
+                # Follow remaining planned picks of a searched multi-pick choice combo (e.g. Secret Box / Ultra Ball)
+                used_planned_choice = False
+                if planned_choice_sigs and (packet.get('decision') or {}).get('kind') == 'choice':
+                    ptok, prem = match_planned_choice_token(packet, session.controller, encoded, planned_choice_sigs)
+                    if ptok is not None:
+                        action_idx = int(ptok)
+                        planned_choice_sigs = prem
+                        used_planned_choice = True
+                    else:
+                        planned_choice_sigs = None
+
                 # Stage 9.1 closed-decklist cross-turn Gumbel search (0 hardcoded rules!)
-                if (use_stage9_search and senv is not None and searcher is not None
+                if (not used_planned_choice
+                        and use_stage9_search and senv is not None and searcher is not None
                         and ((packet.get('observation') or {}).get('state') or {}).get('phase') == 'play'):
                     batch = collate([encoded], self.device)
                     dist_s, val_s = self.model(batch)
@@ -631,6 +656,8 @@ class PPOInferenceService:
                         if sres.planned_next_action_sig:
                             next_planned_sig = sres.planned_next_action_sig
                             next_planned_turn = cur_turn
+                        if sres.planned_choice_option_sigs:
+                            planned_choice_sigs = list(sres.planned_choice_option_sigs)
                         stage9_meta = {
                             'searched': True,
                             'flippedTop1': bool(sres.flipped_top1),
@@ -652,10 +679,11 @@ class PPOInferenceService:
                                 'searched': False,
                                 'flippedTop1': False,
                                 'decisionKind': sres.decision_kind,
+                                'koPromotion': bool(getattr(sres, 'ko_promotion', False)),
                                 'searchValue': round(float(root_val), 4),
                                 'rootValue': round(float(root_val), 4),
-                                'simSteps': 0,
-                                'failedBranches': 0,
+                                'simSteps': int(sres.sim_steps),
+                                'failedBranches': int(sres.failed_branches),
                                 'valueNet': bool(self.value_eval_fn is not None),
                             }
 

@@ -97,9 +97,84 @@ const isEvoPok = d => d.kind === 'pokemon' && (d.stage || 0) > 0;
 const isBasicEnergy = d => d.kind === 'energy' && !!d.basic;
 
 // Opponent / mutual hand-replacing cards: if any of these enter discard (or squawkabilly
-// triggers), previously revealed opponent hand cards (e.g. from Eri) are immediately invalid!
+// triggers), previously revealed opponent hand cards (e.g. from Eri or public searches) are invalid!
 const OPP_HAND_RESET_CARDS = new Set(['iono', 'judge', 'research', 'lillie', 'lacey', 'stamp', 'carmine']);
 const OWN_HAND_RESET_CARDS = new Set(['iono', 'judge', 'stamp']);
+
+// Reverse lookup from printed card name -> card keys (supports alternate printings cleanly).
+const CARD_KEYS_BY_NAME = new Map();
+for (const [k, def] of Object.entries(CARDS)) {
+  if (!def?.name) continue;
+  if (!CARD_KEYS_BY_NAME.has(def.name)) CARD_KEYS_BY_NAME.set(def.name, []);
+  CARD_KEYS_BY_NAME.get(def.name).push(k);
+}
+for (const keys of CARD_KEYS_BY_NAME.values()) keys.sort();
+
+function resolveCardKeyByName(name, oppPublic = null) {
+  const clean = String(name || '').trim();
+  if (!clean) return null;
+  const keys = CARD_KEYS_BY_NAME.get(clean);
+  if (!keys || !keys.length) return null;
+  if (keys.length === 1) return keys[0];
+  if (oppPublic) {
+    const seen = keys.find(k => (oppPublic[k] || 0) > 0);
+    if (seen) return seen;
+  }
+  return keys[0];
+}
+
+function subtractKnownByName(knownOppHand, name, count = 1) {
+  if (!name || count <= 0) return;
+  let rem = count;
+  for (const k of Object.keys(knownOppHand).sort()) {
+    if (rem <= 0) break;
+    if (CARDS[k]?.name !== name) continue;
+    const take = Math.min(rem, knownOppHand[k] || 0);
+    if (take > 0) {
+      knownOppHand[k] -= take;
+      if (knownOppHand[k] <= 0) delete knownOppHand[k];
+      rem -= take;
+    }
+  }
+}
+
+function parseCardNameList(raw, oppPublic = null) {
+  const clean = String(raw || '').trim();
+  if (!clean || clean === '0张卡牌' || clean === '未选择卡牌' || clean === '未选取卡牌') return [];
+  const out = [];
+  for (const part of clean.split('、')) {
+    const key = resolveCardKeyByName(part, oppPublic);
+    if (key) out.push(key);
+  }
+  return out;
+}
+
+function extractNewLogEntries(prevTail, logs) {
+  const list = Array.isArray(logs) ? logs : [];
+  const sigs = list.map(e => `${e?.turn ?? ''}|${typeof e === 'string' ? e : (e?.text ?? '')}`);
+  const prevLen = prevTail.length;
+  const curLen = sigs.length;
+  let overlap = 0;
+  for (let k = Math.min(prevLen, curLen); k > 0; k--) {
+    let ok = true;
+    for (let i = 0; i < k; i++) {
+      if (prevTail[prevLen - k + i] !== sigs[i]) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) {
+      overlap = k;
+      break;
+    }
+  }
+  return {newEntries: list.slice(overlap), nextTail: sigs.slice(-24)};
+}
+
+function turnOwnerSeat(turn, first) {
+  if (!Number.isInteger(turn) || turn < 1 || (first !== 0 && first !== 1)) return null;
+  return (turn % 2 === 1) ? first : (1 - first);
+}
 
 // Primary structured matcher by `actionContext.cardKey` / ability / stadium / attack effect.
 // Avoids fragile Chinese title dependencies wherever `actionContext` is present.
@@ -251,6 +326,8 @@ export class BeliefTracker {
     this.knownOppHand = {};  // key -> known copies in opp.hand
     this._prev = null;
     this._pendingHeavyBall = null;
+    this._seenLogTail = [];
+    this._lastOppRecoveryToHand = false;
   }
 
   observe(packet) {
@@ -318,51 +395,194 @@ export class BeliefTracker {
       }
     }
 
-    // 3. Reconcile known opponent hand (e.g. from Eri) against new opp public cards or hand resets
-    if (this._prev && Object.keys(this.knownOppHand).length > 0) {
-      let handReset = curOppDeckLen > this._prev.oppDeckLen || curOppHandLen === 0;
-      if (!handReset) {
-        // Detect opponent playing hand-replacing Supporters/Items (Iono, Judge, Research, Lillie, Lacey, Stamp, Carmine)
-        for (const key of OPP_HAND_RESET_CARDS) {
-          if ((curOppDiscardCounts[key] || 0) > (this._prev.oppDiscardCounts[key] || 0)) {
-            handReset = true;
-            break;
-          }
-        }
-      }
-      if (!handReset) {
-        // Detect own player playing mutual hand-replacing cards (Iono, Judge, Stamp)
-        for (const key of OWN_HAND_RESET_CARDS) {
-          if ((curOwnDiscardCounts[key] || 0) > (this._prev.ownDiscardCounts[key] || 0)) {
-            handReset = true;
-            break;
-          }
-        }
-      }
-      if (!handReset) {
-        // Detect Squawkabilly ex (`英武重抽`) in logs since last observation
-        const logs = state.logs || [];
-        if (logs.some(entry => typeof entry?.text === 'string' && entry.text.includes('英武重抽'))) {
-          handReset = true;
-        }
-      }
-      if (handReset) {
+    // 3. Chronologically track 100% legal public opponent hand reveals from visible game logs
+    //    (e.g. Crispin remaining energy, Arven, Pokégear, Secret Box, Hilda, Ultra Ball, Stretcher, Devolution),
+    //    then reconcile any unlogged public zone diffs without double-subtracting!
+    const {newEntries, nextTail} = extractNewLogEntries(this._seenLogTail, state.logs);
+    this._seenLogTail = nextTail;
+    const oppSeat = 1 - this.seat;
+    const oppName = String(opp.name || '');
+    const firstSeat = state.first;
+    const logSubtractedByName = {};
+    const addedInLogs = {};
+    let logHadReset = false;
+
+    const noteLogSubtract = (name, n = 1) => {
+      if (!name || n <= 0) return;
+      subtractKnownByName(this.knownOppHand, name, n);
+      subtractKnownByName(addedInLogs, name, n);
+      logSubtractedByName[name] = (logSubtractedByName[name] || 0) + n;
+    };
+    const noteLogAdd = (key, n = 1) => {
+      if (!key || n <= 0) return;
+      addCount(this.knownOppHand, key, n);
+      addCount(addedInLogs, key, n);
+    };
+
+    for (const entry of newEntries) {
+      const turn = typeof entry === 'object' ? entry?.turn : null;
+      const text = String(typeof entry === 'string' ? entry : (entry?.text || ''));
+      if (!text || (Number.isInteger(turn) && turn < 1)) continue;
+      const owner = turnOwnerSeat(turn, firstSeat);
+
+      // Mutual or opponent hand resets wipe all prior revealed opponent hand memory cleanly
+      if (text.includes('双方手牌洗匀置于牌库底')
+          || (owner === oppSeat && (
+            text.includes('重新洗手并抽')
+            || text.includes('弃掉全部手牌')
+            || text.includes('英武重抽')
+          ))) {
         this.knownOppHand = {};
-      } else {
-        // Subtract any newly revealed opponent public cards (played/discarded)
+        for (const k of Object.keys(addedInLogs)) delete addedInLogs[k];
+        this._lastOppRecoveryToHand = false;
+        logHadReset = true;
+        continue;
+      }
+
+      // Opponent Pokemon devolved during our turn -> top evolution card legally enters opp.hand!
+      if (owner === this.seat) {
+        const mDevo = text.match(/^(.+?)退化为.+，移除的进化卡加入手牌/);
+        if (mDevo) {
+          const k = resolveCardKeyByName(mDevo[1], curOppPublic);
+          if (k) noteLogAdd(k, 1);
+        }
+        continue;
+      }
+
+      if (owner !== oppSeat) continue;
+
+      // Track whether a recovery card puts cards into hand (`夜间担架`/`水莲的照顾`) vs deck (`厉害钓竿`)
+      if (oppName && (text === `${oppName}使用夜间担架。` || text === `${oppName}使用水莲的照顾。`)) {
+        this._lastOppRecoveryToHand = true;
+      } else if (oppName && text === `${oppName}使用厉害钓竿。`) {
+        this._lastOppRecoveryToHand = false;
+      }
+
+      // Public opponent plays/discards from hand AFTER earlier reveals in the same turn
+      let m;
+      if (oppName && text.startsWith(oppName)) {
+        const rest = text.slice(oppName.length);
+        if ((m = rest.match(/^使用(.+)。$/))) {
+          const playedName = m[1];
+          noteLogSubtract(playedName, 1);
+          const pk = resolveCardKeyByName(playedName, curOppPublic);
+          if (pk && OPP_HAND_RESET_CARDS.has(pk)) {
+            this.knownOppHand = {};
+            for (const k of Object.keys(addedInLogs)) delete addedInLogs[k];
+            logHadReset = true;
+          }
+          continue;
+        }
+        if ((m = rest.match(/^打出(.+)。$/))
+            || (m = rest.match(/^附上(.+)。$/))
+            || (m = rest.match(/^将(.+)放入备战区。$/))
+            || (m = rest.match(/^将(.+)进化登场。$/))) {
+          noteLogSubtract(m[1], 1);
+          continue;
+        }
+        if ((m = rest.match(/^为.+附着(.+)。$/))) {
+          noteLogSubtract(m[1], 1);
+          continue;
+        }
+        if ((m = rest.match(/^检索(.+)，并洗牌。$/))) {
+          const body = m[1];
+          if (!body.includes('直接放入备战区') && !body.includes('无需向对手展示') && body !== '未选取卡牌') {
+            for (const k of parseCardNameList(body, curOppPublic)) noteLogAdd(k, 1);
+          }
+          continue;
+        }
+      }
+
+      // Discard costs & hand discards during opponent's turn
+      if ((m = text.match(/费用：弃掉(.+)。$/)) || (m = text.match(/^交易弃掉(.+)，抽\d+张牌。$/))) {
+        for (const part of m[1].split('、')) noteLogSubtract(part.trim(), 1);
+        continue;
+      }
+      if ((m = text.match(/^淘金潮弃掉\d+张手牌基本能量：(.+)；/))) {
+        for (const part of m[1].split('、')) noteLogSubtract(part.trim(), 1);
+        continue;
+      }
+
+      // Public trainer/ability reveals into opponent's hand
+      if ((m = text.match(/^赤松展示：(.+)。$/))) {
+        for (const k of parseCardNameList(m[1], curOppPublic)) noteLogAdd(k, 1);
+        continue;
+      }
+      if ((m = text.match(/^赤松为.+附着(.+)（不占通常附能次数）。$/))) {
+        noteLogSubtract(m[1].trim(), 1);
+        continue;
+      }
+      if ((m = text.match(/^(?:派帕|捕虫套装|揽客)找到(.+?)(?:，其余洗回)?。$/))
+          || (m = text.match(/^(?:宝可装置3\.0|秘密箱|斗子|阿克罗玛的执念|能量输送PRO|能量回收)展示并加入手牌：(.+?)(?:，并洗牌)?。$/))
+          || (m = text.match(/^超级能量回收展示并回收：(.+)。$/))) {
+        for (const k of parseCardNameList(m[1], curOppPublic)) noteLogAdd(k, 1);
+        continue;
+      }
+      if ((m = text.match(/^酿光市回收(\d+)张基本雷能量。$/))) {
+        const n = Number(m[1]) || 0;
+        const lk = resolveCardKeyByName('基本雷能量', curOppPublic);
+        if (lk && n > 0) noteLogAdd(lk, n);
+        continue;
+      }
+      if ((m = text.match(/^回收(.+)。$/))) {
+        if (this._lastOppRecoveryToHand) {
+          for (const k of parseCardNameList(m[1], curOppPublic)) noteLogAdd(k, 1);
+        }
+        this._lastOppRecoveryToHand = false;
+      }
+    }
+
+    // 3b. Reconcile against public zone diffs / unlogged hand resets (e.g. Earthen Vessel unlogged discard,
+    //     truncated >12-line turns, or direct Eri updates). ALWAYS check unlogged public deltas even after a reset!
+    if (this._prev && Object.keys(this.knownOppHand).length > 0) {
+      let unloggedReset = curOppHandLen === 0;
+      if (!unloggedReset && !logHadReset) {
+        if (newEntries.length === 0 && curOppDeckLen > this._prev.oppDeckLen) {
+          unloggedReset = true;
+        }
+        if (!unloggedReset) {
+          for (const key of OPP_HAND_RESET_CARDS) {
+            if ((curOppDiscardCounts[key] || 0) > (this._prev.oppDiscardCounts[key] || 0)) {
+              unloggedReset = true;
+              break;
+            }
+          }
+        }
+        if (!unloggedReset) {
+          for (const key of OWN_HAND_RESET_CARDS) {
+            if ((curOwnDiscardCounts[key] || 0) > (this._prev.ownDiscardCounts[key] || 0)) {
+              unloggedReset = true;
+              break;
+            }
+          }
+        }
+      }
+      if (unloggedReset) {
+        // Keep only net cards revealed AFTER the truncated reset (inside `newEntries`), dropping pre-turn stale pins
+        this.knownOppHand = (curOppHandLen === 0 || Object.keys(addedInLogs).length === 0)
+          ? {}
+          : structuredClone(addedInLogs);
+      }
+      // ALWAYS subtract unlogged public card appearances (e.g. Earthen Vessel / Techno Radar discard costs
+      // that move a revealed card to discard without naming it in logs), even if Lillie/Iono happened earlier in the turn!
+      if (Object.keys(this.knownOppHand).length > 0) {
+        const publicDeltaByName = {};
         for (const [k, count] of Object.entries(curOppPublic)) {
           const prevCount = this._prev.oppPublic[k] || 0;
-          if (count > prevCount && this.knownOppHand[k]) {
-            this.knownOppHand[k] = Math.max(0, this.knownOppHand[k] - (count - prevCount));
-            if (this.knownOppHand[k] === 0) delete this.knownOppHand[k];
+          if (count > prevCount && CARDS[k]?.name) {
+            publicDeltaByName[CARDS[k].name] = (publicDeltaByName[CARDS[k].name] || 0) + (count - prevCount);
           }
         }
-        // Clamp total known opp hand cards to actual opp hand size
-        const totalKnown = sumCounts(this.knownOppHand);
-        if (totalKnown > curOppHandLen) {
-          this.knownOppHand = {};
+        for (const [name, delta] of Object.entries(publicDeltaByName)) {
+          const rem = delta - (logSubtractedByName[name] || 0);
+          if (rem > 0) subtractKnownByName(this.knownOppHand, name, rem);
         }
       }
+    }
+
+    // 3c. Soundness clamp: total pinned opponent hand cards can never exceed actual opp hand size
+    if (curOppHandLen === 0 || sumCounts(this.knownOppHand) > curOppHandLen) {
+      this.knownOppHand = {};
     }
 
     // 4. Inspect legal choice observations when it's our decision
@@ -612,25 +832,57 @@ export function sampleClosedOpponentDeck(oppPublic, knownOppHand, totalCards, ar
     }
   }
 
-  // Enforce every required (public + legally revealed) card is included
+  // Enforce every required (public + legally revealed) card is included.
+  // For `oppPublic`, enforce exact printing key; for `knownOppHand` (which may come from printed-name logs
+  // across alternate printings like Munkidori), satisfy by printed card name so we never inject a wrong printing!
+  for (const [k, pubN] of Object.entries(oppPublic || {})) {
+    if (!CARDS[k] || pubN <= 0) continue;
+    if ((deckList[k] || 0) < pubN) deckList[k] = pubN;
+  }
+  const reqByName = {};
   for (const [k, reqN] of Object.entries(required)) {
-    if (!CARDS[k]) continue;
-    if ((deckList[k] || 0) < reqN) {
-      deckList[k] = reqN;
+    const def = CARDS[k];
+    if (!def || reqN <= 0) continue;
+    if (def.kind === 'energy' && def.basic) {
+      if ((deckList[k] || 0) < reqN) deckList[k] = reqN;
+    } else {
+      reqByName[def.name] = (reqByName[def.name] || 0) + reqN;
+    }
+  }
+  for (const [name, needTotal] of Object.entries(reqByName)) {
+    const curTotal = printedNameCount(deckList, name);
+    if (curTotal < needTotal) {
+      const deficit = needTotal - curTotal;
+      // Prefer a printing already present in deckList or oppPublic, falling back to knownOppHand key
+      const keys = CARD_KEYS_BY_NAME.get(name) || [];
+      const targetKey = keys.find(k => (deckList[k] || 0) > 0)
+        || keys.find(k => (oppPublic?.[k] || 0) > 0)
+        || keys.find(k => (knownOppHand?.[k] || 0) > 0)
+        || keys[0];
+      if (targetKey) addCount(deckList, targetKey, deficit);
     }
   }
 
   // Enforce ACE SPEC <= 1 (never drop a required ACE SPEC)
   const aceKeys = Object.keys(deckList).filter(k => deckList[k] > 0 && CARDS[k]?.ace);
   if (aceKeys.length > 1) {
-    const reqAce = aceKeys.find(k => (required[k] || 0) > 0) || aceKeys[0];
+    const reqAce = aceKeys.find(k => (required[k] || 0) > 0 || (CARDS[k]?.name && (reqByName[CARDS[k].name] || 0) > 0)) || aceKeys[0];
     for (const k of aceKeys) {
-      if (k !== reqAce && !(required[k] > 0)) delete deckList[k];
+      if (k !== reqAce && !(required[k] > 0) && !(CARDS[k]?.name && (reqByName[CARDS[k].name] || 0) > 0)) delete deckList[k];
     }
   }
 
   // Enforce printed card name <= 4 across alternate printings (e.g. two versions of 愿增猿)
   enforcePrintedNameLimits(deckList, required);
+
+  const canRemoveOne = k => {
+    const def = CARDS[k];
+    if (!def || (deckList[k] || 0) <= (oppPublic?.[k] || 0)) return false;
+    if (def.kind === 'energy' && def.basic) {
+      return (deckList[k] || 0) > (required[k] || 0);
+    }
+    return printedNameCount(deckList, def.name) > (reqByName[def.name] || 0);
+  };
 
   // Step B: Closed-decklist count jitter (prevents assuming rigid preset counts!)
   // Randomly swap up to `jitterSlots` flexible (non-required) slots with meta staples
@@ -639,7 +891,7 @@ export function sampleClosedOpponentDeck(oppPublic, knownOppHand, totalCards, ar
   for (let step = 0; step < actualJitter; step++) {
     const basicsNow = basicPokemonCount(deckList);
     const removable = Object.keys(deckList).filter(k =>
-      (deckList[k] || 0) > (required[k] || 0)
+      canRemoveOne(k)
       && !CARDS[k]?.ace
       && !(basicsNow <= 1 && isBasicPok(CARDS[k]))
     );
@@ -667,7 +919,7 @@ export function sampleClosedOpponentDeck(oppPublic, knownOppHand, totalCards, ar
   while (total > totalCards) {
     const basicsNow = basicPokemonCount(deckList);
     const candidates = Object.keys(deckList).filter(k =>
-      (deckList[k] || 0) > (required[k] || 0)
+      canRemoveOne(k)
       && !(basicsNow <= 1 && isBasicPok(CARDS[k]))
     );
     if (!candidates.length) break;
@@ -839,13 +1091,29 @@ export function determinizeState(rawOrVisibleState, seat, {
     if (rem > 0) oppRemaining[k] = rem;
   }
 
-  // Place legally revealed opponent hand cards (e.g. from Eri) into opp.hand first
+  // Place legally revealed opponent hand cards (e.g. from Eri or public logs) into opp.hand first.
+  // Match exact printing key first, then fall back to any alternate printing sharing the same printed card name!
   const oppHandKeys = [];
   for (const k of Object.keys(knownOppHand).sort()) {
-    const want = Math.min(knownOppHand[k] || 0, oppRemaining[k] || 0, Math.max(0, targetOppHandLen - oppHandKeys.length));
-    for (let i = 0; i < want; i++) {
+    let want = Math.min(knownOppHand[k] || 0, Math.max(0, targetOppHandLen - oppHandKeys.length));
+    const exactTake = Math.min(want, oppRemaining[k] || 0);
+    for (let i = 0; i < exactTake; i++) {
       oppHandKeys.push(k);
       addCount(oppRemaining, k, -1);
+      want--;
+    }
+    if (want > 0 && CARDS[k]?.name) {
+      const altName = CARDS[k].name;
+      for (const rk of Object.keys(oppRemaining).sort()) {
+        if (want <= 0) break;
+        if (CARDS[rk]?.name !== altName) continue;
+        const altTake = Math.min(want, oppRemaining[rk] || 0);
+        for (let i = 0; i < altTake; i++) {
+          oppHandKeys.push(rk);
+          addCount(oppRemaining, rk, -1);
+          want--;
+        }
+      }
     }
   }
 
