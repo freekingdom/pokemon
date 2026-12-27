@@ -176,13 +176,13 @@ const deckSignature=list=>list&&typeof list==='object'?Object.entries(list).filt
 const PPO_SIGNATURES=new Set(PPO_DECK_IDS.map(id=>DECKS.find(d=>d.id===id)).filter(Boolean).map(d=>deckSignature(d.list)));
 const isPpoDeck=deck=>Boolean(deck&&PPO_SIGNATURES.has(deckSignature(deck.list)));
 const AI_ENGINE_OPTIONS=[
- {id:'ppo',label:'PPO 模型',tag:'限定祭典乐舞／赛富豪',desc:'使用本地训练的强化学习模型与分步选择策略。'},
  {id:'ppo-search',label:'PPO + 暗表搜索',tag:'跨回合前瞻 · 零规则',desc:'不完全信息暗表采样与跨回合搜索，不写单卡规则，每步思考约 1–3 秒。'},
+ {id:'ppo',label:'PPO 模型',tag:'限定祭典乐舞／赛富豪',desc:'使用本地训练的强化学习模型与分步选择策略。'},
  {id:'qwen',label:'千问模型',tag:'支持全部卡组',desc:'连接本地千问大模型，支持所有标准个人卡组。'},
  {id:'fallback',label:'规则策略',tag:'内置即时规则',desc:'不依赖外部模型，使用内置战术规则即时应战。'},
 ];
 const isPpoChoice=engine=>engine==='ppo'||engine==='ppo-search';
-let aiEngine='ppo';
+let aiEngine='ppo-search';
 try{const savedEngine=sessionStorage.getItem(AI_ENGINE_KEY);if(['ppo','ppo-search','qwen','fallback'].includes(savedEngine))aiEngine=savedEngine;}catch{}
 function setAIEngine(engine){if(!['ppo','ppo-search','qwen','fallback'].includes(engine))return;aiEngine=engine;try{sessionStorage.setItem(AI_ENGINE_KEY,engine);}catch{}}
 let aiHealth=null,aiHealthPending=false,aiRenderedPpoAllowAll=false,aiRenderedPpoExpanded=false;
@@ -216,7 +216,7 @@ async function checkAIStatus(refresh=false){
  finally{aiHealthPending=false;}
 }
 function aiLanding(skipStatusCheck=false){
- screen='ai';syncHistory('ai');if(isMobileViewport()&&aiEngine==='qwen')aiEngine='ppo';const valid=collection.decks.filter(d=>validateDeck(d).valid),active=roomClient.saved('ai');
+ screen='ai';syncHistory('ai');if(isMobileViewport()&&aiEngine==='qwen')aiEngine='ppo-search';const valid=collection.decks.filter(d=>validateDeck(d).valid),active=roomClient.saved('ai');
  const allowAll=ppoAllowsAllDecks(),allowExpanded=ppoSupportsExpandedCards();aiRenderedPpoAllowAll=allowAll;aiRenderedPpoExpanded=allowExpanded;
  const ppoOnly=isPpoChoice(aiEngine)&&!allowAll,eligible=ppoOnly?valid.filter(isPpoDeck):valid;
  const pickDefault=(preferred,otherIndex)=>{
