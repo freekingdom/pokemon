@@ -59,3 +59,37 @@
 @media(max-width:480px){.pending-choice-bar{align-items:flex-start;flex-wrap:wrap}.pending-choice-bar .choice-actions{width:100%}.dialog-footer .choice-actions{gap:6px}.dialog-footer .choice-actions button{padding:10px 12px;font-size:13px}}
 
 .attached-energy{margin:14px 0;padding:12px;border:1px solid #a8ecc644;border-radius:10px;background:#a8ecc60a;font-size:14px;line-height:1.7}.attached-energy b,.attached-energy span{display:block}.attached-energy b{color:var(--mint)}.attached-energy span{margin-top:4px;color:#b7c9d1;font-size:12px}.attached-energy.empty{border-color:#ff945c55}.attached-energy.empty b{color:var(--orange)}.attack-cost{display:flex;align-items:center;flex-wrap:wrap;gap:5px}.attack-cost-label{color:var(--muted);font-size:12px;margin-right:4px}
+
+/* Prominent ACE SPEC Neo Upper Energy & special energy attachment badges */
+@keyframes neoUpperPulse{
+ 0%,100%{box-shadow:0 0 8px rgba(255,59,154,.85),0 0 14px rgba(57,208,255,.45),0 1px 4px rgba(0,0,0,.8)}
+ 50%{box-shadow:0 0 12px rgba(255,95,180,1),0 0 20px rgba(96,225,255,.72),0 1px 4px rgba(0,0,0,.85)}
+}
+.energy-dot.energy-pill{width:auto!important;min-width:22px;padding:0 6px;border-radius:999px;white-space:nowrap;line-height:1;letter-spacing:.2px}
+.energy-dot.energy-ace{color:#fff!important;font-weight:800;text-shadow:0 1px 2px rgba(0,0,0,.55)}
+.energy-dot.energy-ace-active{background:linear-gradient(135deg,#ff3b9a 0%,#c83bff 52%,#39d0ff 100%)!important;border:1px solid #ffe8f6!important;animation:neoUpperPulse 2.2s ease-in-out infinite}
+.energy-dot.energy-ace-pending{background:linear-gradient(135deg,#8e1f5e,#4e2269)!important;border:1px solid #ff79c6!important;color:#ffe6f5!important;box-shadow:0 0 7px rgba(255,79,168,.55),0 1px 3px rgba(0,0,0,.75)}
+.energy-dot.energy-rainbow{background:linear-gradient(135deg,#ffb870 0%,#98f0b8 50%,#7dd2ff 100%)!important;border:1px solid #ffffffdd!important;color:#10232b!important;font-weight:800;box-shadow:0 1px 4px rgba(0,0,0,.6)}
+.energy-dot.energy-mist{background:linear-gradient(135deg,#e4f8ff,#9eddf7)!important;border:1px solid #ffffffdd!important;color:#123444!important;font-weight:800;box-shadow:0 1px 3px rgba(0,0,0,.5)}
+.bench .energy-dot.energy-pill{height:15px;padding:0 5px;font-size:9px}
+.card.scan.has-neo-upper-active .scan-image{box-shadow:0 0 0 2px #ff5ab2,0 0 15px rgba(255,59,154,.68),0 0 22px rgba(57,208,255,.35)}
+.card.scan.has-neo-upper-pending .scan-image{box-shadow:0 0 0 1.5px rgba(255,121,198,.75),0 0 9px rgba(255,79,168,.4)}
+.card.has-neo-upper-active:not(.scan){box-shadow:0 0 0 2px #ff5ab2,0 0 14px rgba(255,59,154,.65)}
+.card.has-neo-upper-pending:not(.scan){box-shadow:0 0 0 1.5px rgba(255,121,198,.7),0 0 8px rgba(255,79,168,.35)}
+.fn-ace-badge{display:inline-flex;align-items:center;margin:2px 0;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.3px;white-space:nowrap}
+.fn-ace-badge.active{background:linear-gradient(135deg,#ff3b9a,#b83bff 60%,#2dc4ff);color:#fff;border:1px solid #ffe4f4;box-shadow:0 0 10px rgba(255,59,154,.55)}
+.fn-ace-badge.pending{background:rgba(142,31,94,.42);color:#ffc4e6;border:1px solid rgba(255,121,198,.6)}
+.attached-energy-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.attached-energy .energy-chip{display:inline-flex;align-items:center;gap:6px;margin-top:0;padding:4px 8px;border-radius:9px;border:1px solid #ffffff1c;background:#10212c;color:#dbe9ee;font-size:12px;line-height:1.35}
+.attached-energy .energy-chip .energy-dot{display:inline-grid;margin-top:0;flex-shrink:0}
+.attached-energy .energy-chip>span:last-child{display:flex;flex-direction:column;margin-top:0}
+.attached-energy .energy-chip b{display:block;color:#eff7f5;font-size:12px;font-weight:700}
+.attached-energy .energy-chip small{display:block;color:#9eb7c2;font-size:11px}
+.attached-energy .energy-chip.ace.active{border-color:#ff66b8;background:linear-gradient(135deg,rgba(255,59,154,.24),rgba(57,208,255,.16));box-shadow:0 0 12px rgba(255,59,154,.26)}
+.attached-energy .energy-chip.ace.active b{color:#ffe6f5}
+.attached-energy .energy-chip.ace.active small{color:#a8f0ff;font-weight:600}
+.attached-energy .energy-chip.ace.pending{border-color:rgba(255,121,198,.55);background:rgba(142,31,94,.22)}
+.attached-energy .energy-chip.ace.pending small{color:#f5b8dd}
+.attached-energy .energy-chip.rainbow{border-color:rgba(152,240,184,.5);background:rgba(125,210,255,.1)}
+.attached-energy .energy-chip.mist{border-color:rgba(158,221,247,.5);background:rgba(158,221,247,.1)}
+@media(prefers-reduced-motion:reduce){.energy-dot.energy-ace-active{animation:none}}

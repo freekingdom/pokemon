@@ -32,7 +32,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from training.pokemon_env import ParallelPokemonEnv, PokemonEnv
-from training.rl import stage7
+from training.stage10_pool import bind_curriculum
 from training.rl.architectures import architecture_fingerprint, build_policy_network
 from training.rl.cancel_guard import GuardedSession
 from training.rl.checkpoint import atomic_json
@@ -42,8 +42,328 @@ from training.rl.network import collate
 from training.rl.stage8 import load_checkpoint_network, load_reference_compat
 
 VALUE_NET_KIND = 'stage9_standalone_value_net'
-VALUE_NET_VERSION = 1
+VALUE_NET_VERSION = 2
 VALUE_DATASET_VERSION = 1
+
+AUX_TARGET_NAMES = (
+    'next_2_own_prizes',
+    'next_2_opp_prizes',
+    'next_2_own_attacks',
+    'next_opp_active_ko',
+    'final_prize_margin',
+    'remaining_turns_norm',
+)
+AUX_TARGET_DIM = len(AUX_TARGET_NAMES)
+
+
+def sample_has_aux(sample) -> bool:
+    aux = getattr(sample, 'aux_targets', None)
+    return bool(getattr(sample, 'has_aux', False)) and aux is not None and len(aux) == AUX_TARGET_DIM
+
+
+def _attack_progress_snapshot(pkt, seat: int) -> dict:
+    """Public-zone state snapshot (visible from BOTH seats) for zero-rule effective attack detection."""
+    st = (pkt.get('observation') or {}).get('state') or {}
+    players = st.get('players') or []
+    if len(players) < 2:
+        return {}
+    own = players[seat]
+    opp = players[1 - seat]
+    own_mons = [m for m in ([own.get('active')] + list(own.get('bench') or [])) if isinstance(m, dict)]
+    opp_mons = [m for m in ([opp.get('active')] + list(opp.get('bench') or [])) if isinstance(m, dict)]
+    opp_act = opp.get('active') if isinstance(opp.get('active'), dict) else {}
+    return {
+        'own_prizes': len(own.get('prizes') or []),
+        'opp_prizes': len(opp.get('prizes') or []),
+        'opp_total_damage': sum(int(m.get('damage', 0) or 0) for m in opp_mons),
+        'own_total_damage': sum(int(m.get('damage', 0) or 0) for m in own_mons),
+        'opp_board_count': len(opp_mons),
+        'own_board_energies': sum(len(m.get('energies') or []) for m in own_mons),
+        'own_board_stage_sum': sum(len(m.get('stack') or []) for m in own_mons),
+        'own_hand_count': len(own.get('hand') or []),
+        'own_deck_count': len(own.get('deck') or []),
+        'opp_discard_len': len(opp.get('discard') or []),
+        'opp_active_status': (
+            bool(opp_act.get('poisoned')),
+            bool(opp_act.get('burned')),
+            bool(opp_act.get('asleep')),
+            bool(opp_act.get('confused')),
+            bool(opp_act.get('paralyzed')),
+            opp_act.get('attackBlockedTurn'),
+            opp_act.get('retreatBlockedTurn'),
+        ),
+    }
+
+
+def _attack_made_progress(before: dict, after: dict) -> bool:
+    if not before or not after:
+        return False
+    if after['opp_total_damage'] > before['opp_total_damage']:
+        return True
+    if after['own_prizes'] < before['own_prizes']:
+        return True
+    if after['opp_board_count'] < before['opp_board_count']:
+        return True
+    if after['own_board_energies'] > before['own_board_energies']:
+        return True
+    if after['own_board_stage_sum'] > before['own_board_stage_sum']:
+        return True
+    if after['own_total_damage'] < before['own_total_damage']:
+        return True
+    if after['own_deck_count'] < before['own_deck_count']:
+        return True
+    if after['own_hand_count'] > before['own_hand_count']:
+        return True
+    if after['opp_discard_len'] > before['opp_discard_len']:
+        return True
+    if after['opp_active_status'] != before['opp_active_status'] and any(after['opp_active_status']):
+        return True
+    return False
+
+
+class EpisodeAuxTracker:
+    """Zero-card-rule trajectory tracker extracting Stage 10 V4 strategic auxiliary targets.
+
+    Tracks only public/engine game state transitions during an episode so every recorded
+    decision state can be labeled with exact future trajectory outcomes once the episode ends:
+      0. `next_2_own_prizes`    in [0, 1]  (prizes seat took through own turn T+2) / 6
+      1. `next_2_opp_prizes`    in [0, 1]  (prizes opp took through turn T+3) / 6
+      2. `next_2_own_attacks`   in [0, 1]  fraction of seat's next <=2 attack-eligible own turns (turn>1) with an effective attack
+      3. `next_opp_active_ko`   in {0, 1}  whether seat's Active Pokemon was KO'd (incl. checkup/poison/burn/Froslass) before next own turn
+      4. `final_prize_margin`   in [-1, 1] (final_opp_prizes - final_own_prizes) / 6
+      5. `remaining_turns_norm` in [0, 1]  min(1, (final_turn - T) / 16)
+    """
+
+    def __init__(self):
+        self.step_seq = 0
+        self.first_prizes_at_turn = {}  # turn -> (p0_prizes, p1_prizes) at first observation of that turn
+        self.own_action_turns = [set(), set()]
+        self.attack_turns = [set(), set()]            # raw declared attack turns
+        self.effective_attack_turns = [set(), set()]  # attacks producing observable state progress
+        self.active_ko_events = [[], []]  # per-seat list of (step_seq, turn)
+        self._prev_active_id = [None, None]
+        self._prev_active_stack_ids = [set(), set()]
+        self._prev_ko_turn = [None, None]
+        self._prev_prizes = [6, 6]
+        self._prev_hand_counts = [0, 0]
+        self._pending_active_vanish = [None, None]  # per-seat (step_seq, turn) awaiting cross-packet KO confirm
+        self._pending_attack = None                 # (seat, turn, before_snapshot)
+        self._seen_play = False
+        self.final_turn = 1
+        self.final_prizes = [6, 6]
+
+    def observe_packet(self, pkt):
+        if not isinstance(pkt, dict):
+            return
+        st = (pkt.get('observation') or {}).get('state') or {}
+        phase = st.get('phase')
+        players = st.get('players') or []
+        if len(players) < 2:
+            return
+        turn = int(st.get('turn', 0) or 0)
+        p_counts = [len(players[0].get('prizes') or []), len(players[1].get('prizes') or [])]
+        h_counts = [len(players[0].get('hand') or []), len(players[1].get('hand') or [])]
+        self.step_seq += 1
+
+        # Resolve any pending attack effectiveness check using purely public-zone diffs
+        if self._pending_attack is not None and phase in ('play', 'finished'):
+            atk_seat, atk_turn, before_snap = self._pending_attack
+            after_snap = _attack_progress_snapshot(pkt, atk_seat)
+            if _attack_made_progress(before_snap, after_snap):
+                self.effective_attack_turns[atk_seat].add(atk_turn)
+                self._pending_attack = None
+            elif phase == 'finished' or turn > atk_turn:
+                self._pending_attack = None
+
+        if phase == 'play':
+            if turn not in self.first_prizes_at_turn:
+                self.first_prizes_at_turn[turn] = (p_counts[0], p_counts[1])
+            dec = pkt.get('decision') or {}
+            if dec.get('kind') == 'action':
+                actor = int(pkt.get('player', -1))
+                if actor in (0, 1):
+                    self.own_action_turns[actor].add(turn)
+
+        if phase in ('play', 'finished'):
+            if self._seen_play:
+                for seat in (0, 1):
+                    cur_active = players[seat].get('active')
+                    cur_active_id = cur_active.get('id') if isinstance(cur_active, dict) else None
+                    cur_stack_ids = (
+                        {c.get('id') for c in (cur_active.get('stack') or []) if isinstance(c, dict) and c.get('id')}
+                        if isinstance(cur_active, dict) else set()
+                    )
+                    cur_discard_ids = {
+                        c.get('id') for c in (players[seat].get('discard') or [])
+                        if isinstance(c, dict) and c.get('id')
+                    }
+                    opp = 1 - seat
+                    ko_turn = players[seat].get('koTurn')
+                    opp_took_prize = p_counts[opp] < self._prev_prizes[opp]
+                    ko_turn_advanced = (ko_turn is not None and int(ko_turn) == turn and ko_turn != self._prev_ko_turn[seat])
+
+                    if self._prev_active_id[seat] is not None and cur_active_id is None:
+                        # Active vanished: distinguish KO (attack / poison / burn / Freezing Shroud /
+                        # simultaneous tie / terminal KO -> former active stack cards land in discard!)
+                        # from Turo/Penny pickup (stack returns to hand, never discard!).
+                        stack_went_to_discard = bool(
+                            self._prev_active_stack_ids[seat] and (self._prev_active_stack_ids[seat] & cur_discard_ids)
+                        )
+                        if stack_went_to_discard or opp_took_prize or ko_turn_advanced:
+                            self.active_ko_events[seat].append((self.step_seq, turn))
+                            self._pending_active_vanish[seat] = None
+                        elif h_counts[seat] > self._prev_hand_counts[seat]:
+                            # Pickup to hand (e.g. Professor Turo's Scenario) -> NOT a KO
+                            self._pending_active_vanish[seat] = None
+                        else:
+                            # Cross-packet pending vanish confirmation (e.g. non-discard KO awaiting prize pick)
+                            self._pending_active_vanish[seat] = (self.step_seq, turn)
+                    elif cur_active_id is None and self._pending_active_vanish[seat] is not None:
+                        if opp_took_prize or ko_turn_advanced:
+                            self.active_ko_events[seat].append(self._pending_active_vanish[seat])
+                            self._pending_active_vanish[seat] = None
+                    elif cur_active_id is not None:
+                        self._pending_active_vanish[seat] = None
+
+                    self._prev_active_id[seat] = cur_active_id
+                    self._prev_active_stack_ids[seat] = cur_stack_ids
+                    self._prev_ko_turn[seat] = ko_turn
+            else:
+                for seat in (0, 1):
+                    cur_active = players[seat].get('active')
+                    self._prev_active_id[seat] = cur_active.get('id') if isinstance(cur_active, dict) else None
+                    self._prev_active_stack_ids[seat] = (
+                        {c.get('id') for c in (cur_active.get('stack') or []) if isinstance(c, dict) and c.get('id')}
+                        if isinstance(cur_active, dict) else set()
+                    )
+                    self._prev_ko_turn[seat] = players[seat].get('koTurn')
+                self._seen_play = True
+            self._prev_prizes = list(p_counts)
+            self._prev_hand_counts = list(h_counts)
+            self.final_turn = max(self.final_turn, turn)
+            self.final_prizes = list(p_counts)
+
+    def observe_selection(self, pkt_before, selection):
+        if not isinstance(pkt_before, dict) or not isinstance(selection, dict):
+            return
+        dec = pkt_before.get('decision') or {}
+        if dec.get('kind') != 'action':
+            return
+        aid = selection.get('actionId')
+        if not aid:
+            return
+        cand = next((c for c in (dec.get('candidates') or []) if c.get('id') == aid), None)
+        if cand is None:
+            return
+        if (cand.get('action') or {}).get('type') == 'attack':
+            seat = int(pkt_before.get('player', -1))
+            turn = int(((pkt_before.get('observation') or {}).get('state') or {}).get('turn', 0) or 0)
+            if seat in (0, 1) and turn > 0:
+                self.attack_turns[seat].add(turn)
+                self._pending_attack = (seat, turn, _attack_progress_snapshot(pkt_before, seat))
+
+    def snapshot_meta(self, pkt, seat: int) -> dict:
+        st = (pkt.get('observation') or {}).get('state') or {}
+        players = st.get('players') or []
+        own_p = len(players[seat].get('prizes') or []) if len(players) > seat else 6
+        opp_p = len(players[1 - seat].get('prizes') or []) if len(players) > (1 - seat) else 6
+        return {
+            'turn': int(st.get('turn', 1) or 1),
+            'own_prizes': own_p,
+            'opp_prizes': opp_p,
+            'step_seq': int(self.step_seq),
+        }
+
+    def _prizes_at_or_after_turn(self, target_turn: int) -> tuple[int, int]:
+        later = [t for t in self.first_prizes_at_turn if t >= target_turn]
+        if later:
+            return self.first_prizes_at_turn[min(later)]
+        return (self.final_prizes[0], self.final_prizes[1])
+
+    def compute_aux_targets(self, seat: int, meta: dict) -> tuple[float, ...]:
+        opp = 1 - seat
+        turn = int(meta['turn'])
+        own_p_now = int(meta['own_prizes'])
+        opp_p_now = int(meta['opp_prizes'])
+        step_seq = int(meta['step_seq'])
+
+        # 0. Prizes seat took across seat's next <=2 own turns (measured right after 2nd own turn ends)
+        own_turns = sorted(u for u in self.own_action_turns[seat] if u >= turn)[:2]
+        own_cutoff = (own_turns[-1] + 1) if own_turns else (turn + 3)
+        p_after_own2 = self._prizes_at_or_after_turn(own_cutoff)[seat]
+        next_2_own_prizes = max(0.0, min(1.0, (own_p_now - p_after_own2) / 6.0))
+
+        # 1. Prizes opponent took across next <=2 opp reply turns (measured right after 2nd opp turn ends)
+        opp_turns = sorted(u for u in self.own_action_turns[opp] if u > turn)[:2]
+        opp_cutoff = (opp_turns[-1] + 1) if opp_turns else (turn + 4)
+        p_after_opp2 = self._prizes_at_or_after_turn(opp_cutoff)[opp]
+        next_2_opp_prizes = max(0.0, min(1.0, (opp_p_now - p_after_opp2) / 6.0))
+
+        # 2. Effective attack continuity over seat's next <=2 attack-eligible own turns
+        #    (excludes Turn 1 where going-first player is prohibited from attacking by PTCG rules,
+        #    and requires observable attack progress so zero-impact whiffs like 0-energy Charge score 0!)
+        atk_eligible_turns = sorted(u for u in self.own_action_turns[seat] if u >= turn and u > 1)[:2]
+        if atk_eligible_turns:
+            atk_hits = sum(1 for u in atk_eligible_turns if u in self.effective_attack_turns[seat])
+            next_2_own_attacks = float(atk_hits) / float(len(atk_eligible_turns))
+        else:
+            next_2_own_attacks = 0.0
+
+        # 3. Immediate upcoming Active KO during opponent's next reply cycle
+        next_own_after = [u for u in sorted(self.own_action_turns[seat]) if u > turn]
+        if turn in self.own_action_turns[seat]:
+            # State recorded during seat's own turn T: check KOs up to end of opp's reply turn (before next own turn)
+            ko_cutoff_turn = (next_own_after[0] - 1) if next_own_after else (turn + 1)
+        else:
+            # State recorded during opp's turn (e.g. post-KO promotion): check KOs through opp's reply to our upcoming turn
+            if len(next_own_after) >= 2:
+                ko_cutoff_turn = next_own_after[1] - 1
+            elif len(next_own_after) == 1:
+                ko_cutoff_turn = next_own_after[0] + 1
+            else:
+                ko_cutoff_turn = turn + 1
+        got_active_ko = any(
+            ev_step > step_seq and ev_turn <= ko_cutoff_turn
+            for ev_step, ev_turn in self.active_ko_events[seat]
+        )
+        next_opp_active_ko = 1.0 if got_active_ko else 0.0
+
+        # 4. Final prize margin in [-1, +1]
+        final_prize_margin = max(-1.0, min(1.0, (self.final_prizes[opp] - self.final_prizes[seat]) / 6.0))
+
+        # 5. Normalized remaining turns in [0, 1]
+        remaining_turns_norm = max(0.0, min(1.0, (self.final_turn - turn) / 16.0))
+
+        return (
+            float(next_2_own_prizes),
+            float(next_2_opp_prizes),
+            float(next_2_own_attacks),
+            float(next_opp_active_ko),
+            float(final_prize_margin),
+            float(remaining_turns_norm),
+        )
+
+
+def compute_aux_loss(aux_logits: torch.Tensor, aux_targets: torch.Tensor, aux_mask: torch.Tensor):
+    """Compute masked multi-task auxiliary loss across the 6 strategic heads.
+
+    Heads 0, 1, 2, 3, 5 use BCE-with-logits on [0, 1] targets; head 4 (`final_prize_margin`)
+    uses SmoothL1 on `tanh(logit)` vs [-1, +1]. Returns `(loss_tensor, valid_count)`.
+    """
+    valid = aux_mask.to(dtype=torch.bool)
+    n_valid = int(valid.sum().item())
+    if n_valid == 0:
+        return aux_logits.new_zeros(()), 0
+    logits_v = aux_logits[valid]
+    targets_v = aux_targets[valid]
+    per_head = []
+    for col in range(AUX_TARGET_DIM):
+        if col == 4:
+            l_col = F.smooth_l1_loss(torch.tanh(logits_v[:, col]), targets_v[:, col], reduction='mean')
+        else:
+            l_col = F.binary_cross_entropy_with_logits(logits_v[:, col], targets_v[:, col], reduction='mean')
+        per_head.append(l_col)
+    return torch.stack(per_head).mean(), n_valid
 
 
 class StandaloneValueNet(nn.Module):
@@ -52,13 +372,18 @@ class StandaloneValueNet(nn.Module):
     Reuses `EntityAttentionPolicy`'s card/board/bag/history attention encoder while skipping
     the candidate cross-attention & actor head (2x faster leaf evaluation), feeding the pooled
     state representation into a dedicated 2-layer MLP head with LayerNorm + Dropout.
+
+    When `aux_dim > 0` (Stage 10 ValueNet V4), attaches a training-only multi-task auxiliary
+    MLP head on the shared pooled state representation. Inference (`predict_value` /
+    `predict_win_prob`) NEVER runs `aux_mlp`, preserving zero-overhead leaf evaluation!
     """
 
-    def __init__(self, backbone, hidden_dim: int, dropout: float = 0.15):
+    def __init__(self, backbone, hidden_dim: int, dropout: float = 0.15, aux_dim: int = 0):
         super().__init__()
         self.backbone = backbone
         self.hidden_dim = int(hidden_dim)
         self.dropout = float(dropout)
+        self.aux_dim = int(aux_dim)
         mid = max(64, self.hidden_dim // 2)
         self.value_mlp = nn.Sequential(
             nn.LayerNorm(self.hidden_dim),
@@ -70,6 +395,23 @@ class StandaloneValueNet(nn.Module):
             nn.Dropout(self.dropout),
             nn.Linear(mid, 1),
         )
+        if self.aux_dim > 0:
+            self.aux_mlp = nn.Sequential(
+                nn.LayerNorm(self.hidden_dim),
+                nn.Linear(self.hidden_dim, mid),
+                nn.SiLU(),
+                nn.Dropout(self.dropout),
+                nn.Linear(mid, self.aux_dim),
+            )
+        else:
+            self.aux_mlp = None
+
+    def freeze_unused_and_count(self):
+        """Exclude policy-only layers from training and checkpoint parameter counts."""
+        for name, param in self.backbone.named_parameters():
+            if name.startswith(('cand_proj.', 'cand_cross.', 'actor.', 'mode_embedding.', 'critic.')):
+                param.requires_grad_(False)
+        return sum(p.numel() for p in self.parameters() if p.requires_grad)
 
     def encode_state(self, batch):
         b = self.backbone
@@ -86,6 +428,12 @@ class StandaloneValueNet(nn.Module):
     def forward_logit(self, batch):
         state = self.encode_state(batch)
         return self.value_mlp(state).squeeze(-1)
+
+    def forward_with_aux(self, batch):
+        state = self.encode_state(batch)
+        logit = self.value_mlp(state).squeeze(-1)
+        aux = self.aux_mlp(state) if self.aux_mlp is not None else None
+        return logit, aux
 
     def forward(self, batch):
         return self.forward_logit(batch)
@@ -114,7 +462,10 @@ def load_value_network(path, encoder, device):
         if ck.get('architectureFingerprint') != architecture_fingerprint(v_cfg.get('architecture', 'mlp')):
             raise ValueError('ValueNet checkpoint architectureFingerprint mismatch')
         backbone = build_policy_network(encoder, v_cfg).to(device)
-        net = StandaloneValueNet(backbone, hidden_dim=int(v_cfg['hidden']), dropout=float(ck.get('dropout', 0.15))).to(device)
+        aux_dim = int(ck.get('auxDim', 0) or 0)
+        net = StandaloneValueNet(
+            backbone, hidden_dim=int(v_cfg['hidden']), dropout=float(ck.get('dropout', 0.15)), aux_dim=aux_dim,
+        ).to(device)
         net.load_state_dict(ck['model'], strict=True)
         net.eval()
         for p in net.parameters():
@@ -140,6 +491,8 @@ class ValueSample:
     turn: int
     phase_bucket: str   # 'early' (<=3), 'mid' (4..8), 'late' (>=9)
     exploratory: bool
+    aux_targets: tuple = None  # optional 6-tuple of Stage 10 strategic auxiliary targets
+    has_aux: bool = False
 
 
 def _phase_bucket(turn: int) -> str:
@@ -261,12 +614,15 @@ def collect_value_episodes(
         next_spec += 1
         env_decks = [_resolve_deck(curriculum, d) for d in spec['decks']]
         pkt = env.reset(seed=spec['seed'], decks=env_decks, first=spec['first'], env_id=env_id)
+        aux_tracker = EpisodeAuxTracker()
+        aux_tracker.observe_packet(pkt)
         return {
             'spec': spec,
             'packet': pkt,
             'sessions': [GuardedSession(encoder, session_cfg), GuardedSession(encoder, session_cfg)],
             'seatModels': ['primary', spec['oppKind']],
-            'rawStates': [[], []],  # per-seat list of (encoded, turn)
+            'rawStates': [[], []],  # per-seat list of (encoded, meta_dict)
+            'auxTracker': aux_tracker,
         }
 
     slots = {}
@@ -286,12 +642,14 @@ def collect_value_episodes(
             sess = slot['sessions'][seat]
             forced = sess.forced_request(pkt)
             if forced is not None:
+                slot['auxTracker'].observe_selection(pkt, forced)
                 forced_steps.append((env_id, forced, None))
                 continue
             enc, fb = sess.prepare(pkt)
             if fb['stop']:
                 after = env.truncate('policy_loop', env_id=env_id)
                 slot['packet'] = after
+                slot['auxTracker'].observe_packet(after)
                 for s in slot['sessions']:
                     s.result(after)
                 continue
@@ -301,11 +659,11 @@ def collect_value_episodes(
             if st['phase'] == 'play':
                 dkind = pkt['decision']['kind']
                 if dkind == 'action':
-                    slot['rawStates'][seat].append((enc, int(st['turn'])))
+                    slot['rawStates'][seat].append((enc, slot['auxTracker'].snapshot_meta(pkt, seat)))
                 elif dkind == 'choice':
                     opts = (pkt['decision'].get('choice') or {}).get('options') or []
                     if not any((o.get('card') or {}).get('hidden') for o in opts) and rng.random() < 0.30:
-                        slot['rawStates'][seat].append((enc, int(st['turn'])))
+                        slot['rawStates'][seat].append((enc, slot['auxTracker'].snapshot_meta(pkt, seat)))
             model_name = slot['seatModels'][seat]
             by_model[model_name].append((env_id, seat, enc))
 
@@ -342,6 +700,7 @@ def collect_value_episodes(
                 if sel is None:
                     slot['packet'], _ = sess.finish_step(pkt, ctrl, tok, None, pkt, tr)
                 else:
+                    slot['auxTracker'].observe_selection(pkt, sel)
                     forced_steps.append((env_id, sel, (seat, pkt, ctrl, tok, tr)))
 
         if forced_steps:
@@ -361,6 +720,7 @@ def collect_value_episodes(
                     slot['packet'] = after
                     for s in slot['sessions']:
                         s.result(after)
+                slot['auxTracker'].observe_packet(slot['packet'])
 
         for env_id, slot in list(slots.items()):
             pkt = slot['packet']
@@ -370,6 +730,7 @@ def collect_value_episodes(
             ep_samples = []
             if pkt.get('terminated'):
                 winner = pkt['info'].get('winner')
+                aux_tracker = slot['auxTracker']
                 for seat in (0, 1):
                     if winner == 'tie' or winner is None:
                         y = 0.5
@@ -382,11 +743,13 @@ def collect_value_episodes(
                             episode_index=spec['index'],
                             deck_id=spec['decks'][seat],
                             opponent_deck_id=spec['decks'][1 - seat],
-                            turn=turn,
-                            phase_bucket=_phase_bucket(turn),
+                            turn=int(meta['turn']),
+                            phase_bucket=_phase_bucket(int(meta['turn'])),
                             exploratory=bool(spec['exploratory']),
+                            aux_targets=aux_tracker.compute_aux_targets(seat, meta),
+                            has_aux=True,
                         )
-                        for enc_obs, turn in slot['rawStates'][seat]
+                        for enc_obs, meta in slot['rawStates'][seat]
                     ]
                     ep_samples.extend(_stratified_subsample(seat_records, max(1, samples_per_game // 2), rng))
 
@@ -519,11 +882,36 @@ def evaluate_value_net(net: StandaloneValueNet, samples: list[ValueSample], *, b
     net.eval()
     all_p = []
     all_y = []
+    aux_loss_sum = 0.0
+    aux_valid_n = 0
+    aux_preds_list = []
+    aux_targets_list = []
     try:
         for start in range(0, len(samples), batch_size):
             chunk = samples[start:start + batch_size]
             batch = collate([s.encoded for s in chunk], device)
-            probs = torch.sigmoid(net.forward_logit(batch)).cpu().numpy()
+            if net.aux_mlp is not None:
+                logits, aux_logits = net.forward_with_aux(batch)
+                probs = torch.sigmoid(logits).cpu().numpy()
+                mask_flags = [sample_has_aux(s) for s in chunk]
+                if any(mask_flags):
+                    aux_t = torch.tensor(
+                        [s.aux_targets if ok else (0.0,) * AUX_TARGET_DIM for s, ok in zip(chunk, mask_flags)],
+                        dtype=torch.float32, device=device,
+                    )
+                    aux_m = torch.tensor(mask_flags, dtype=torch.bool, device=device)
+                    aloss, n_val = compute_aux_loss(aux_logits, aux_t, aux_m)
+                    aux_loss_sum += float(aloss.detach()) * n_val
+                    aux_valid_n += n_val
+                    pred_v = aux_logits[aux_m].detach().cpu().numpy()
+                    # Convert raw logits to natural scales for diagnostic MAE/acc reporting
+                    pred_nat = np.empty_like(pred_v)
+                    for col in range(AUX_TARGET_DIM):
+                        pred_nat[:, col] = np.tanh(pred_v[:, col]) if col == 4 else (1.0 / (1.0 + np.exp(-np.clip(pred_v[:, col], -30.0, 30.0))))
+                    aux_preds_list.append(pred_nat)
+                    aux_targets_list.append(aux_t[aux_m].detach().cpu().numpy())
+            else:
+                probs = torch.sigmoid(net.forward_logit(batch)).cpu().numpy()
             all_p.append(probs)
             all_y.extend([s.target_prob for s in chunk])
     finally:
@@ -532,6 +920,21 @@ def evaluate_value_net(net: StandaloneValueNet, samples: list[ValueSample], *, b
     probs_np = np.concatenate(all_p, axis=0)
     y_np = np.asarray(all_y, dtype=np.float64)
     summary = _compute_metrics_from_arrays(probs_np, y_np)
+    if aux_valid_n > 0:
+        summary['aux_samples'] = int(aux_valid_n)
+        summary['aux_loss'] = float(aux_loss_sum / aux_valid_n)
+        ap = np.concatenate(aux_preds_list, axis=0)
+        at = np.concatenate(aux_targets_list, axis=0)
+        per_head = {}
+        for col, hname in enumerate(AUX_TARGET_NAMES):
+            mae = float(np.mean(np.abs(ap[:, col] - at[:, col])))
+            info_h = {'mae': round(mae, 4)}
+            if hname == 'next_opp_active_ko':
+                info_h['acc'] = round(float(np.mean((ap[:, col] >= 0.5) == (at[:, col] >= 0.5))), 4)
+            elif np.std(ap[:, col]) > 1e-6 and np.std(at[:, col]) > 1e-6:
+                info_h['corr'] = round(float(np.corrcoef(ap[:, col], at[:, col])[0, 1]), 4)
+            per_head[hname] = info_h
+        summary['auxHeads'] = per_head
 
     if detailed:
         by_phase = {}
@@ -564,6 +967,7 @@ def train_value_net(
     lr: float = 3e-4,
     lr_end: float = 3e-5,
     backbone_lr_mult: float = 0.25,
+    aux_weight: float = 0.0,
     weight_decay: float = 1e-2,
     max_grad_norm: float = 1.0,
     device: str = 'cpu',
@@ -571,6 +975,8 @@ def train_value_net(
     on_epoch=None,
 ):
     head_params = [p for p in net.value_mlp.parameters() if p.requires_grad]
+    if net.aux_mlp is not None:
+        head_params.extend(p for p in net.aux_mlp.parameters() if p.requires_grad)
     backbone_params = [p for p in net.backbone.parameters() if p.requires_grad]
     optimizer = torch.optim.AdamW([
         {'params': head_params, 'lr': lr, 'weight_decay': weight_decay},
@@ -583,6 +989,7 @@ def train_value_net(
     best_state = None
     history = []
     t0 = time.monotonic()
+    use_aux = (net.aux_mlp is not None) and (float(aux_weight) > 0.0)
 
     for epoch in range(1, epochs + 1):
         net.train()
@@ -590,6 +997,8 @@ def train_value_net(
         gen.manual_seed(int(seed) + epoch * 9973)
         order = torch.randperm(len(train_samples), generator=gen).tolist()
         loss_sum = 0.0
+        aux_loss_sum = 0.0
+        aux_n_sum = 0
         total_n = 0
         grad_sum = 0.0
         n_batches = 0
@@ -605,17 +1014,35 @@ def train_value_net(
             chunk = [train_samples[i] for i in order[offset:offset + batch_size]]
             batch = collate([s.encoded for s in chunk], device)
             target = torch.tensor([s.target_prob for s in chunk], dtype=torch.float32, device=device)
-            logits = net.forward_logit(batch)
-            loss = F.binary_cross_entropy_with_logits(logits, target)
+            if use_aux:
+                logits, aux_logits = net.forward_with_aux(batch)
+                bce_loss = F.binary_cross_entropy_with_logits(logits, target)
+                mask_flags = [sample_has_aux(s) for s in chunk]
+                if any(mask_flags):
+                    aux_t = torch.tensor(
+                        [s.aux_targets if ok else (0.0,) * AUX_TARGET_DIM for s, ok in zip(chunk, mask_flags)],
+                        dtype=torch.float32, device=device,
+                    )
+                    aux_m = torch.tensor(mask_flags, dtype=torch.bool, device=device)
+                    aux_loss, n_aux = compute_aux_loss(aux_logits, aux_t, aux_m)
+                    loss = bce_loss + float(aux_weight) * aux_loss
+                    aux_loss_sum += float(aux_loss.detach()) * n_aux
+                    aux_n_sum += n_aux
+                else:
+                    loss = bce_loss
+            else:
+                logits = net.forward_logit(batch)
+                bce_loss = F.binary_cross_entropy_with_logits(logits, target)
+                loss = bce_loss
             if not bool(torch.isfinite(loss)):
-                raise FloatingPointError('Non-finite ValueNet BCE loss')
+                raise FloatingPointError('Non-finite ValueNet loss')
             optimizer.zero_grad(set_to_none=True)
             loss.backward()
             gnorm = float(torch.nn.utils.clip_grad_norm_(net.parameters(), max_grad_norm, error_if_nonfinite=True))
             optimizer.step()
 
             n = len(chunk)
-            loss_sum += float(loss.detach()) * n
+            loss_sum += float(bce_loss.detach()) * n
             total_n += n
             grad_sum += gnorm
             n_batches += 1
@@ -626,15 +1053,19 @@ def train_value_net(
         if is_best:
             best_loss = val_loss
             best_state = {k: v.detach().cpu().clone() for k, v in net.state_dict().items()}
+        train_row = {
+            'samples': total_n,
+            'log_loss': loss_sum / max(1, total_n),
+            'grad_norm': grad_sum / max(1, n_batches),
+        }
+        if aux_n_sum > 0:
+            train_row['aux_samples'] = aux_n_sum
+            train_row['aux_loss'] = aux_loss_sum / aux_n_sum
         row = {
             'epoch': epoch,
             'lr': cur_lr,
             'elapsedSeconds': round(time.monotonic() - t0, 2),
-            'train': {
-                'samples': total_n,
-                'log_loss': loss_sum / max(1, total_n),
-                'grad_norm': grad_sum / max(1, n_batches),
-            },
+            'train': train_row,
             'val': val_metrics,
             'isBest': is_best,
         }
@@ -739,6 +1170,8 @@ def main():
     parser.add_argument('--lr', type=float, default=3e-4)
     parser.add_argument('--lr-end', type=float, default=3e-5)
     parser.add_argument('--backbone-lr-mult', type=float, default=0.25)
+    parser.add_argument('--aux-weight', type=float, default=0.0,
+                        help='Stage 10 ValueNet V4 multi-task auxiliary head loss weight (0 disables aux head; e.g. 0.25 enables V4)')
     parser.add_argument('--weight-decay', type=float, default=1e-2)
     parser.add_argument('--dropout', type=float, default=0.15)
     parser.add_argument('--load-dataset', default=None, help='Reuse an existing dataset.pt without re-collecting')
@@ -786,8 +1219,7 @@ def main():
         with env_cls(size=env_size, max_steps=cfg['max_steps'], max_turns=cfg['max_turns']) as env:
             catalog = env.catalog()
             encoder = Encoder(catalog)
-            stage7.bind_plan(cfg, catalog)
-            curriculum = stage7.Curriculum(cfg, catalog)
+            curriculum = bind_curriculum(cfg, catalog)
             primary_model, _ = load_checkpoint_network(policy_path, encoder, device)
             models_by_name = {'primary': primary_model}
             ref_path = Path(cfg['stage7']['reference'])
@@ -836,8 +1268,7 @@ def main():
     with env_cls(size=env_size, max_steps=cfg['max_steps'], max_turns=cfg['max_turns']) as env:
         catalog = env.catalog()
         encoder = Encoder(catalog)
-        stage7.bind_plan(cfg, catalog)
-        curriculum = stage7.Curriculum(cfg, catalog)
+        curriculum = bind_curriculum(cfg, catalog)
 
         extra_val_sets = []
         merged_sources = []
@@ -978,6 +1409,8 @@ def main():
                         episode_index=int(s.episode_index) + offset_id,
                         deck_id=s.deck_id, opponent_deck_id=s.opponent_deck_id,
                         turn=s.turn, phase_bucket=s.phase_bucket, exploratory=s.exploratory,
+                        aux_targets=getattr(s, 'aux_targets', None),
+                        has_aux=sample_has_aux(s),
                     )
                     for s in dedup_m_tr
                 ]
@@ -1003,6 +1436,8 @@ def main():
             }
 
     # Construct StandaloneValueNet (warm-started from previous ValueNet OR policy backbone unless --from-scratch)
+    aux_weight = max(0.0, float(args.aux_weight))
+    aux_dim = AUX_TARGET_DIM if aux_weight > 0.0 else 0
     backbone = build_policy_network(encoder, cfg).to(device)
     if args.warm_start_value:
         v_ck = torch.load(Path(args.warm_start_value).expanduser().resolve(), map_location=device, weights_only=False)
@@ -1010,23 +1445,35 @@ def main():
             raise ValueError(f'--warm-start-value must be a {VALUE_NET_KIND} checkpoint')
         if v_ck.get('encoder') != encoder.metadata:
             raise ValueError('--warm-start-value encoder metadata mismatch')
-        net = StandaloneValueNet(backbone, hidden_dim=int(cfg['hidden']), dropout=args.dropout).to(device)
-        net.load_state_dict(v_ck['model'], strict=True)
+        net = StandaloneValueNet(backbone, hidden_dim=int(cfg['hidden']), dropout=args.dropout, aux_dim=aux_dim).to(device)
+        prev_aux_dim = int(v_ck.get('auxDim', 0) or 0)
+        if prev_aux_dim == aux_dim:
+            net.load_state_dict(v_ck['model'], strict=True)
+        else:
+            missing, unexpected = net.load_state_dict(v_ck['model'], strict=False)
+            bad_missing = [k for k in missing if not k.startswith('aux_mlp.')]
+            bad_unexpected = [k for k in unexpected if not k.startswith('aux_mlp.')]
+            if bad_missing or bad_unexpected:
+                raise ValueError(
+                    f'--warm-start-value key mismatch outside aux_mlp: missing={bad_missing}, unexpected={bad_unexpected}'
+                )
     else:
         if not args.from_scratch:
             p_ck = torch.load(policy_path, map_location=device, weights_only=False)
             backbone.load_state_dict(p_ck['model'], strict=True)
-        net = StandaloneValueNet(backbone, hidden_dim=int(cfg['hidden']), dropout=args.dropout).to(device)
-    # Only count actually trained backbone+head params (exclude unused actor/cand modules from grad!)
-    for name, param in net.backbone.named_parameters():
-        if name.startswith(('cand_proj.', 'cand_cross.', 'actor.', 'mode_embedding.', 'critic.')):
-            param.requires_grad_(False)
-    trainable_params = sum(p.numel() for p in net.parameters() if p.requires_grad)
+        net = StandaloneValueNet(backbone, hidden_dim=int(cfg['hidden']), dropout=args.dropout, aux_dim=aux_dim).to(device)
+    trainable_params = net.freeze_unused_and_count()
+    train_aux_count = sum(1 for s in train_samples if sample_has_aux(s))
+    val_aux_count = sum(1 for s in val_samples if sample_has_aux(s))
 
     print(json.dumps({
         'mode': 'stage9_value_training',
         'trainableParams': trainable_params,
         'warmStart': not args.from_scratch,
+        'auxDim': aux_dim,
+        'auxWeight': aux_weight,
+        'trainAuxSamples': train_aux_count,
+        'valAuxSamples': val_aux_count,
         'epochs': args.epochs,
         'dataset': ds_stats,
     }), flush=True)
@@ -1042,6 +1489,7 @@ def main():
         epochs=args.epochs, batch_size=args.batch_size,
         lr=args.lr, lr_end=args.lr_end,
         backbone_lr_mult=args.backbone_lr_mult,
+        aux_weight=aux_weight,
         weight_decay=args.weight_decay,
         device=device, seed=args.seed,
         on_epoch=_on_epoch,
@@ -1064,6 +1512,9 @@ def main():
         'encoder': encoder.metadata,
         'architectureFingerprint': arch_fp,
         'dropout': args.dropout,
+        'auxDim': aux_dim,
+        'auxTargets': list(AUX_TARGET_NAMES) if aux_dim > 0 else [],
+        'auxWeight': aux_weight,
         'policyCheckpoint': str(policy_path),
         'policySha256': policy_sha,
         'trainableParams': trainable_params,
@@ -1080,6 +1531,11 @@ def main():
         'trainableParams': trainable_params,
         'warmStart': not args.from_scratch,
         'warmStartValue': str(Path(args.warm_start_value).expanduser().resolve()) if args.warm_start_value else None,
+        'auxDim': aux_dim,
+        'auxTargets': list(AUX_TARGET_NAMES) if aux_dim > 0 else [],
+        'auxWeight': aux_weight,
+        'trainAuxSamples': train_aux_count,
+        'valAuxSamples': val_aux_count,
         'dataset': ds_stats,
         'valDetailed': detailed_val,
         'extraValMetrics': extra_val_metrics,
@@ -1089,7 +1545,9 @@ def main():
         'output': str(out_dir),
         'bestCheckpoint': str(out_dir / 'best.pt'),
         'trainableParams': trainable_params,
-        'valSummary': {k: detailed_val.get(k) for k in ('samples', 'log_loss', 'brier', 'mse_v', 'sign_acc', 'corr', 'ece')},
+        'auxDim': aux_dim,
+        'auxWeight': aux_weight,
+        'valSummary': {k: detailed_val.get(k) for k in ('samples', 'log_loss', 'brier', 'mse_v', 'sign_acc', 'corr', 'ece', 'aux_loss', 'auxHeads') if k in detailed_val},
         'byPhase': detailed_val.get('byPhase'),
         'extraValMetrics': extra_val_metrics,
     }, ensure_ascii=False), flush=True)

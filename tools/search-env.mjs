@@ -299,6 +299,28 @@ export class SearchSlot {
     }
   }
 
+  // Public coin outcomes are locked only until the observed choice is reached.
+  // Game.random commits the action. Preserve that side effect and advance the
+  // simulation RNG normally, without using the live game's random state.
+  replayFlips(flips) {
+    if (!Array.isArray(flips) || flips.some(x => typeof x !== 'boolean')) {
+      throw new RuleError('Invalid public coin results');
+    }
+    const game = this.#game;
+    const random = game.random;
+    let used = 0;
+    if (flips.length) {
+      game.random = function () {
+        const draw = random.call(this);
+        return used < flips.length ? (flips[used++] ? 0.25 : 0.75) : draw;
+      };
+    }
+    return () => {
+      if (flips.length) delete game.random;
+      if (used !== flips.length) throw new RuleError('Public coin results did not match choice replay');
+    };
+  }
+
   clone(rngSeed = null) {
     if (this.hasPending()) {
       throw new RuleError('Cannot clone a SearchSlot mid-choice; clone at root action nodes');
@@ -362,6 +384,43 @@ export class SearchSlot {
     }
   }
 
+  async applyOpponentTurnBoardChoice(seat, mode, monIds) {
+    if (this.#locked) throw new RuleError('Slot operation already in progress');
+    if (this.hasPending()) throw new RuleError('Cannot apply opponent-turn board choice on a slot with pending choice');
+    this.#locked = true;
+    try {
+      const g = this.#game;
+      if (this.#truncated || g.s.phase !== 'play') {
+        throw new RuleError('Simulated episode is not in play phase');
+      }
+      const p = g.p(seat);
+      if (!Array.isArray(monIds) || !monIds.length || new Set(monIds).size !== monIds.length) {
+        throw new RuleError('Invalid monIds for opponent-turn board choice');
+      }
+      if (mode === 'bench_discard') {
+        for (const monId of monIds) {
+          const idx = p.bench.findIndex(m => m.id === monId);
+          if (idx < 0) throw new RuleError(`Bench Pokemon ${monId} not found`);
+          const [m] = p.bench.splice(idx, 1);
+          p.discard.push(...m.stack, ...m.energies, ...(m.tool ? [m.tool] : []));
+        }
+      } else if (mode === 'bench_switch') {
+        if (monIds.length !== 1) throw new RuleError('bench_switch requires exactly 1 monId');
+        if (!p.active) throw new RuleError('Player has no active Pokemon to switch');
+        if (!p.bench.some(m => m.id === monIds[0])) throw new RuleError(`Bench Pokemon ${monIds[0]} not found`);
+        g.switchTo(p, monIds[0]);
+      } else {
+        throw new RuleError(`Unknown opponent-turn board choice mode: ${mode}`);
+      }
+      this.#index++;
+      this.#steps++;
+      this.#decision = null;
+      return this.observe();
+    } finally {
+      this.#locked = false;
+    }
+  }
+
   async close() {
     this.#ending = true;
     await this.#interrupt();
@@ -411,6 +470,9 @@ function resolveSemanticChoiceSelection(packet, sem) {
     }
     if (!found && sig.label !== undefined) {
       found = options.find(o => !used.has(o.id) && o.label === sig.label);
+    }
+    if (!found && sig.value !== undefined) {
+      found = options.find(o => !used.has(o.id) && o.value === sig.value);
     }
     if (!found) return null;
     used.add(found.id);
@@ -474,12 +536,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       return {activeTrackers: trackers.size};
     }
     if (command === 'determinize') {
-      const {slotId, visibleState, knownDeckTop = null, belief = null, trackerId = null, seat, seed = 1, jitterSlots = 4, posteriorTemp = 1.0} = req;
+      const {slotId, visibleState, knownDeckTop = null, belief = null, trackerId = null, minOwnDeckCounts = null, seat, seed = 1, jitterSlots = 4, posteriorTemp = 1.0} = req;
       const old = slots.get(slotId);
       if (old) await old.close();
       const resolvedBelief = trackerId ? trackers.get(trackerId) : belief;
       const det = determinizeState(visibleState, seat, {
-        seed, knownDeckTop, belief: resolvedBelief, archetypeCatalog, jitterSlots, posteriorTemp,
+        seed, knownDeckTop, belief: resolvedBelief, minOwnDeckCounts, archetypeCatalog, jitterSlots, posteriorTemp,
       });
       const slot = new SearchSlot(det.game, seed, defaultLimits);
       slots.set(slotId, slot);
@@ -495,6 +557,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
           seed: item.seed ?? 1,
           knownDeckTop: item.knownDeckTop ?? null,
           belief: resolvedBelief,
+          minOwnDeckCounts: item.minOwnDeckCounts ?? null,
           archetypeCatalog,
           jitterSlots: item.jitterSlots ?? 4,
           posteriorTemp: item.posteriorTemp ?? 1.0,
@@ -569,6 +632,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
             out.push({slotId: item.toSlotId, error: {message: 'Root action not legal during choice replay'}});
             continue;
           }
+          const finishReplay = copy.replayFlips(item.revealedFlips ?? []);
           curPkt = await copy.step({decisionId: curPkt.decision.id, actionId: cand.id});
           // 2. Replay prior choice prefix within the same transaction
           let replayOk = true;
@@ -580,6 +644,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
             }
             curPkt = await copy.step(sel);
           }
+          finishReplay();
           if (!replayOk || curPkt.decision?.kind !== 'choice'
               || (item.currentChoiceTitle && curPkt.decision.choice?.title !== item.currentChoiceTitle)) {
             out.push({slotId: item.toSlotId, error: {message: 'Choice replay diverged from expected menu'}});
@@ -613,6 +678,27 @@ if (import.meta.url === `file://${process.argv[1]}`) {
           const copy = src.clone(item.rngSeed ?? null);
           slots.set(item.toSlotId, copy);
           const after = await copy.promoteAndAdvance(item.seat, item.monId, item.advanceMode || 'none');
+          out.push({slotId: item.toSlotId, transition: after});
+        } catch (error) {
+          out.push({slotId: item.toSlotId, error: {message: error.message}});
+        }
+      }
+      return out;
+    }
+    if (command === 'clone_and_opp_board_many') {
+      const out = [];
+      for (const item of req.items || []) {
+        const src = slots.get(item.fromSlotId);
+        if (!src) {
+          out.push({slotId: item.toSlotId, error: {message: `Unknown fromSlotId: ${item.fromSlotId}`}});
+          continue;
+        }
+        const old = slots.get(item.toSlotId);
+        if (old) await old.close();
+        try {
+          const copy = src.clone(item.rngSeed ?? null);
+          slots.set(item.toSlotId, copy);
+          const after = await copy.applyOpponentTurnBoardChoice(item.seat, item.mode, item.monIds || []);
           out.push({slotId: item.toSlotId, transition: after});
         } catch (error) {
           out.push({slotId: item.toSlotId, error: {message: error.message}});

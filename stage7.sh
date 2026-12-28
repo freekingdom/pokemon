@@ -336,6 +336,22 @@ case "$mode" in
     echo "=== Stage 9.1 零训练成本暗表 Gumbel 搜索对照评测 ($s9_ckpt -> $s9_out) ==="
     "$PY" -m training.stage9_search_eval --checkpoint "$s9_ckpt" --config "$STAGE8_CFG" \
       --device "$DEVICE" --envs "$ENVS" --output "$s9_out" "$@" ;;
+  stage10-migrate)
+    preflight
+    "$PY" -m training.stage10_migrate "$@" ;;
+  stage10-exit)
+    # Reuse the ExIt optimizer defaults, but isolate results from the teacher.
+    export STAGE9_EXIT_INIT="${CKPT:-$PWD/../stage9-exit-r2/best.pt}"
+    export STAGE9_EXIT_VALUE="${STAGE10_VALUE:-$PWD/../stage9-value-v3/best.pt}"
+    export STAGE9_EXIT_CONFIG="${STAGE10_CFG:-training/configs/stage7-rlhf.json}"
+    export STAGE9_EXIT_DIR="${STAGE10_EXIT_DIR:-$PWD/../stage10-exit-$(date +%Y%m%d-%H%M%S)}"
+    [[ -f "$STAGE9_EXIT_VALUE" ]] || { echo "找不到 Stage 10 估值权重 $STAGE9_EXIT_VALUE" >&2; exit 1; }
+    pool_args=(--both-sides-search --choice-scope "${STAGE10_CHOICE_SCOPE:-board_hand_deck}"
+               --turn-horizon "${STAGE10_HORIZON:-2}" --max-sim-steps "${STAGE10_MAX_SIM_STEPS:-64}")
+    if [[ -n "${STAGE10_DECKS:-}" && "$STAGE10_DECKS" != all19 ]]; then
+      pool_args+=(--decks "$STAGE10_DECKS" --restrict-both-sides)
+    fi
+    exec bash "$PWD/stage7.sh" stage9-exit "${pool_args[@]}" "$@" ;;
   stage9-exit)
     preflight
     s9e_init="${STAGE9_EXIT_INIT:-$PWD/../stage7-bc-nudge-r2/best.pt}"
@@ -366,6 +382,61 @@ case "$mode" in
       --flipped-weight 2.5 --flipped-one-hot-blend 0.25 --anchor-kl-coef 0.10 --select-by flipped \
       --epochs "$s9e_epochs" --lr 4e-5 \
       --output "$s9e_out" "$@" ;;
+  stage10-duel)
+    export STAGE10_EVAL_DIR="${STAGE10_EVAL_DIR:-$PWD/../stage10-duel-$(date +%Y%m%d-%H%M%S)}"
+    exec bash "$PWD/stage7.sh" stage10-ablate --opponent-search --paired-seats --skip-raw "$@" ;;
+  stage10-ablate)
+    preflight
+    s10_ckpt="${CKPT:-$PWD/../stage9-exit-r2/best.pt}"
+    s10_val="${STAGE10_VALUE:-$PWD/../stage9-value-v3/best.pt}"
+    s10_cfg="${STAGE10_CFG:-training/configs/stage7-rlhf.json}"
+    s10_scope="${STAGE10_CHOICE_SCOPE:-board_hand_deck}"
+    s10_horizon="${STAGE10_HORIZON:-2}"
+    s10_steps="${STAGE10_MAX_SIM_STEPS:-64}"
+    s10_games="${STAGE10_GAMES_PER_DECK:-10}"
+    s10_decks="${STAGE10_DECKS:-all19}"
+    s10_out="${STAGE10_EVAL_DIR:-$PWD/../stage10-ablate-${s10_scope}-h${s10_horizon}}"
+    [[ -f "$s10_ckpt" ]] || { echo "找不到 Stage 10 评测策略权重 $s10_ckpt" >&2; exit 1; }
+    echo "=== Stage 10 Step 1 离线消融评测 (scope=$s10_scope, horizon=$s10_horizon, decks=$s10_decks, games/deck=$s10_games, out=$s10_out) ==="
+    s10_extra=()
+    if [[ "$s10_val" != "none" ]]; then
+      [[ -f "$s10_val" ]] || { echo "找不到 Stage 10 估值权重 ${s10_val}（如确认不使用 ValueNet 请显式设置 STAGE10_VALUE=none）" >&2; exit 1; }
+      s10_extra+=(--value-checkpoint "$s10_val")
+    fi
+    "$PY" -m training.stage9_search_eval --checkpoint "$s10_ckpt" "${s10_extra[@]}" \
+      --config "$s10_cfg" --opponent self --mirror --decks "$s10_decks" --games-per-deck "$s10_games" \
+      --device "$DEVICE" --envs "$ENVS" \
+      --worlds 3 --top-k 3 --turn-horizon "$s10_horizon" --max-sim-steps "$s10_steps" --skip-prior 0.85 \
+      --choice-scope "$s10_scope" --choice-top-k 3 --choice-skip-prior 0.85 \
+      --deck-search-top-k 3 --deck-search-skip-prior 0.85 \
+      --search-depth 3 --ply2-top-k 2 --ply2-skip-prior 0.70 --ply3-skip-prior 0.65 \
+      --deep-q-scale 1.0 --max-deep-splits 4 --terminal-progress-tiebreak 0.12 \
+      --output "$s10_out" "$@" ;;
+  stage10-value-v4)
+    preflight
+    s10v_policy="${STAGE10_VALUE_POLICY:-$PWD/../stage9-exit-r2/best.pt}"
+    s10v_warm="${STAGE10_VALUE_WARM:-$PWD/../stage9-value-v3/best.pt}"
+    s10v_cfg="${STAGE10_VALUE_CONFIG:-training/configs/stage7-rlhf.json}"
+    s10v_games="${STAGE10_VALUE_GAMES:-8000}"
+    s10v_epochs="${STAGE10_VALUE_EPOCHS:-10}"
+    s10v_workers="${STAGE10_VALUE_WORKERS:-6}"
+    s10v_aux="${STAGE10_AUX_WEIGHT:-0.25}"
+    s10v_out="${STAGE10_VALUE_DIR:-$PWD/../stage10-value-v4}"
+    [[ -f "$s10v_policy" ]] || { echo "找不到 Stage 10 ValueNet V4 采样策略权重 $s10v_policy" >&2; exit 1; }
+    echo "=== Stage 10 Step 2 多任务辅助头 ValueNet V4 训练 (policy=$s10v_policy, aux=$s10v_aux, games=$s10v_games, workers=$s10v_workers, out=$s10v_out) ==="
+    s10v_extra=()
+    if [[ -n "${STAGE10_VALUE_ENVS_PER_WORKER:-}" ]]; then
+      s10v_extra+=(--envs-per-worker "$STAGE10_VALUE_ENVS_PER_WORKER")
+    fi
+    if [[ "$s10v_warm" != "none" ]]; then
+      [[ -f "$s10v_warm" ]] || { echo "找不到 Stage 10 ValueNet 热启动权重 ${s10v_warm}（如确认从策略主干冷启动请显式设置 STAGE10_VALUE_WARM=none）" >&2; exit 1; }
+      s10v_extra+=(--warm-start-value "$s10v_warm")
+    fi
+    "$PY" -m training.stage9_value_net --config "$s10v_cfg" --policy-checkpoint "$s10v_policy" \
+      --device "$DEVICE" --envs "$ENVS" --workers "$s10v_workers" "${s10v_extra[@]}" \
+      --games "$s10v_games" --epochs "$s10v_epochs" --aux-weight "$s10v_aux" \
+      --lr 1e-4 --lr-end 1e-5 \
+      --output "$s10v_out" "$@" ;;
   pack)
     [[ -f "$OUT/latest.pt" ]] || { echo "找不到 $OUT/latest.pt" >&2; exit 1; }
     archive="$OUT-reports-$(date +%Y%m%d-%H%M%S).tar.gz"
@@ -380,5 +451,6 @@ case "$mode" in
     echo 'bash stage7.sh {check|warmup-check|warmup-smoke|warmup|warmup-resume|full|nudge-check|nudge|nudge-resume|phase2|smoke|train|resume|status|eval|pack}'
     echo 'Phase 1: bash stage7.sh warmup-check && RUN_DIR=../stage7-run-v2 bash stage7.sh full'
     echo 'Phase 2: NUDGE_INIT=../stage7-run-v2/latest.pt bash stage7.sh phase2'
-    echo '用法与示例见 training/STAGE7.md' ;;
+    echo 'Stage 10: stage10-migrate | stage10-duel | stage10-ablate | stage10-exit | stage10-value-v4'
+    echo '用法与示例见 training/STAGE7.md 和 training/STAGE10.md' ;;
 esac

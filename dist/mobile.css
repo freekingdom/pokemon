@@ -782,6 +782,8 @@ html,body{max-width:100%;overflow-x:clip}
  }
  .playerbar-opp{border-left:3px solid #ff945c}
  .playerbar-me{border-left:3px solid #5ef2b6}
+ .playerbar-name{gap:5px}
+ .playerbar .order-badge{font-size:10px;padding:2px 5px}
  .playerbar strong{
   font-size:12px;
   font-weight:700;
@@ -1016,6 +1018,9 @@ html,body{max-width:100%;overflow-x:clip}
  .bench .card-name{font-size:8px}
  .bench .card-foot{font-size:7px}
  .bench .energy-dot{width:11px;height:11px;min-width:11px;font-size:7px}
+ .bench .energy-dot.energy-pill{width:auto!important;min-width:18px;height:13px;padding:0 4px;font-size:7.5px}
+ .active-line .energy-dot.energy-pill{height:16px;padding:0 5px;font-size:9px}
+ .active-line.has-mon .fn-ace-badge{font-size:9px;padding:1px 5px}
  .card.scan .damage-badge{top:8px;right:2px;font-size:9px;padding:2px 4px;border-radius:5px;font-weight:800}
  .bench .card.scan .damage-badge{top:3px;right:1px;font-size:8px;padding:1px 3px}
  .card.scan .attachments{bottom:5px;left:2px;right:2px}
@@ -1313,6 +1318,14 @@ html,body{max-width:100%;overflow-x:clip}
  .room-turn-notice{padding:26px 20px;border-radius:18px}
  .room-turn-notice p{font-size:14px;margin:14px 0 20px}
  .room-turn-notice button{min-height:46px}
+ .room-initiative-notice{padding:24px 18px}
+ .room-initiative-notice .coin{width:58px;height:58px;font-size:21px;margin:10px auto 10px}
+ .room-initiative-notice .initiative-summary{font-size:14px;margin:0 0 12px}
+ .room-initiative-notice .initiative-rule-box{font-size:12px;padding:10px 12px;margin:0 0 18px}
+ .initiative-card .coin{width:58px;height:58px;font-size:21px;margin:0 auto 10px}
+ .initiative-sub{font-size:13px;margin:0 0 14px}
+ .initiative-choice-grid{grid-template-columns:1fr;gap:10px}
+ .initiative-choice-btn{padding:14px 12px;min-height:68px}
  .private-screen h2{font-size:24px}
  .private-screen .primary{width:100%;max-width:300px}
 

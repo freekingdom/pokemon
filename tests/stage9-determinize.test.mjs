@@ -641,3 +641,117 @@ test('Stage 9.3c Public Opponent Hand Tracking: Crispin, Pokégear, Stretcher vs
     'Should satisfy 愿增猿 name constraint using archetype printing munkidoriM2c without injecting duplicate munkidori',
   );
 });
+
+test('Stage 10 minOwnDeckCounts: legally visible own-deck options never get prized across 30 seeds and do not double-count knownDeckTop', () => {
+  const dragapultDeck = DECKS.find(d => d.id === 'preset-selfdestruct-dragapult');
+  assert.ok(dragapultDeck);
+  const oneOfKeys = Object.entries(dragapultDeck.list)
+    .filter(([, n]) => n === 1)
+    .map(([k]) => k)
+    .slice(0, 4);
+  assert.ok(oneOfKeys.length >= 3, 'Expected >=3 1-of cards in preset-selfdestruct-dragapult');
+
+  const g = new Game(null, seededRandom(707));
+  g.newGame(0, [dragapultDeck, DECKS[0]]);
+  const s = visibleBattleState(g.s, 0);
+  s.phase = 'play';
+  s.turn = 4;
+  s.players[0].hand = [];
+  s.players[0].discard = [];
+  const activeKey = Object.keys(dragapultDeck.list).find(k => CARDS[k]?.kind === 'pokemon' && CARDS[k]?.stage === 0 && dragapultDeck.list[k] >= 2);
+  assert.ok(activeKey);
+  s.players[0].active = {id: 'a0', stack: [{id: 'a0', key: activeKey}], energies: [], tool: null, damage: 0};
+  s.players[0].bench = [];
+  s.players[0].prizes = Array.from({length: 6}, () => ({hidden: true}));
+  s.players[0].deck = Array.from({length: 53}, () => ({hidden: true}));
+
+  const minOwnDeckCounts = Object.fromEntries(oneOfKeys.map(k => [k, 1]));
+  const knownDeckTop = {cards: [{position: 1, key: oneOfKeys[0]}, {position: 2, key: oneOfKeys[1]}]};
+
+  for (let seed = 1; seed <= 30; seed++) {
+    const det = determinizeState(s, 0, {seed, knownDeckTop, minOwnDeckCounts});
+    const deckKeys = det.state.players[0].deck.map(c => c.key);
+    const prizeKeys = det.state.players[0].prizes.map(c => c.key);
+    assert.equal(deckKeys.length, 53);
+    assert.equal(prizeKeys.length, 6);
+    assert.equal(deckKeys[0], oneOfKeys[0], `seed=${seed}: top[0] must match knownDeckTop[0]`);
+    assert.equal(deckKeys[1], oneOfKeys[1], `seed=${seed}: top[1] must match knownDeckTop[1]`);
+    for (const k of oneOfKeys) {
+      assert.ok(deckKeys.includes(k), `seed=${seed}: pinned 1-of ${k} must remain in own.deck`);
+      assert.ok(!prizeKeys.includes(k), `seed=${seed}: pinned 1-of ${k} must NEVER be placed in own.prizes`);
+      assert.equal(deckKeys.filter(x => x === k).length, 1, `seed=${seed}: 1-of ${k} must not be duplicated`);
+    }
+  }
+});
+
+test('Stage 10 Determinize RNG consistency: 100 seeds match exact pre-change 4-shuffle stream when minOwnDeckCounts is absent/empty', () => {
+  const dragapultDeck = DECKS.find(d => d.id === 'preset-selfdestruct-dragapult');
+  const fireDeck = DECKS.find(d => d.id === 'preset-fire');
+  assert.ok(dragapultDeck && fireDeck);
+
+  const g = new Game(null, seededRandom(909));
+  g.newGame(0, [dragapultDeck, fireDeck]);
+  const s = visibleBattleState(g.s, 0);
+  s.phase = 'play';
+  s.turn = 4;
+  s.players[0].hand = [];
+  s.players[0].discard = [];
+  const activeKey = Object.keys(dragapultDeck.list).find(k => CARDS[k]?.kind === 'pokemon' && CARDS[k]?.stage === 0 && dragapultDeck.list[k] >= 2);
+  assert.ok(activeKey);
+  s.players[0].active = {id: 'a0', stack: [{id: 'a0', key: activeKey}], energies: [], tool: null, damage: 0};
+  s.players[0].bench = [];
+  s.players[0].prizes = Array.from({length: 6}, () => ({hidden: true}));
+  s.players[0].deck = Array.from({length: 53}, () => ({hidden: true}));
+
+  const refShuffle = (arr, rng) => {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  };
+  const ownPublic = countPublicCards(s, 0);
+  const baseFreeKeys = [];
+  for (const k of Object.keys(dragapultDeck.list).sort()) {
+    const rem = Math.max(0, dragapultDeck.list[k] - (ownPublic[k] || 0));
+    for (let i = 0; i < rem; i++) baseFreeKeys.push(k);
+  }
+
+  for (let seed = 1; seed <= 100; seed++) {
+    const detOmitted = determinizeState(s, 0, {seed});
+    const detNull = determinizeState(s, 0, {seed, minOwnDeckCounts: null});
+    const detEmpty = determinizeState(s, 0, {seed, minOwnDeckCounts: {}});
+
+    // 1. Omitted, null, and {} must be bit-for-bit identical across all hidden zones (own + opp)
+    for (const [label, other] of [['null', detNull], ['empty', detEmpty]]) {
+      assert.deepEqual(other.state.players[0].deck.map(c => c.key), detOmitted.state.players[0].deck.map(c => c.key), `seed=${seed} (${label}): own.deck drift`);
+      assert.deepEqual(other.state.players[0].prizes.map(c => c.key), detOmitted.state.players[0].prizes.map(c => c.key), `seed=${seed} (${label}): own.prizes drift`);
+      assert.deepEqual(other.state.players[1].hand.map(c => c.key), detOmitted.state.players[1].hand.map(c => c.key), `seed=${seed} (${label}): opp.hand drift`);
+      assert.deepEqual(other.state.players[1].prizes.map(c => c.key), detOmitted.state.players[1].prizes.map(c => c.key), `seed=${seed} (${label}): opp.prizes drift`);
+      assert.deepEqual(other.state.players[1].deck.map(c => c.key), detOmitted.state.players[1].deck.map(c => c.key), `seed=${seed} (${label}): opp.deck drift`);
+    }
+
+    // 2. Exact pre-change 4-shuffle RNG sequence guard (catches any extra shuffleInPlace immediately!)
+    const rng = seededRng(seed);
+    const freePool = [...baseFreeKeys];
+    const forcedDeck = [];
+    const ownPrizes = [];
+    refShuffle(freePool, rng);
+    while (ownPrizes.length < 6 && freePool.length > 0) ownPrizes.push(freePool.pop());
+    refShuffle(forcedDeck, rng);
+    refShuffle(ownPrizes, rng);
+    const deckTail = [...forcedDeck, ...freePool];
+    refShuffle(deckTail, rng);
+
+    assert.deepEqual(
+      detOmitted.state.players[0].prizes.map(c => c.key),
+      ownPrizes,
+      `seed=${seed}: own.prizes diverged from exact pre-change 4-shuffle RNG sequence`,
+    );
+    assert.deepEqual(
+      detOmitted.state.players[0].deck.map(c => c.key),
+      deckTail.slice(0, 53),
+      `seed=${seed}: own.deck diverged from exact pre-change 4-shuffle RNG sequence`,
+    );
+  }
+});

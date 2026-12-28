@@ -972,6 +972,7 @@ export function determinizeState(rawOrVisibleState, seat, {
   seed = 1,
   knownDeckTop = null,
   belief = null,
+  minOwnDeckCounts = null,
   archetypeCatalog = DECKS,
   jitterSlots = 4,
   posteriorTemp = 1.0,
@@ -1015,6 +1016,13 @@ export function determinizeState(rawOrVisibleState, seat, {
   const targetOwnDeckLen = (own.deck || []).length;
 
   // 1a. Place legally known deck-top cards first (`knownDeckTop.cards`)
+  const needInDeck = {};
+  if (minOwnDeckCounts && typeof minOwnDeckCounts === 'object') {
+    for (const [k, n] of Object.entries(minOwnDeckCounts)) {
+      const cnt = Math.floor(Number(n) || 0);
+      if (cnt > 0 && CARDS[k]) needInDeck[k] = cnt;
+    }
+  }
   const topCards = [];
   const knownTopList = Array.isArray(knownDeckTop?.cards) ? [...knownDeckTop.cards] : [];
   knownTopList.sort((a, b) => (a.position || 1) - (b.position || 1));
@@ -1023,11 +1031,13 @@ export function determinizeState(rawOrVisibleState, seat, {
     if (topCards.length < targetOwnDeckLen && k && (ownRemaining[k] || 0) > 0) {
       topCards.push(k);
       addCount(ownRemaining, k, -1);
+      if ((needInDeck[k] || 0) > 0) addCount(needInDeck, k, -1);
     }
   }
 
-  // 1b. Apply legal Prize Checking constraints (`ownPrizeExact`):
-  //     - keys with ownPrizeExact[k] > 0 MUST go to own.prizes
+  // 1b. Apply legal Prize Checking (`ownPrizeExact`) and legally visible own-deck
+  //     search options (`minOwnDeckCounts` -> guaranteed in `own.deck`, never prized):
+  //     - keys with ownPrizeExact[k] > 0 MUST go to own.prizes (bounded by rem - minDeck)
   //     - keys with ownPrizeExact[k] === 0 MUST NOT go to own.prizes (go to own.deck)
   const ownPrizeExact = beliefData.ownPrizeExact || {};
   const ownPrizeKeys = [];
@@ -1036,13 +1046,17 @@ export function determinizeState(rawOrVisibleState, seat, {
 
   for (const k of Object.keys(ownRemaining).sort()) {
     let rem = ownRemaining[k] || 0;
+    const minDeck = Math.min(rem, needInDeck[k] || 0);
     if (k in ownPrizeExact) {
-      const wantPrize = Math.min(rem, Math.max(0, ownPrizeExact[k]), Math.max(0, targetOwnPrizesLen - ownPrizeKeys.length));
+      const maxPrizeable = Math.max(0, rem - minDeck);
+      const wantPrize = Math.min(maxPrizeable, Math.max(0, ownPrizeExact[k]), Math.max(0, targetOwnPrizesLen - ownPrizeKeys.length));
       for (let i = 0; i < wantPrize; i++) ownPrizeKeys.push(k);
       rem -= wantPrize;
       // Since we know the EXACT count prized for `k`, all remaining copies of `k` are in deck!
       for (let i = 0; i < rem; i++) forcedDeckKeys.push(k);
     } else {
+      for (let i = 0; i < minDeck; i++) forcedDeckKeys.push(k);
+      rem -= minDeck;
       for (let i = 0; i < rem; i++) freePool.push(k);
     }
   }
@@ -1058,7 +1072,10 @@ export function determinizeState(rawOrVisibleState, seat, {
   }
   shuffleInPlace(ownPrizeKeys, rng);
 
-  const deckTailKeys = [...forcedDeckKeys, ...freePool];
+  const tailNeeded = Math.max(0, targetOwnDeckLen - topCards.length);
+  const deckTailKeys = (forcedDeckKeys.length + freePool.length > tailNeeded)
+    ? [...forcedDeckKeys, ...freePool].slice(0, tailNeeded)
+    : [...forcedDeckKeys, ...freePool];
   shuffleInPlace(deckTailKeys, rng);
   const ownDeckKeys = [...topCards, ...deckTailKeys].slice(0, targetOwnDeckLen);
 

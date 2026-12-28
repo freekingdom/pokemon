@@ -194,3 +194,34 @@ test('desktop without saves opens practice directly with no hub or resume button
  assert.match(f.app.innerHTML,/练习，从这里开始/);
  assert.doesNotMatch(f.app.innerHTML,/data-cmd="(?:resume|restoreRoom)"/);
 });
+
+test('setup board clearly shows 先攻 and 后攻 badges on both desktop and mobile HUD',async t=>{
+ const save=JSON.stringify(new Game().newGame(1));
+ const mobile=await browser(t,{save,mobile:true});
+ await mobile.click('resume');
+ assert.match(mobile.app.innerHTML,/起手准备 · 你是先攻|起手准备 · 你是后攻/);
+ assert.match(mobile.app.innerHTML,/order-badge order-first">先攻/);
+ assert.match(mobile.app.innerHTML,/order-badge order-second">后攻/);
+
+ const desktop=await browser(t,{save,mobile:false});
+ await desktop.click('resume');
+ assert.match(desktop.app.innerHTML,/setup-order-lead/);
+ assert.match(desktop.app.innerHTML,/本局你是先攻|本局你是后攻/);
+ assert.match(desktop.app.innerHTML,/order-badge order-first">先攻/);
+ assert.match(desktop.app.innerHTML,/order-badge order-second">后攻/);
+});
+
+test('neoUpper energy shows distinct ACE SPEC visuals for Stage 2 active and pre-Stage 2 pending',async t=>{
+ const g=new Game();g.newGame(0);
+ g.s.phase='play';g.s.turn=3;g.s.current=0;
+ g.s.players[0].active={id:'m1',stack:[{id:'c1',key:'dreepy'},{id:'c2',key:'drakloak'},{id:'c3',key:'dragapult'}],energies:[{id:'e1',key:'neoUpper'}],tool:null,damage:0,born:1,evolved:2,used:false};
+ g.s.players[0].bench=[{id:'m2',stack:[{id:'c4',key:'dreepy'}],energies:[{id:'e2',key:'neoUpper'}],tool:null,damage:0,born:1,evolved:0,used:false}];
+ g.s.players[1].active={id:'m3',stack:[{id:'c5',key:'budew'}],energies:[],tool:null,damage:0,born:1,evolved:0,used:false};
+ const f=await browser(t,{save:JSON.stringify(g.s),mobile:true});
+ await f.click('resume');
+ assert.match(f.app.innerHTML,/has-neo-upper-active/);
+ assert.match(f.app.innerHTML,/energy-ace-active[^>]*>★全×2/);
+ assert.match(f.app.innerHTML,/fn-ace-badge active">★ 新冲天 · 全×2/);
+ assert.match(f.app.innerHTML,/has-neo-upper-pending/);
+ assert.match(f.app.innerHTML,/energy-ace-pending[^>]*>★无/);
+});

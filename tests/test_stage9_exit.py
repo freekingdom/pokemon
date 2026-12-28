@@ -22,6 +22,8 @@ from training.stage9_exit import (
     ExitSample,
     _exit_batch_loss,
     _is_decisive_flip,
+    _is_high_value_flip_exception,
+    _is_low_prior_flip,
     evaluate_exit,
     split_exit_episodes,
     validate_exit_dataset,
@@ -292,6 +294,8 @@ class Stage9ExitTests(unittest.TestCase):
             self.assertEqual(manifest['mode'], 'stage9_expert_iteration')
             self.assertEqual(manifest['dataset']['games'], 4)
             self.assertGreater(manifest['dataset']['trainSearched'], 0)
+            self.assertIn('lowPriorFlips', manifest['dataset'])
+            self.assertIn('highValueExceptionFlips', manifest['dataset'])
             self.assertIsNotNone(manifest['epoch0Val'])
             self.assertIsNotNone(manifest['bestVal'])
 
@@ -325,6 +329,158 @@ class Stage9ExitTests(unittest.TestCase):
             proc2 = subprocess.run(cmd2, cwd=str(ROOT), capture_output=True, text=True, check=False)
             self.assertEqual(proc2.returncode, 0, f'reuse failed:\nSTDOUT:\n{proc2.stdout}\nSTDERR:\n{proc2.stderr}')
             self.assertTrue((out_dir2 / 'best.pt').exists())
+
+    def _make_dummy_enc(self, mask_list):
+        from types import SimpleNamespace
+        n = len(mask_list)
+        return SimpleNamespace(
+            board_cards=np.zeros((18,), dtype=np.int64),
+            board_tools=np.zeros((18,), dtype=np.int64),
+            board_energy=np.zeros((18, 1), dtype=np.float32),
+            board=np.zeros((18, 4), dtype=np.float32),
+            bags=np.zeros((8, 1), dtype=np.float32),
+            global_features=np.zeros(4, dtype=np.float32),
+            context=0,
+            candidate_cards=np.zeros((n, 3), dtype=np.int64),
+            candidates=np.zeros((n, 4), dtype=np.float32),
+            candidate_modes=np.zeros((n,), dtype=np.int64),
+            mask=np.array(mask_list, dtype=bool),
+            pending_cards=np.zeros((3,), dtype=np.int64),
+            pending_features=np.zeros((4,), dtype=np.float32),
+            recent_cards=np.zeros((1, 2), dtype=np.int64),
+            recent_features=np.zeros((1, 4), dtype=np.float32),
+        )
+
+    def test_low_prior_action_preserves_full_gradient_via_dist_logits(self):
+        """P0 regression: legal actions with prior << 1e-8 (e.g. 1e-13) must receive full O(1)
+        cross-entropy gradient via Categorical `dist.logits`, with zero NaN from masked `-inf`."""
+        from torch.distributions import Categorical
+
+        dummy_enc = self._make_dummy_enc([True, True, False])
+
+        class _LogitModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                # Legal action 0 has prob ~1.0; legal action 1 has prob exp(-30) ≈ 9.36e-14 (<< 1e-8!);
+                # action 2 is masked illegal (-inf).
+                self.raw_logits = torch.nn.Parameter(torch.tensor([[0.0, -30.0, 5.0]], dtype=torch.float32))
+                self.v = torch.nn.Parameter(torch.tensor([0.0], dtype=torch.float32))
+
+            def forward(self, batch):
+                masked = self.raw_logits.masked_fill(~batch['mask'], float('-inf'))
+                return Categorical(logits=masked), self.v.expand(batch['mask'].shape[0])
+
+        model = _LogitModel()
+        p_init = float(model(collate([dummy_enc], 'cpu'))[0].probs[0, 1].item())
+        self.assertLess(p_init, 1e-12, f'Expected ultra-low initial prob < 1e-12, got {p_init}')
+
+        sample = ExitSample(
+            encoded=dummy_enc,
+            target_probs=np.array([0.09, 0.91, 0.0], dtype=np.float32),
+            anchor_probs=np.array([1.0, p_init, 0.0], dtype=np.float32),
+            target_action=1,
+            anchor_action=0,
+            search_value=0.5,
+            terminal_value=1.0,
+            has_terminal=True,
+            is_searched=True,
+            is_root=True,
+            flipped_top1=True,
+            episode_id=10,
+            deck_id='preset-froslass',
+            is_custom=False,
+            world_agreement=1.0,
+            q_margin=0.8,
+            failed_branches=0,
+        )
+
+        loss, _, _, _, _, _, _ = _exit_batch_loss(
+            model, [sample], 'cpu',
+            anchor_kl_coef=0.0, value_coef=0.0,
+            min_flip_margin=0.10, min_world_agreement=0.66, min_q_margin=0.05, drop_noisy_flips=True,
+        )
+        self.assertTrue(bool(torch.isfinite(loss)), f'Loss must be finite, got {loss}')
+        loss.backward()
+        grad = model.raw_logits.grad[0]
+        self.assertTrue(bool(torch.all(torch.isfinite(grad))), f'Gradients must be finite, got {grad}')
+        # Exact d(-sum p_t log p_s)/dz_1 = p_s(1) - p_t(1) ≈ 0 - 0.91 = -0.91 (NOT ~0 from clamp_min(1e-8)!)
+        self.assertAlmostEqual(float(grad[1].item()), -0.91, places=4)
+        self.assertAlmostEqual(float(grad[0].item()), +0.91, places=4)
+        self.assertEqual(float(grad[2].item()), 0.0, 'Masked illegal action must receive 0 gradient')
+
+    def test_high_value_unanimous_flip_exception_and_objective_counters(self):
+        """P1 regression: 3/3 unanimous, 0-failedBranches, large-Q-advantage flips (e.g. 95% -> 53.78%,
+        flip_margin=7.56% < 10%) must be rescued instead of dropped back to anchor_probs, while
+        non-unanimous, small-Q, or failed-branch flips stay strictly rejected."""
+        from torch.distributions import Categorical
+
+        dummy_enc = self._make_dummy_enc([True, True])
+
+        def _mk(*, wa=1.0, qm=1.032, fb=0, p_end=0.5378, anc_end=0.04):
+            return ExitSample(
+                encoded=dummy_enc,
+                target_probs=np.array([1.0 - p_end, p_end], dtype=np.float32),
+                anchor_probs=np.array([1.0 - anc_end, anc_end], dtype=np.float32),
+                target_action=1 if p_end >= 0.5 else 0,
+                anchor_action=0,
+                search_value=0.68,
+                terminal_value=1.0,
+                has_terminal=True,
+                is_searched=True,
+                is_root=True,
+                flipped_top1=True,
+                episode_id=20,
+                deck_id='preset-eevee-box',
+                is_custom=False,
+                world_agreement=wa,
+                q_margin=qm,
+                failed_branches=fb,
+            )
+
+        s_rescue = _mk(wa=1.0, qm=1.032, fb=0, p_end=0.5378, anc_end=0.04)
+        self.assertTrue(_is_low_prior_flip(s_rescue))
+        self.assertTrue(_is_high_value_flip_exception(s_rescue, high_value_q_margin=0.30))
+        self.assertTrue(_is_decisive_flip(
+            s_rescue, min_flip_margin=0.10, min_world_agreement=0.66, min_q_margin=0.05, high_value_q_margin=0.30,
+        ))
+        # Disabled exception (high_value_q_margin=0.0) rejects 7.56% < 10%
+        self.assertFalse(_is_decisive_flip(
+            s_rescue, min_flip_margin=0.10, min_world_agreement=0.66, min_q_margin=0.05, high_value_q_margin=0.0,
+        ))
+        # Non-unanimous (2/3), small Q (< 0.30), failedBranches > 0, or non-positive margin all stay rejected!
+        self.assertFalse(_is_decisive_flip(
+            _mk(wa=2.0 / 3.0, qm=1.032, fb=0),
+            min_flip_margin=0.10, min_world_agreement=0.66, min_q_margin=0.05, high_value_q_margin=0.30,
+        ))
+        self.assertFalse(_is_decisive_flip(
+            _mk(wa=1.0, qm=0.25, fb=0),
+            min_flip_margin=0.10, min_world_agreement=0.66, min_q_margin=0.05, high_value_q_margin=0.30,
+        ))
+        self.assertFalse(_is_decisive_flip(
+            _mk(wa=1.0, qm=1.032, fb=1),
+            min_flip_margin=0.10, min_world_agreement=0.66, min_q_margin=0.05, high_value_q_margin=0.30,
+        ))
+        self.assertFalse(_is_decisive_flip(
+            _mk(wa=1.0, qm=1.032, fb=0, p_end=0.50),
+            min_flip_margin=0.10, min_world_agreement=0.66, min_q_margin=0.05, high_value_q_margin=0.30,
+        ))
+
+        # Verify evaluate_exit reports both objective counters and does NOT drop `s_rescue`!
+        class _DummyPolicy(torch.nn.Module):
+            def forward(self, batch):
+                logits = torch.tensor([[3.0, 0.0]], dtype=torch.float32).expand(batch['mask'].shape[0], -1)
+                return Categorical(logits=logits), torch.zeros(batch['mask'].shape[0], dtype=torch.float32)
+
+        ev = evaluate_exit(
+            _DummyPolicy(), [s_rescue], device='cpu',
+            min_flip_margin=0.10, min_world_agreement=0.66, min_q_margin=0.05,
+            high_value_q_margin=0.30, drop_noisy_flips=True,
+        )
+        self.assertEqual(ev['searched_samples'], 1)
+        self.assertEqual(ev['decisive_flipped_samples'], 1)
+        self.assertEqual(ev['high_value_exception_flips'], 1)
+        self.assertEqual(ev['low_prior_flips'], 1)
+        self.assertEqual(ev['dropped_noisy_flips'], 0)
 
 
 if __name__ == '__main__':

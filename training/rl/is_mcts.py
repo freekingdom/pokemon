@@ -20,6 +20,7 @@ import itertools
 import json
 import math
 import pathlib
+import re
 import subprocess
 import numpy as np
 import torch
@@ -43,7 +44,11 @@ def option_semantic_sig(opt):
         if card.get('id'):
             sig['cardId'] = card['id']
         return sig
-    return {'label': opt.get('label')}
+    sig = {'label': opt.get('label')}
+    val = opt.get('value')
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        sig['value'] = val
+    return sig
 
 
 def option_dedup_key(opt):
@@ -53,6 +58,9 @@ def option_dedup_key(opt):
     card = opt.get('card')
     if card and not card.get('hidden'):
         return f"card:{card.get('key')}"
+    val = opt.get('value')
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        return f"val:{val}"
     return f"label:{opt.get('label')}"
 
 
@@ -84,6 +92,13 @@ def match_planned_choice_token(packet, controller, encoded, planned_sigs):
     tokens, ctrl_mask = controller.menu()
     already_set = set(controller.selected)
     target = planned_sigs[0] or {}
+    if target.get('kind') == 'finish':
+        for tok_i, tok in enumerate(tokens):
+            if tok_i >= len(encoded.mask) or not bool(encoded.mask[tok_i]) or not bool(ctrl_mask[tok_i]):
+                continue
+            if tok.kind == 'finish':
+                return tok_i, list(planned_sigs[1:])
+        return None, None
     legal_opts = []
     for tok_i, tok in enumerate(tokens):
         if tok_i >= len(encoded.mask) or not bool(encoded.mask[tok_i]) or not bool(ctrl_mask[tok_i]):
@@ -203,6 +218,9 @@ class SearchEnv:
     def send_clone_and_promote_many(self, items):
         return self._send('clone_and_promote_many', items=items)
 
+    def send_clone_and_opp_board_many(self, items):
+        return self._send('clone_and_opp_board_many', items=items)
+
     def send_batch_step(self, commands):
         return self._send('batch_step', commands=commands)
 
@@ -257,6 +275,8 @@ class SearchConfig:
     choice_scope: str = 'all'
     choice_top_k: int = 3
     choice_skip_prior_threshold: float = 0.85
+    deck_search_choice_top_k: int = 3
+    deck_search_skip_prior_threshold: float = 0.85
     search_depth: int = 1
     ply2_top_k: int = 2
     ply2_skip_prior_threshold: float = 0.70
@@ -282,12 +302,14 @@ class SearchConfig:
     forced_prior_mix: float = 0.35
 
     def __post_init__(self):
-        if self.choice_scope not in ('all', 'board', 'board_hand', 'none'):
+        if self.choice_scope not in ('all', 'board', 'board_hand', 'board_hand_deck', 'none'):
             raise ValueError(f'Unknown choice_scope: {self.choice_scope!r}')
         if self.choice_scope == 'none':
             self.search_choices = False
         elif not self.search_choices:
             self.choice_scope = 'none'
+        self.deck_search_choice_top_k = max(2, int(self.deck_search_choice_top_k))
+        self.deck_search_skip_prior_threshold = max(0.0, min(1.0, float(self.deck_search_skip_prior_threshold)))
         self.search_depth = max(1, min(3, int(self.search_depth)))
         self.ply2_top_k = max(1, int(self.ply2_top_k))
         self.max_deep_splits_per_world = max(1, int(self.max_deep_splits_per_world))
@@ -495,7 +517,7 @@ def _cand_card_def(cand, own, cards_catalog):
     return (cards_catalog.get(key) or {}) if key else {}
 
 
-def _select_root_candidates(packet, encoded, prior_probs, cfg: SearchConfig, *, planned_action_sig=None, catalog=None):
+def _select_root_candidates(packet, encoded, prior_probs, cfg: SearchConfig, *, planned_action_sig=None, catalog=None, return_meta=False):
     """Select top-K legal non-concede root candidates, keeping BOTH best attack, legal tool
     attack (`index == 99`), best end, strategic retreat, and any persisted multi-step plan."""
     decision = packet.get('decision') or {}
@@ -507,10 +529,14 @@ def _select_root_candidates(packet, encoded, prior_probs, cfg: SearchConfig, *, 
     if not legal_indices:
         legal_indices = [i for i, m in enumerate(encoded.mask) if bool(m)]
     if len(legal_indices) <= 1:
-        return legal_indices
+        return (legal_indices, {'tactical_force': False, 'plan_only_force': False}) if return_meta else legal_indices
 
-    # Deterministic tie-break by index for identical prior probs
-    ranked = sorted(legal_indices, key=lambda i: (-round(float(prior_probs[i]), 5), i))
+    # Deterministic tie-break: preserve fine prior differences (<5e-6) and never let
+    # index-0 `end` steal top-K slots from real playable actions on underflowed priors.
+    ranked = sorted(
+        legal_indices,
+        key=lambda i: (-round(float(prior_probs[i]), 9), 1 if cands[i]['action'].get('type') == 'end' else 0, i),
+    )
     cards_catalog = (catalog or {}).get('cards') if isinstance(catalog, dict) else None
 
     obs = packet.get('observation') or {}
@@ -540,13 +566,16 @@ def _select_root_candidates(packet, encoded, prior_probs, cfg: SearchConfig, *, 
     top0_def = _cand_card_def(top0, own, cards_catalog)
     top0_prior = float(prior_probs[ranked[0]])
 
-    force_search = False
+    tactical_force = False
+    plan_force = False
     extra_must_include = []
 
     if cfg.always_include_attack_and_end and tool_atk_idx is not None and tool_atk_idx != ranked[0]:
-        force_search = True
-    if planned_idx is not None and planned_idx != ranked[0]:
-        force_search = True
+        tactical_force = True
+    if (planned_idx is not None
+            and planned_idx != ranked[0]
+            and not (top0_type in ('play', 'ability', 'attack') and top0_prior >= 0.99)):
+        plan_force = True
 
     # Generic TM tool guard (0 card rules):
     # 1) If top-1 attaches a tool that grants an index==99 attack, but CANNOT use it this turn -> force search!
@@ -554,14 +583,14 @@ def _select_root_candidates(packet, encoded, prior_probs, cfg: SearchConfig, *, 
     if top0_type == 'play':
         grants_tm, usable_tm = _cand_tool_attack_flags(top0)
         if grants_tm and not usable_tm and top0_prior < 0.995:
-            force_search = True
+            tactical_force = True
     elif top0_type == 'end':
         usable_tm_idx = next(
             (i for i in ranked[1:] if cands[i]['action'].get('type') == 'play' and _cand_tool_attack_flags(cands[i])[1]),
             None,
         )
         if usable_tm_idx is not None and top0_prior < 0.995:
-            force_search = True
+            tactical_force = True
             extra_must_include.append(usable_tm_idx)
 
     # Generic knownDeckTop shuffle protection (0 card rules):
@@ -571,7 +600,7 @@ def _select_root_candidates(packet, encoded, prior_probs, cfg: SearchConfig, *, 
         top0_type in ('ability', 'stadium')
         or (top0_type == 'play' and _is_deck_shuffle_play(top0_def))
     ):
-        force_search = True
+        tactical_force = True
         # Explicitly include the best topdeck-drawing/peeking ability (e.g. Coin Bonus / Recon Directive)
         # so unrelated board abilities like Munkidori Adrena-Brain never steal this slot!
         draw_ab = next(
@@ -599,7 +628,7 @@ def _select_root_candidates(packet, encoded, prior_probs, cfg: SearchConfig, *, 
                 None,
             )
             if basic_play_idx is not None and top0_prior < 0.998:
-                force_search = True
+                tactical_force = True
                 extra_must_include.append(basic_play_idx)
 
     # Generic damaged-active / endgame retreat check (0 card rules!)
@@ -617,9 +646,9 @@ def _select_root_candidates(packet, encoded, prior_probs, cfg: SearchConfig, *, 
             or (top0_type == 'end' and (dmg > 0 or act_is_ex))
         )
         if cfg.always_include_retreat and dmg > 0:
-            force_search = True
+            tactical_force = True
         elif critical_retreat and retreat_idx != ranked[0] and top0_prior < 0.9995:
-            force_search = True
+            tactical_force = True
             include_retreat = True
 
     eff_skip = cfg.skip_prior_threshold
@@ -634,29 +663,31 @@ def _select_root_candidates(packet, encoded, prior_probs, cfg: SearchConfig, *, 
         # empty Ultra Ball is caught while genuine energy-dump discards are still evaluated cleanly!
         eff_skip = max(eff_skip, cfg.hand_discard_skip_prior_threshold)
         if cur_turn >= 4 or own_deck_count <= 20:
-            force_search = True
+            tactical_force = True
             empty_search_guard = True
     elif top0_type == 'play' and top0_def.get('kind') == 'item' and _is_deck_shuffle_play(top0_def):
         # Late-game / thin-deck non-discard deck-search items (Poke Pad / Nest Ball / Buddy-Buddy Poffin):
         # unconditionally enter search so 99% empty searches are caught cleanly without slowing early turns!
         if cur_turn >= 8 or own_deck_count <= 20:
-            force_search = True
+            tactical_force = True
             empty_search_guard = True
     elif top0_type == 'ability' and _is_restricted_deck_search_ability(top0_def) and cur_turn >= 3:
         # Mid/late-game restricted deck-search abilities (e.g. Metal Signal / Tandem Unit):
         # unconditionally enter search so even 99.96%-prior empty searches are caught and suppressed!
-        force_search = True
+        tactical_force = True
         empty_search_guard = True
     elif top0_type == 'stadium' and cur_turn >= 3 and cards_catalog:
         st_obj = state.get('stadium')
         st_key = (st_obj.get('card') or {}).get('key') if isinstance(st_obj, dict) else None
         st_text = str((cards_catalog.get(st_key) or {}).get('text') or '') if st_key else ''
         if '牌库' in st_text and any(tok in st_text for tok in ('重洗', '洗切', '洗牌')):
-            force_search = True
+            tactical_force = True
             empty_search_guard = True
 
+    force_search = tactical_force or plan_force
+    meta = {'tactical_force': tactical_force, 'plan_only_force': (plan_force and not tactical_force)}
     if top0_prior >= eff_skip and not force_search:
-        return [ranked[0]]
+        return ([ranked[0]], meta) if return_meta else [ranked[0]]
 
     # When empty-search guard triggered OR the top-K window is filled exclusively with deck-search
     # candidates, ensure at least one active non-`end`, non-deck-search move (preferring draw abilities
@@ -706,18 +737,449 @@ def _select_root_candidates(packet, encoded, prior_probs, cfg: SearchConfig, *, 
         for ex_i in extra_must_include:
             if ex_i not in chosen:
                 chosen.append(ex_i)
-    return chosen
+    return (chosen, meta) if return_meta else chosen
 
 
-def _select_choice_candidates(packet, controller, encoded, prior_probs, cfg: SearchConfig, *, catalog=None, is_ko_promotion=False):
+def _is_pure_numeric_choice(packet) -> bool:
+    dec = (packet or {}).get('decision') or {}
+    if dec.get('kind') != 'choice':
+        return False
+    choice = dec.get('choice') or {}
+    if choice.get('view'):
+        return False
+    options = choice.get('options') or []
+    return bool(options) and all(
+        isinstance(o.get('value'), (int, float))
+        and not isinstance(o.get('value'), bool)
+        and not isinstance(o.get('mon'), dict)
+        and not isinstance(o.get('card'), dict)
+        for o in options
+    )
+
+
+def _is_damage_counter_target_choice(packet) -> bool:
+    """Generic detector for damage-counter target-selection bench menus (0 card names!)."""
+    dec = (packet or {}).get('decision') or {}
+    if dec.get('kind') != 'choice':
+        return False
+    choice = dec.get('choice') or {}
+    if choice.get('view'):
+        return False
+    options = choice.get('options') or []
+    if not options or not all(isinstance(o.get('mon'), dict) and o['mon'].get('id') for o in options):
+        return False
+    title = str(choice.get('title') or '')
+    if '伤害指示物' in title:
+        return True
+    return any('伤害指示物' in str(o.get('hint') or '') or '已分配' in str(o.get('hint') or '') for o in options)
+
+
+def _damage_counter_bench_caps(packet, tx_root=None, catalog=None):
+    """Compute exact remaining damage-counter capacities on opponent bench Pokemon (0 card names!).
+
+    Combines live `fieldFacts.monsters[id].maxHP`, `mon.damage`, generic effect protections
+    (`sphere`, `veil`, `mist`, or option hint `'保护生效'`), and deferred counter assignments from
+    BOTH option hints (`已分配X个`, available even without `tx_root`) AND `tx_root.prefixSelections`.
+    Returns `(rem_caps: dict[mon_id, int], pending_mon_id: str|None, opp_bench: list[dict])`.
+    """
+    obs = (packet or {}).get('observation') or {}
+    state = obs.get('state') or {}
+    seat = (packet or {}).get('player')
+    players = state.get('players') or []
+    if not isinstance(seat, int) or not (0 <= seat < len(players)) or len(players) < 2:
+        return {}, None, []
+    own = players[seat] or {}
+    opp = players[1 - seat] or {}
+    opp_bench = [m for m in (opp.get('bench') or []) if isinstance(m, dict) and m.get('id')]
+    if not opp_bench:
+        return {}, None, []
+
+    assigned = {}
+    pending_mon_id = None
+    if tx_root:
+        for pref in (tx_root.get('prefixSelections') or []):
+            if not isinstance(pref, dict):
+                continue
+            op = pref.get('operation', 'select')
+            if op == 'back':
+                if pending_mon_id is not None:
+                    pending_mon_id = None
+                else:
+                    assigned.clear()
+                continue
+            if op != 'select':
+                continue
+            sigs = pref.get('optionSigs') or []
+            if not sigs:
+                continue
+            sig0 = sigs[0] or {}
+            if sig0.get('monId'):
+                pending_mon_id = sig0['monId']
+            elif pending_mon_id is not None:
+                cnt = sig0.get('value')
+                if cnt is None and isinstance(sig0.get('label'), str):
+                    m_dig = re.search(r'\d+', sig0['label'])
+                    cnt = int(m_dig.group(0)) if m_dig else None
+                if isinstance(cnt, (int, float)) and not isinstance(cnt, bool) and int(cnt) > 0:
+                    assigned[pending_mon_id] = assigned.get(pending_mon_id, 0) + int(cnt)
+                pending_mon_id = None
+
+    # Also read authoritative deferred counts & protection flags directly from target menu hints
+    hint_protected = set()
+    choice = ((packet or {}).get('decision') or {}).get('choice') or {}
+    for o in (choice.get('options') or []):
+        mon = o.get('mon')
+        if not isinstance(mon, dict) or not mon.get('id'):
+            continue
+        mid = mon['id']
+        hint = str(o.get('hint') or '')
+        if '保护生效' in hint:
+            hint_protected.add(mid)
+        m_asg = re.search(r'已分配(\d+)个', hint)
+        if m_asg:
+            assigned[mid] = max(int(assigned.get(mid, 0)), int(m_asg.group(1)))
+
+    cards_map = (catalog or {}).get('cards') if isinstance(catalog, dict) else {}
+    ff_mons = (obs.get('fieldFacts') or {}).get('monsters') or {}
+
+    def _ab_effect(mon):
+        if not isinstance(mon, dict):
+            return None
+        st = mon.get('stack') or []
+        ck = (st[-1] or {}).get('key') if st and isinstance(st[-1], dict) else None
+        ab = (cards_map.get(ck) or {}).get('ability') if ck else None
+        return ab.get('effect') if isinstance(ab, dict) else None
+
+    own_act_ab = _ab_effect(own.get('active'))
+    opp_has_sphere = any(
+        _ab_effect(m) == 'sphere' and not (m is opp.get('active') and own_act_ab == 'midnightFlutter')
+        for m in [opp.get('active'), *opp_bench]
+        if isinstance(m, dict)
+    )
+
+    def _is_effect_protected(mon):
+        if mon['id'] in hint_protected:
+            return True
+        if opp_has_sphere:
+            return True
+        if _ab_effect(mon) == 'veil':
+            return True
+        return any(
+            isinstance(e, dict) and (e.get('key') == 'mist' or (cards_map.get(e.get('key')) or {}).get('effect') == 'mist')
+            for e in (mon.get('energies') or [])
+        )
+
+    rem_caps = {}
+    for mon in opp_bench:
+        mid = mon['id']
+        if _is_effect_protected(mon):
+            rem_caps[mid] = 0
+            continue
+        max_hp = int((ff_mons.get(mid) or {}).get('maxHP') or 0)
+        if max_hp <= 0:
+            st = mon.get('stack') or []
+            ck = (st[-1] or {}).get('key') if st and isinstance(st[-1], dict) else None
+            max_hp = int((cards_map.get(ck) or {}).get('hp') or 0) if ck else 0
+        rem_hp = max(0, max_hp - int(mon.get('damage') or 0))
+        rem_caps[mid] = max(0, ((rem_hp + 9) // 10) - int(assigned.get(mid, 0)))
+    return rem_caps, pending_mon_id, opp_bench
+
+
+def _damage_counter_target_penalties(packet, tx_root, entries, catalog=None, *, penalty: float = 0.24) -> dict[int, float]:
+    """Generic saturated/protected target penalty for damage-counter target menus (0 card names!).
+
+    When at least one bench Pokemon still has positive remaining counter capacity (`rem_cap > 0`),
+    flag already-lethal-assigned or effect-protected bench targets (`rem_cap == 0`) so search never
+    re-selects a dead target (e.g. Budew already assigned 3/3 counters) while another bench target
+    can still take counters. Necessary overkill (all bench targets `rem_cap == 0`) gets `{}`.
+    """
+    if not entries or not _is_damage_counter_target_choice(packet):
+        return {}
+    rem_caps, _, _ = _damage_counter_bench_caps(packet, tx_root=tx_root, catalog=catalog)
+    if not rem_caps:
+        return {}
+    # Only consider bench mons present in this choice's entries
+    entry_mids = []
+    for tok_i, sem in entries:
+        sigs = (sem or {}).get('optionSigs') or []
+        mid = (sigs[-1] or {}).get('monId') if sigs else None
+        if mid and mid in rem_caps:
+            entry_mids.append((int(tok_i), mid))
+    if not entry_mids or not any(rem_caps[mid] > 0 for _, mid in entry_mids):
+        return {}
+    return {tok_i: float(penalty) for tok_i, mid in entry_mids if rem_caps[mid] <= 0}
+
+
+def _numeric_overkill_penalties(packet, tx_root, entries, catalog=None, *, penalty_per_wasted: float = 0.08) -> dict[int, float]:
+    """Generic avoidable-overkill penalty for numeric damage-counter allocation menus (0 card names!).
+
+    Computes exact remaining counter capacity on the currently targeted opponent bench Pokemon
+    and on all OTHER unprotected opponent bench Pokemon using live `fieldFacts.monsters[id].maxHP`
+    and `tx_root.prefixSelections` (mirroring `engine.js` `phantomCounters` deferred damage).
+    - Necessary overkill (when no other unprotected bench Pokemon can absorb the excess) gets 0 penalty.
+    - Avoidable overkill (counters wasted on a dead target while other unprotected bench Pokemon have HP)
+      receives `penalty_per_wasted * avoidable_wasted`.
+    """
+    if not tx_root or not entries or not _is_pure_numeric_choice(packet):
+        return {}
+    choice = (packet.get('decision') or {}).get('choice') or {}
+    options = choice.get('options') or []
+    title = str(choice.get('title') or '')
+    if '伤害指示物' not in title and not any('伤害指示物' in str(o.get('label') or '') for o in options):
+        return {}
+
+    rem_caps, pending_mon_id, opp_bench = _damage_counter_bench_caps(packet, tx_root=tx_root, catalog=catalog)
+    if not pending_mon_id or pending_mon_id not in rem_caps:
+        return {}
+
+    target_cap = rem_caps[pending_mon_id]
+    other_cap = sum(cap for mid, cap in rem_caps.items() if mid != pending_mon_id)
+    if other_cap <= 0:
+        return {}
+
+    max_avail = max(int(o['value']) for o in options if isinstance(o.get('value'), (int, float)))
+    max_other_at_cap = min(other_cap, max(0, max_avail - target_cap))
+    penalties = {}
+    for tok_i, sem in entries:
+        sigs = (sem or {}).get('optionSigs') or []
+        val = (sigs[-1] or {}).get('value') if sigs else None
+        if not isinstance(val, (int, float)) or isinstance(val, bool):
+            continue
+        v = int(val)
+        if v <= target_cap:
+            continue
+        useful_other_at_v = min(other_cap, max(0, max_avail - v))
+        avoidable_wasted = max(0, max_other_at_cap - useful_other_at_v)
+        if avoidable_wasted > 0:
+            penalties[int(tok_i)] = float(penalty_per_wasted * avoidable_wasted)
+    return penalties
+
+
+def _filter_rollout_damage_counter_choice(pkt, bm, mask, probs, catalog=None):
+    """Generic rollout-policy filter for damage-counter allocation choices (0 card names!).
+
+    Prevents raw-PPO rollouts inside search from re-selecting already-lethal-assigned bench targets,
+    overkilling when another bench target can absorb counters, or looping on `back` (`重新选择`/`重新分配`),
+    so multi-step splits (e.g. 3+3 double KO) are accurately evaluated during lookahead!
+    """
+    dec = (pkt or {}).get('decision') or {}
+    if dec.get('kind') != 'choice':
+        return None
+    choice = dec.get('choice') or {}
+    options = choice.get('options') or []
+    if not options:
+        return None
+    ctrl = ChoiceController(pkt, allow_concede=False)
+    tokens, ctrl_mask = ctrl.menu()
+    legal_mask = np.asarray(mask, dtype=bool)
+    n_tok = min(len(tokens), len(legal_mask), len(ctrl_mask))
+
+    if _is_damage_counter_target_choice(pkt):
+        rem_caps, _, _ = _damage_counter_bench_caps(pkt, tx_root=None, catalog=catalog)
+        if rem_caps:
+            bm['sim_dmg_caps'] = dict(rem_caps)
+        opt_toks = [
+            i for i in range(n_tok)
+            if legal_mask[i] and ctrl_mask[i] and tokens[i].kind == 'option' and tokens[i].index < len(options)
+        ]
+        if not opt_toks:
+            return None
+        unsat = [i for i in opt_toks if rem_caps.get((options[tokens[i].index].get('mon') or {}).get('id'), 0) > 0]
+        keep = unsat if unsat else opt_toks
+        fmask = np.zeros_like(legal_mask, dtype=bool)
+        for i in keep:
+            fmask[i] = True
+        return deterministic_argmax_probs(probs, fmask)
+
+    if _is_pure_numeric_choice(pkt):
+        title = str(choice.get('title') or '')
+        if '伤害指示物' not in title and not any('伤害指示物' in str(o.get('label') or '') for o in options):
+            return None
+        opt_toks = [
+            i for i in range(n_tok)
+            if legal_mask[i] and ctrl_mask[i] and tokens[i].kind == 'option' and tokens[i].index < len(options)
+        ]
+        if not opt_toks:
+            return None
+        # Resolve pending target & remaining capacities from saved rollout caps or actionContext.selections
+        sels = ((pkt.get('info') or {}).get('actionContext') or {}).get('selections') or []
+        pending_mid = None
+        for sel in reversed(sels):
+            targs = (sel or {}).get('targets') or []
+            if targs and isinstance(targs[0], dict) and targs[0].get('id'):
+                pending_mid = targs[0]['id']
+                break
+        rem_caps = bm.get('sim_dmg_caps')
+        if not rem_caps and pending_mid:
+            rem_caps, _, _ = _damage_counter_bench_caps(pkt, tx_root=None, catalog=catalog)
+        keep = opt_toks
+        if rem_caps and pending_mid in rem_caps:
+            target_cap = int(rem_caps[pending_mid])
+            other_cap = sum(int(cap) for mid, cap in rem_caps.items() if mid != pending_mid)
+            if other_cap > 0:
+                max_avail = max(int(options[tokens[i].index]['value']) for i in opt_toks)
+                max_other_at_cap = min(other_cap, max(0, max_avail - target_cap))
+                wastes = {}
+                for i in opt_toks:
+                    v = int(options[tokens[i].index]['value'])
+                    if v <= target_cap:
+                        wastes[i] = 0
+                    else:
+                        wastes[i] = max(0, max_other_at_cap - min(other_cap, max(0, max_avail - v)))
+                min_w = min(wastes.values())
+                best_opt_toks = [i for i in opt_toks if wastes[i] == min_w]
+                if best_opt_toks:
+                    keep = best_opt_toks
+        fmask = np.zeros_like(legal_mask, dtype=bool)
+        for i in keep:
+            fmask[i] = True
+        return deterministic_argmax_probs(probs, fmask)
+
+    return None
+
+
+def _revealed_coin_flips(before, after):
+    """Only results published since the root action, including sliding log windows."""
+    old = before.get('logs') or []
+    cur = after.get('logs') or []
+    overlap = min(len(old), len(cur))
+    while overlap and old[-overlap:] != cur[:overlap]:
+        overlap -= 1
+    if old and not overlap:
+        return []  # cannot establish the transaction boundary
+    flips = []
+    for row in cur[overlap:]:
+        text = row.get('text', '') if isinstance(row, dict) else str(row)
+        if '潮旋投币' in text:
+            # Whirlpool uses `this.rng()` directly rather than `this.random()`, so `replayFlips` must not expect it.
+            continue
+        match = re.search(r'投币[：:](正面|反面)', text)
+        if match:
+            flips.append(match[1] == '正面')
+    return flips
+
+
+def _extract_choice_replay_deck_constraints(packet, tx_root):
+    """Extract legally visible `knownDeckTop` and `minOwnDeckCounts` for `choice_replay`.
+
+    100% cheat-free (reads ONLY cards legally revealed to `seat` in `packet` / `tx_root`):
+    - Updates `knownDeckTop` from `packet` when the current pending action legally peeked at
+      more top-of-deck cards without modifying deck length (e.g. Drakloak Recon Directive).
+    - Collects exact lower-bound `minOwnDeckCounts` for cards legally shown in the current
+      own-deck `choice.options` plus any own-deck cards already selected in `prefixSelections`,
+      preventing `determinizeState` from prizing cards the player is legally looking at!
+    """
+    tx_known_top = tx_root.get('knownDeckTop')
+    obs = packet.get('observation') or {}
+    cur_known_top = obs.get('knownDeckTop')
+    cur_state = obs.get('state') or {}
+    tx_state = tx_root.get('visibleState') or {}
+    seat = packet.get('player')
+    tx_players = tx_state.get('players') or []
+    cur_players = cur_state.get('players') or []
+    if not isinstance(seat, int) or not (0 <= seat < len(tx_players)) or not (0 <= seat < len(cur_players)):
+        return tx_known_top, None
+
+    tx_own = tx_players[seat] or {}
+    cur_own = cur_players[seat] or {}
+    tx_deck_len = len(tx_own.get('deck') or [])
+    cur_deck_len = len(cur_own.get('deck') or [])
+    tx_kt_cards = (tx_known_top or {}).get('cards') or []
+    cur_kt_cards = (cur_known_top or {}).get('cards') or []
+    known_top = (
+        cur_known_top
+        if (cur_deck_len == tx_deck_len and len(cur_kt_cards) > len(tx_kt_cards))
+        else tx_known_top
+    )
+
+    tx_non_deck_ids = set()
+    for c in (tx_own.get('hand') or []) + (tx_own.get('discard') or []):
+        if isinstance(c, dict) and c.get('id'):
+            tx_non_deck_ids.add(c['id'])
+    for m in [tx_own.get('active'), *(tx_own.get('bench') or [])]:
+        if not isinstance(m, dict):
+            continue
+        for c in (m.get('stack') or []) + (m.get('energies') or []):
+            if isinstance(c, dict) and c.get('id'):
+                tx_non_deck_ids.add(c['id'])
+        t = m.get('tool')
+        if isinstance(t, dict) and t.get('id'):
+            tx_non_deck_ids.add(t['id'])
+    st_obj = tx_state.get('stadium')
+    if isinstance(st_obj, dict) and st_obj.get('owner') == seat:
+        sc = st_obj.get('card')
+        if isinstance(sc, dict) and sc.get('id'):
+            tx_non_deck_ids.add(sc['id'])
+
+    cur_hand_ids = {c.get('id') for c in (cur_own.get('hand') or []) if isinstance(c, dict) and c.get('id')}
+    cur_discard_ids = {c.get('id') for c in (cur_own.get('discard') or []) if isinstance(c, dict) and c.get('id')}
+    opp_prefix = f'{1 - seat}-'
+
+    counts = Counter()
+    seen_ids = set()
+
+    # 1. Own-deck cards already chosen in earlier steps of this same transaction (`prefixSelections`)
+    for pref in (tx_root.get('prefixSelections') or []):
+        if not isinstance(pref, dict) or pref.get('operation', 'select') != 'select':
+            continue
+        for sig in (pref.get('optionSigs') or []):
+            if not isinstance(sig, dict) or sig.get('monId'):
+                continue
+            ck = sig.get('cardKey')
+            cid = sig.get('cardId')
+            if not ck or not cid:
+                continue
+            if str(cid).startswith(opp_prefix) or cid in tx_non_deck_ids or cid in seen_ids:
+                continue
+            seen_ids.add(cid)
+            counts[ck] += 1
+
+    # 2. Cards legally visible right now in an own-deck `choice.options` menu
+    decision = packet.get('decision') or {}
+    choice = decision.get('choice') or {}
+    options = choice.get('options') or []
+    is_own_deck_menu = (
+        decision.get('kind') == 'choice'
+        and not choice.get('view')
+        and bool(options)
+        and all(
+            isinstance(o.get('card'), dict)
+            and not o['card'].get('hidden')
+            and o['card'].get('key')
+            and not isinstance(o.get('mon'), dict)
+            for o in options
+        )
+        and not all(isinstance(o.get('ruleFacts'), dict) and o['ruleFacts'].get('kind') == 'recovery' for o in options)
+        and not (bool(cur_hand_ids) and all(o['card'].get('id') in cur_hand_ids for o in options))
+        and not (bool(cur_discard_ids) and all(o['card'].get('id') in cur_discard_ids for o in options))
+    )
+    if is_own_deck_menu:
+        for o in options:
+            c = o['card']
+            cid = c.get('id')
+            ck = c.get('key')
+            if not ck:
+                continue
+            if cid:
+                if str(cid).startswith(opp_prefix) or cid in tx_non_deck_ids or cid in cur_hand_ids or cid in cur_discard_ids or cid in seen_ids:
+                    continue
+                seen_ids.add(cid)
+            counts[ck] += 1
+
+    return known_top, (dict(counts) if counts else None)
+
+
+def _select_choice_candidates(packet, controller, encoded, prior_probs, cfg: SearchConfig, *, catalog=None, is_ko_promotion=False, opp_board_mode=None):
     """Select top-K semantically distinct complete-submission candidates for a `choice` menu.
 
     Scopes (0 card-specific rules):
-    - `all`: all non-view, non-hidden complete-submission choices.
+    - `all`: all non-view, non-hidden complete-submission choices (+ 2-card deck search lookahead).
     - `board`: in-play Pokemon target choices (`opt.mon`) + public discard recovery (`ruleFacts.kind == 'recovery'`).
     - `board_hand`: `board` + own-hand card choices (incl. 2/3-card hand discard lookahead)
       + generic cross-category 1-card deck tutors (`min<=1, max==1`, options spanning >=2 card kinds,
       e.g. Boom Boom Groove / Quick Search, always keeping highest-prior energy option alongside top-K).
+    - `board_hand_deck`: `board_hand` + targeted full-deck card searches (1-card and 2-card unordered
+      pair lookahead, e.g. Nest Ball / Ultra Ball target / Buddy-Buddy Poffin / Arven / Earthen Vessel).
     - `none`: disabled.
     Returns list of `(token_index, semantic_branch_selection)`.
     """
@@ -740,20 +1202,51 @@ def _select_choice_candidates(packet, controller, encoded, prior_probs, cfg: Sea
     players = state.get('players') or []
     own = players[seat] if (isinstance(seat, int) and 0 <= seat < len(players)) else {}
     own_hand_ids = {c.get('id') for c in (own.get('hand') or []) if isinstance(c, dict) and c.get('id')}
+    own_discard_ids = {c.get('id') for c in (own.get('discard') or []) if isinstance(c, dict) and c.get('id')}
     is_own_hand = bool(options) and bool(own_hand_ids) and all(
         isinstance(o.get('card'), dict) and o['card'].get('id') in own_hand_ids
         for o in options
     )
+    is_own_discard = bool(options) and bool(own_discard_ids) and all(
+        isinstance(o.get('card'), dict) and o['card'].get('id') in own_discard_ids
+        for o in options
+    )
+    is_board_mon = bool(options) and all(isinstance(o.get('mon'), dict) for o in options)
+    is_public_recovery = bool(options) and all(
+        isinstance(o.get('ruleFacts'), dict) and o['ruleFacts'].get('kind') == 'recovery'
+        for o in options
+    )
+    is_numeric_choice = (
+        bool(options)
+        and not is_own_hand
+        and not is_own_discard
+        and not is_board_mon
+        and not is_public_recovery
+        and all(
+            isinstance(o.get('value'), (int, float))
+            and not isinstance(o.get('value'), bool)
+            and not isinstance(o.get('mon'), dict)
+            and not isinstance(o.get('card'), dict)
+            for o in options
+        )
+    )
+    is_deck_card_choice = (
+        bool(options)
+        and not is_own_hand
+        and not is_own_discard
+        and not is_board_mon
+        and not is_public_recovery
+        and not is_numeric_choice
+        and all(isinstance(o.get('card'), dict) and o['card'].get('key') for o in options)
+    )
 
     cards_catalog = (catalog or {}).get('cards') if isinstance(catalog, dict) else None
     is_universal_tutor = False
-    if (cfg.choice_scope in ('board_hand', 'all')
-            and not is_own_hand
-            and bool(options)
+    if (cfg.choice_scope in ('board_hand', 'board_hand_deck', 'all')
+            and is_deck_card_choice
             and bool(cards_catalog)
             and int(choice.get('min', 0)) <= 1
-            and int(choice.get('max', 0)) == 1
-            and all(isinstance(o.get('card'), dict) and o['card'].get('key') for o in options)):
+            and int(choice.get('max', 0)) == 1):
         opt_kinds = {
             (cards_catalog.get(o['card']['key']) or {}).get('kind')
             for o in options
@@ -762,22 +1255,30 @@ def _select_choice_candidates(packet, controller, encoded, prior_probs, cfg: Sea
         if len(opt_kinds) >= 2:
             is_universal_tutor = True
 
-    is_board_mon = bool(options) and all(isinstance(o.get('mon'), dict) for o in options)
-    if cfg.choice_scope in ('board', 'board_hand'):
-        is_public_recovery = bool(options) and all(
-            isinstance(o.get('ruleFacts'), dict) and o['ruleFacts'].get('kind') == 'recovery'
-            for o in options
-        )
+    if cfg.choice_scope in ('board', 'board_hand', 'board_hand_deck'):
         allowed = (
             is_board_mon
             or is_public_recovery
-            or (cfg.choice_scope == 'board_hand' and (is_own_hand or is_universal_tutor))
+            or is_numeric_choice
+            or (cfg.choice_scope in ('board_hand', 'board_hand_deck') and (is_own_hand or is_universal_tutor))
+            or (cfg.choice_scope == 'board_hand_deck' and is_deck_card_choice)
         )
         if not allowed:
             return []
 
+    is_dmg_target_choice = _is_damage_counter_target_choice(packet)
     eff_skip = cfg.choice_skip_prior_threshold
-    if is_own_hand:
+    eff_top_k = int(cfg.choice_top_k)
+    if is_numeric_choice or is_dmg_target_choice:
+        # Damage-counter allocation menus (both bench target selection and 1..6 numeric count):
+        # NEVER skip on high raw prior (raw PPO reaches 99.3% on already-dead targets and 99.999%
+        # on overkill 6), and evaluate all bench targets / all 6 distinct counts!
+        eff_skip = 1.01
+        eff_top_k = max(eff_top_k, len(options), 6)
+    elif is_deck_card_choice and not is_universal_tutor and cfg.choice_scope in ('board_hand_deck', 'all'):
+        eff_skip = float(cfg.deck_search_skip_prior_threshold)
+        eff_top_k = int(cfg.deck_search_choice_top_k)
+    if is_own_hand or opp_board_mode == 'bench_discard':
         eff_skip = max(eff_skip, cfg.hand_discard_skip_prior_threshold)
     if is_ko_promotion and is_board_mon:
         # Raise threshold when bench options differ in identity, damage, exact energy types/special energies,
@@ -823,7 +1324,7 @@ def _select_choice_candidates(packet, controller, encoded, prior_probs, cfg: Sea
     # enumerates unique unordered discard multisets so duplicate hand cards (e.g. [ralts, ralts, arven, nest])
     # still search distinct keep choices, and no two branches waste budget on the same discard set in different orders!
     rem_picks = target_max - len(already_selected)
-    if (cfg.choice_scope in ('board_hand', 'all')
+    if (cfg.choice_scope in ('board_hand', 'board_hand_deck', 'all')
             and is_own_hand
             and int(choice.get('min', 0)) in (2, 3)
             and int(choice.get('max', 0)) == int(choice.get('min', 0))
@@ -895,6 +1396,262 @@ def _select_choice_candidates(packet, controller, encoded, prior_probs, cfg: Sea
                     return out
         return []
 
+    # Opponent-turn forced bench discard (e.g. Area Zero Underdepths replaced -> discard excess bench Pokemon):
+    # Support BOTH single-pick (rem_picks == 1) and multi-pick (rem_picks in 2..3) combinations, ALWAYS testing
+    # raw top-1 AND combinations that discard the least-invested (0-energy / no-tool / non-ex) bench Pokemon!
+    if opp_board_mode == 'bench_discard' and 1 <= rem_picks <= 3 and getattr(controller, 'plans', None) is None:
+        cards_cat = cards_catalog or {}
+        legal_bench_opts = []
+        for tok_i, tok in enumerate(tokens):
+            if tok_i >= len(encoded.mask) or not bool(encoded.mask[tok_i]) or not bool(ctrl_mask[tok_i]):
+                continue
+            if tok.kind != 'option' or tok.index in already_set:
+                continue
+            opt = options[tok.index]
+            mon = opt.get('mon') if isinstance(opt.get('mon'), dict) else {}
+            stk = mon.get('stack') or []
+            top_key = stk[-1].get('key') if stk and isinstance(stk[-1], dict) else ''
+            cdef = cards_cat.get(top_key) or {}
+            # Generic board investment score (0 card names): energies + tool + ex/stage/HP
+            inv_score = (
+                len(mon.get('energies') or []) * 100
+                + (40 if mon.get('tool') else 0)
+                + (30 if cdef.get('ex') else 0)
+                + int(cdef.get('stage') or 0) * 15
+                + int(cdef.get('hp') or 0) // 20
+            )
+            legal_bench_opts.append((tok_i, tok.index, option_dedup_key(opt), float(prior_probs[tok_i]), opt, inv_score))
+        if len(legal_bench_opts) > rem_picks:
+            ranked_b = sorted(legal_bench_opts, key=lambda x: (-round(x[3], 5), x[0]))
+            if ranked_b[0][3] >= eff_skip:
+                return []
+            if rem_picks == 1:
+                k = max(3, min(int(cfg.choice_top_k), len(ranked_b)))
+                picked_b = list(ranked_b[:k])
+                lowest_inv = min(ranked_b, key=lambda x: (x[5], -round(x[3], 5), x[0]))
+                if all(x[0] != lowest_inv[0] for x in picked_b):
+                    picked_b.append(lowest_inv)
+                return [
+                    (x[0], {'operation': 'select', 'optionSigs': [*already_sigs, option_semantic_sig(x[4])]})
+                    for x in picked_b
+                ]
+            # Multi-pick (2 or 3 bench discards): enumerate distinct discard combinations
+            top1_tok = deterministic_argmax_probs(prior_probs, encoded.mask)
+            combo_map = {}
+            for combo in itertools.combinations(ranked_b, rem_picks):
+                mset = tuple(sorted(x[4]['mon']['id'] for x in combo))
+                p_score = sum(x[3] for x in combo)
+                inv_sum = sum(x[5] for x in combo)
+                combo_map[mset] = (p_score, inv_sum, combo)
+            if len(combo_map) >= 2:
+                by_prior = sorted(combo_map.values(), key=lambda it: (-round(it[0], 5), it[1], tuple(x[0] for x in it[2])))
+                by_low_inv = sorted(combo_map.values(), key=lambda it: (it[1], -round(it[0], 5), tuple(x[0] for x in it[2])))
+                top_entry = next((it for it in by_prior if any(x[0] == top1_tok for x in it[2])), by_prior[0])
+                ordered_combos = [top_entry]
+                seen_msets = {tuple(sorted(x[4]['mon']['id'] for x in top_entry[2]))}
+                for it in by_low_inv[:2] + by_prior:
+                    ms = tuple(sorted(x[4]['mon']['id'] for x in it[2]))
+                    if ms not in seen_msets:
+                        seen_msets.add(ms)
+                        ordered_combos.append(it)
+                k = max(3, min(int(cfg.choice_top_k) + 1, len(ordered_combos)))
+                used_leads = set()
+                out_b = []
+                for idx_c, (_ps, _inv, combo) in enumerate(ordered_combos):
+                    if len(out_b) >= k:
+                        break
+                    lead = None
+                    if idx_c == 0:
+                        lead = next((x for x in combo if x[0] == top1_tok and x[0] not in used_leads), None)
+                    if lead is None:
+                        lead = next((x for x in combo if x[0] not in used_leads), None)
+                    if lead is None:
+                        continue
+                    used_leads.add(lead[0])
+                    ordered_c = [lead] + [x for x in combo if x[0] != lead[0]]
+                    out_b.append((
+                        lead[0],
+                        {'operation': 'select', 'optionSigs': [*already_sigs, *[option_semantic_sig(x[4]) for x in ordered_c]]},
+                    ))
+                if len(out_b) >= 2:
+                    return out_b
+        return []
+
+    # Stage 10 Step 1: 0/1/2-card lookahead for targeted full-deck searches with max==2
+    # (e.g. Buddy-Buddy Poffin / Earthen Vessel / Noctowl Jewel Seeker / Techno Radar / Jacq / Ciphermaniac).
+    # Generates legal 0-card (`finish`), 1-card (`finishAfter=True`), and 2-card unordered pairs,
+    # guarantees the policy's raw `top1_tok` is ALWAYS included in the searched set so `improved_probs`
+    # stays strictly consistent with `best_cand` for ExIt distillation, and caps each card key to <=2
+    # copies in the pair pool so 4-of duplicates never crowd out distinct 2nd targets!
+    if (cfg.choice_scope in ('board_hand_deck', 'all')
+            and is_deck_card_choice
+            and int(choice.get('max', 0)) == 2
+            and int(choice.get('min', 0)) <= 2
+            and target_max == 2
+            and rem_picks == 2
+            and getattr(controller, 'plans', None) is None
+            and choice.get('energyCost') is None):
+        min_pick = int(choice.get('min', 0))
+        finish_tok = None
+        finish_prior = 0.0
+        legal_opt_tokens = []
+        for tok_i, tok in enumerate(tokens):
+            if tok_i >= len(encoded.mask) or not bool(encoded.mask[tok_i]) or not bool(ctrl_mask[tok_i]):
+                continue
+            p_val = float(prior_probs[tok_i])
+            if tok.kind == 'finish':
+                finish_tok = tok_i
+                finish_prior = p_val
+                continue
+            if tok.kind != 'option' or tok.index in already_set:
+                continue
+            opt = options[tok.index]
+            dkey = option_dedup_key(opt)
+            legal_opt_tokens.append((tok_i, tok.index, dkey, p_val, opt))
+        if finish_tok is not None and finish_prior >= eff_skip:
+            return []
+        if not legal_opt_tokens:
+            return []
+        ranked_all_opts = sorted(legal_opt_tokens, key=lambda x: (-round(x[3], 5), x[0]))
+        if ranked_all_opts[0][3] >= eff_skip:
+            return []
+
+        top1_tok = deterministic_argmax_probs(prior_probs, encoded.mask)
+        # Keep at most 2 copies per distinct card key so 4-of cards cannot starve other options
+        pool = []
+        dkey_counts = {}
+        for item in ranked_all_opts:
+            dk = item[2]
+            cnt = dkey_counts.get(dk, 0)
+            if cnt >= 2:
+                continue
+            dkey_counts[dk] = cnt + 1
+            pool.append(item)
+            if len(pool) >= 8:
+                break
+
+        # Enumerate unique 2-card unordered multisets
+        combo_map = {}
+        for combo in itertools.combinations(pool, 2):
+            mset = tuple(sorted(x[2] for x in combo))
+            score = combo[0][3] + combo[1][3]
+            prev = combo_map.get(mset)
+            if prev is None or score > prev[0] + 1e-6:
+                combo_map[mset] = (score, combo)
+        ranked_combos = sorted(
+            combo_map.values(),
+            key=lambda item: (-round(item[0], 5), tuple(x[0] for x in item[1])),
+        )
+
+        # Build 1-card candidates (valid whenever min_pick <= 1) keyed by distinct card key,
+        # preserving ALL tokens of that card key so a spare copy can serve as lead if copy #1 led a pair!
+        one_card_groups = []
+        if min_pick <= 1:
+            by_dkey = {}
+            for item in ranked_all_opts:
+                by_dkey.setdefault(item[2], []).append(item)
+            one_card_groups = sorted(
+                by_dkey.values(),
+                key=lambda items: (-round(sum(x[3] for x in items), 5), items[0][0]),
+            )
+
+        out = []
+        used_lead_toks = set()
+        used_pair_msets = set()
+        used_one_dkeys = set()
+
+        def _add_finish():
+            if min_pick == 0 and finish_tok is not None and finish_tok not in used_lead_toks:
+                used_lead_toks.add(finish_tok)
+                out.append((finish_tok, {'operation': 'select', 'optionSigs': list(already_sigs)}))
+                return True
+            return False
+
+        def _add_pair(combo, *, prefer_tok=None):
+            mset = tuple(sorted(x[2] for x in combo))
+            if mset in used_pair_msets:
+                return False
+            lead = None
+            if prefer_tok is not None:
+                lead = next((x for x in combo if x[0] == prefer_tok and x[0] not in used_lead_toks), None)
+            if lead is None:
+                lead = next((x for x in combo if x[0] not in used_lead_toks), None)
+            if lead is None:
+                return False
+            used_pair_msets.add(mset)
+            used_lead_toks.add(lead[0])
+            ordered_combo = [lead] + [x for x in combo if x[0] != lead[0]]
+            out.append((
+                lead[0],
+                {
+                    'operation': 'select',
+                    'optionSigs': [*already_sigs, *[option_semantic_sig(x[4]) for x in ordered_combo]],
+                },
+            ))
+            return True
+
+        def _add_one_card(items, *, prefer_tok=None):
+            dkey_one = items[0][2] if items else None
+            if dkey_one in used_one_dkeys:
+                return False
+            lead = None
+            if prefer_tok is not None:
+                lead = next((x for x in items if x[0] == prefer_tok and x[0] not in used_lead_toks), None)
+            if lead is None:
+                lead = next((x for x in items if x[0] not in used_lead_toks), None)
+            if lead is None:
+                return False
+            used_one_dkeys.add(dkey_one)
+            used_lead_toks.add(lead[0])
+            out.append((
+                lead[0],
+                {
+                    'operation': 'select',
+                    'optionSigs': [*already_sigs, option_semantic_sig(lead[4])],
+                    'finishAfter': True,
+                },
+            ))
+            return True
+
+        # 1. Guarantee raw `top1_tok` is ALWAYS included as candidate #0!
+        if top1_tok == finish_tok:
+            _add_finish()
+        else:
+            top_pair = next((c for _, c in ranked_combos if any(x[0] == top1_tok for x in c)), None)
+            if top_pair is not None:
+                _add_pair(top_pair, prefer_tok=top1_tok)
+            elif min_pick <= 1:
+                top_grp = next((grp for grp in one_card_groups if any(x[0] == top1_tok for x in grp)), None)
+                if top_grp is not None:
+                    _add_one_card(top_grp, prefer_tok=top1_tok)
+
+        # 2. Fill top distinct 2-card pairs up to `eff_top_k`, reserving >=1 free option token
+        #    for a legal 1-card choice whenever `min_pick <= 1` and >=2 option tokens exist
+        #    (e.g. 3 distinct deck targets -> 2 pairs + 1 single-card + 1 finish, never starving 1-card!).
+        pair_budget = max(2, eff_top_k)
+        reserve_opt_for_one = 1 if (min_pick <= 1 and len(legal_opt_tokens) >= 2) else 0
+        opt_tok_set = {x[0] for x in legal_opt_tokens}
+        for _score, combo in ranked_combos:
+            if len(out) >= pair_budget:
+                break
+            if len(opt_tok_set - used_lead_toks) <= reserve_opt_for_one:
+                break
+            _add_pair(combo)
+
+        # 3. For optional `min_pick <= 1` searches, also include a legal 1-card option (stops via finishAfter)
+        #    and/or `finish` (0-card) so search can choose 0, 1, or 2 cards without forcing full-2 bench clog!
+        max_total = pair_budget + (1 if min_pick == 0 and finish_tok is not None else 0) + (1 if min_pick <= 1 else 0)
+        if min_pick <= 1 and len(out) < max_total:
+            for grp in one_card_groups:
+                if _add_one_card(grp):
+                    break
+        if min_pick == 0 and finish_tok is not None and finish_tok not in used_lead_toks and len(out) < max_total:
+            _add_finish()
+
+        if len(out) >= 2:
+            return out
+        return []
+
     # Collect legal complete-submission tokens, deduplicating identical deck copies
     groups = {}  # dedup_key -> {'best_idx': int, 'best_p': float, 'sum_p': float, 'sem': dict, 'opt': dict|None}
     for tok_i, tok in enumerate(tokens):
@@ -927,6 +1684,12 @@ def _select_choice_candidates(packet, controller, encoded, prior_probs, cfg: Sea
                 g['opt'] = opt_ref
 
     if len(groups) < 2:
+        # On a damage-counter allocation menu with only 1 legal option (e.g. `remaining == 1`
+        # -> only `1个` + `back`), return that sole option so search never falls back to raw
+        # PPO clicking `back` in an infinite policy_loop!
+        if len(groups) == 1 and (is_numeric_choice or is_dmg_target_choice):
+            only_g = next(iter(groups.values()))
+            return [(only_g['best_idx'], only_g['sem'])]
         return []
 
     ranked = sorted(groups.values(), key=lambda g: (-round(g['sum_p'], 5), g['best_idx']))
@@ -966,7 +1729,7 @@ def _select_choice_candidates(packet, controller, encoded, prior_probs, cfg: Sea
     if ranked[0]['sum_p'] >= eff_skip and trapped_active_group is None:
         return []
 
-    k = max(2, min(int(cfg.choice_top_k), len(ranked)))
+    k = max(2, min(eff_top_k, len(ranked)))
     picked = list(ranked[:k])
     if trapped_active_group is not None and all(g['dkey'] != trapped_active_group['dkey'] for g in picked):
         picked.append(trapped_active_group)
@@ -992,7 +1755,7 @@ def _is_ko_promotion_choice(packet, cfg: SearchConfig):
     and every legal option is a single-pick bench Pokemon of the deciding seat.
     """
     if (not cfg.search_choices
-            or cfg.choice_scope not in ('all', 'board', 'board_hand')
+            or cfg.choice_scope not in ('all', 'board', 'board_hand', 'board_hand_deck')
             or not cfg.search_opponent_turn_promotions):
         return False
     decision = packet.get('decision') or {}
@@ -1021,6 +1784,68 @@ def _is_ko_promotion_choice(packet, cfg: SearchConfig):
         isinstance(o.get('mon'), dict) and o['mon'].get('id') in bench_ids
         for o in options
     )
+
+
+def _detect_opponent_turn_board_choice(packet, cfg: SearchConfig, *, catalog=None):
+    """Generic structural detector for non-KO opponent-turn forced own-board choices (0 card rules!).
+
+    Detects:
+      - `'bench_discard'`: opponent's action lowered own bench limit below `len(own.bench)` (e.g.
+        replacing Area Zero Underdepths or KO'ing last Tera Pokemon), forcing exact `excess` discards.
+      - `'bench_switch'`: opponent's effect forces own seat to choose 1 bench Pokemon to become active
+        while `own.active` is still present (e.g. Iron Bundle Hyper Blower / Escape Rope-like effects).
+    """
+    if (not cfg.search_choices
+            or cfg.choice_scope not in ('all', 'board', 'board_hand', 'board_hand_deck')
+            or not cfg.search_opponent_turn_promotions):
+        return None
+    decision = packet.get('decision') or {}
+    if decision.get('kind') != 'choice':
+        return None
+    choice = decision.get('choice') or {}
+    if choice.get('view') or choice.get('energyCost') is not None:
+        return None
+    state = (packet.get('observation') or {}).get('state') or {}
+    if state.get('phase') != 'play':
+        return None
+    seat = packet.get('player')
+    players = state.get('players') or []
+    if not isinstance(seat, int) or not (0 <= seat < len(players)) or len(players) < 2:
+        return None
+    if state.get('current') == seat:
+        return None
+    own = players[seat]
+    if own.get('active') is None:
+        return None
+    bench = own.get('bench') or []
+    if len(bench) < 2:
+        return None
+    min_pick = int(choice.get('min', 0))
+    max_pick = int(choice.get('max', 0))
+    if min_pick < 1 or min_pick != max_pick:
+        return None
+    bench_ids = {m.get('id') for m in bench if isinstance(m, dict) and m.get('id')}
+    options = choice.get('options') or []
+    if len(options) <= min_pick or not all(
+        isinstance(o.get('mon'), dict) and o['mon'].get('id') in bench_ids
+        for o in options
+    ):
+        return None
+    cards_catalog = (catalog or {}).get('cards') or {}
+    stadium = state.get('stadium')
+    st_key = (stadium.get('card') or {}).get('key') if isinstance(stadium, dict) else None
+    own_in_play = [own['active'], *bench]
+    has_tera = any(
+        bool((cards_catalog.get((m.get('stack') or [{}])[-1].get('key')) or {}).get('tera'))
+        for m in own_in_play if isinstance(m, dict)
+    )
+    bench_limit = 8 if (st_key == 'areaZero' and has_tera) else 5
+    excess = len(bench) - bench_limit
+    if excess >= 1 and min_pick == excess:
+        return 'bench_discard'
+    if excess <= 0 and min_pick == 1:
+        return 'bench_switch'
+    return None
 
 
 def _infer_promotion_advance_mode(packet):
@@ -1179,6 +2004,55 @@ def _terminal_progress_score(pkt, root_seat: int, base_r: float, *, steps: int =
     return float(max(0.0, min(1.0, float(opp_p) / 6.0)))
 
 
+def _enforce_best_cand_argmax(improved: np.ndarray, legal_mask: np.ndarray, searched_cands, best_cand: int) -> np.ndarray:
+    """Guarantee `int(np.argmax(improved)) == int(best_cand)` without EVER boosting unsearched actions.
+
+    When searched probability mass is split across several close branches, a legal unsearched action
+    can retain a prior higher than `improved[best_cand]`, causing ExIt distillation supervision
+    (`improved`) to disagree with the executed search choice (`best_cand`). This smoothly scales down
+    ONLY the unsearched mass and transfers it proportionally into the searched distribution so
+    `best_cand` strictly leads all unsearched actions while preserving sum=1.0 and relative ratios.
+    """
+    n = len(improved)
+    b = int(best_cand)
+    if not (0 <= b < n):
+        return improved
+    imp = np.asarray(improved, dtype=np.float64).copy()
+    s_set = {int(c) for c in searched_cands if 0 <= int(c) < n and bool(legal_mask[int(c)])}
+    if b not in s_set:
+        return improved
+    unsearched = [i for i in range(n) if bool(legal_mask[i]) and i not in s_set]
+    if unsearched:
+        max_u = max(float(imp[i]) for i in unsearched)
+        best_p = float(imp[b])
+        if best_p <= max_u + 1e-5:
+            u_sum = sum(float(imp[i]) for i in unsearched)
+            s_sum = sum(float(imp[i]) for i in s_set)
+            if u_sum > 1e-12 and s_sum > 1e-12 and best_p > 1e-12:
+                s_best_share = best_p / s_sum
+                u_max_share = max_u / u_sum
+                margin = 0.01
+                p_s_new = min(1.0, max(s_sum, (u_max_share + margin) / max(s_best_share + u_max_share, 1e-12)))
+                u_scale = (1.0 - p_s_new) / u_sum
+                s_scale = p_s_new / s_sum
+                for i in unsearched:
+                    imp[i] *= u_scale
+                for i in s_set:
+                    imp[i] *= s_scale
+                total = float(imp.sum())
+                if total > 0.0:
+                    imp /= total
+    out = imp.astype(np.float32)
+    # Guard against sub-1e-6 float32 rounding ties inside s_set so argmax(out) == b strictly
+    if int(np.argmax(out)) != b:
+        max_other = max((float(out[i]) for i in range(n) if i != b), default=0.0)
+        if max_other >= float(out[b]):
+            imp[b] = max(float(imp[b]), max_other + 1e-4)
+            imp /= max(float(imp.sum()), 1e-12)
+            out = imp.astype(np.float32)
+    return out
+
+
 def _select_root_decision_from_q(
     prior_probs: np.ndarray,
     mask: np.ndarray,
@@ -1263,13 +2137,36 @@ def _select_root_decision_from_q(
     elif surv_cands and len(surv_cands) < len(valid_cands):
         tier_used = 'tier2_surv'
         # Tier 2: Exclude confirmed forced-loss candidates whenever any surviving line exists!
-        surv_mask = mask.copy()
+        # Transfer evicted loss-candidate mass strictly to surviving searched lines (NEVER boosting unsearched actions!).
+        legal_f = np.asarray(mask, dtype=bool)
+        p_orig = np.asarray(prior_probs[:len(legal_f)], dtype=np.float64).copy()
+        p_orig[~legal_f] = 0.0
+        p_orig_sum = float(p_orig.sum())
+        if p_orig_sum > 0.0:
+            p_orig /= p_orig_sum
+        elif legal_f.any():
+            p_orig[legal_f] = 1.0 / float(legal_f.sum())
+        surv_only_mask = np.zeros_like(legal_f, dtype=bool)
+        for c in surv_cands:
+            surv_only_mask[c] = True
+        surv_q = {c: candidate_q[c] for c in surv_cands}
+        surv_dist, expected_v = _gumbel_improved_policy(prior_probs, surv_only_mask, surv_q, q_scale, prior_mix=mix)
+        total_searched_mass = float(sum(p_orig[c] for c in valid_cands))
+        improved_f = p_orig.copy()
+        for c in valid_cands:
+            improved_f[c] = 0.0
+        for c in surv_cands:
+            improved_f[c] = total_searched_mass * float(surv_dist[c])
+        imp_sum = float(improved_f.sum())
+        if imp_sum > 0.0:
+            improved_f /= imp_sum
+        improved = improved_f.astype(np.float32)
+        surv_mask = legal_f.copy()
         for c in valid_cands:
             if c not in surv_cands:
                 surv_mask[c] = False
-        surv_q = {c: candidate_q[c] for c in surv_cands}
-        improved, expected_v = _gumbel_improved_policy(prior_probs, surv_mask, surv_q, q_scale, prior_mix=mix)
         best_cand = max(surv_cands, key=lambda c: (round(float(improved[c]), 6), -c))
+        improved = _enforce_best_cand_argmax(improved, surv_mask, surv_cands, best_cand)
     elif not surv_cands:
         tier_used = 'tier3_all_loss'
         # Tier 3: Every searched candidate is a confirmed forced loss -> strict tiebreak by progress!
@@ -1280,6 +2177,7 @@ def _select_root_decision_from_q(
         else:
             improved, _ = _gumbel_improved_policy(prior_probs, mask, candidate_q, q_scale, prior_mix=mix)
             best_cand = max(valid_cands, key=lambda c: (round(float(improved[c]), 6), -c))
+            improved = _enforce_best_cand_argmax(improved, mask, valid_cands, best_cand)
         expected_v = -1.0
     else:
         # Normal non-terminal comparison (with Tier 3b anti-resignation if all candidates saturate near -1.0)
@@ -1297,6 +2195,7 @@ def _select_root_decision_from_q(
         else:
             improved, expected_v = _gumbel_improved_policy(prior_probs, mask, candidate_q, q_scale, prior_mix=mix)
             best_cand = max(valid_cands, key=lambda c: (round(float(improved[c]), 6), -c))
+        improved = _enforce_best_cand_argmax(improved, mask, valid_cands, best_cand)
 
     tiebreak_flip = False
     if int(best_cand) == int(top1_idx):
@@ -1402,18 +2301,25 @@ class GumbelISSearcher:
             branch_mode = 'action'
             promote_advance = 'none'
             is_ko_promo = False
+            plan_only_force = False
+            is_num_choice = False
             if kind == 'action':
-                cands = _select_root_candidates(
+                cands, root_meta = _select_root_candidates(
                     pkt, req.encoded, req.prior_probs, cfg,
                     planned_action_sig=req.planned_action_sig,
                     catalog=getattr(self.encoder, 'catalog', None),
+                    return_meta=True,
                 )
+                plan_only_force = bool(root_meta.get('plan_only_force', False))
                 entries = [(c, None) for c in cands]
             else:
                 # Detect KO promotion FIRST and route EVERY post-KO promotion (both own-turn self-KO
                 # like Dusclops/Dusknoir Cursed Blast where opponent took a prize in between, AND
                 # opponent-turn KO) directly through `ko_promote` with `_infer_promotion_advance_mode`!
                 is_ko_promo = _is_ko_promotion_choice(pkt, cfg)
+                opp_board_mode = None if is_ko_promo else _detect_opponent_turn_board_choice(
+                    pkt, cfg, catalog=getattr(self.encoder, 'catalog', None),
+                )
                 act_ctx = (pkt.get('info') or {}).get('actionContext') or {}
                 if is_ko_promo:
                     branch_mode = 'ko_promote'
@@ -1423,11 +2329,20 @@ class GumbelISSearcher:
                         catalog=getattr(self.encoder, 'catalog', None),
                         is_ko_promotion=True,
                     )
+                elif opp_board_mode:
+                    branch_mode = 'opp_board'
+                    promote_advance = opp_board_mode
+                    entries = _select_choice_candidates(
+                        pkt, req.controller, req.encoded, req.prior_probs, cfg,
+                        catalog=getattr(self.encoder, 'catalog', None),
+                        opp_board_mode=opp_board_mode,
+                    )
                 elif (cfg.search_choices
                         and req.tx_root
                         and req.tx_root.get('rootActionSig')
                         and act_ctx.get('seat') == int(pkt['player'])):
                     branch_mode = 'choice_replay'
+                    is_num_choice = _is_pure_numeric_choice(pkt) or _is_damage_counter_target_choice(pkt)
                     entries = _select_choice_candidates(
                         pkt, req.controller, req.encoded, req.prior_probs, cfg,
                         catalog=getattr(self.encoder, 'catalog', None),
@@ -1450,7 +2365,7 @@ class GumbelISSearcher:
                     ko_promotion=is_ko_promo,
                 )
                 continue
-            active_reqs.append((idx, req, kind, branch_mode, promote_advance, entries, top1_idx, is_ko_promo))
+            active_reqs.append((idx, req, kind, branch_mode, promote_advance, entries, top1_idx, is_ko_promo, plan_only_force, is_num_choice))
 
         if not active_reqs:
             return results
@@ -1467,18 +2382,19 @@ class GumbelISSearcher:
         try:
             # 1. Determinize K closed-decklist parallel worlds per active request (pipelined across workers!)
             det_by_env = {}  # id(senv) -> (senv, [item, ...])
-            for req_idx, req, kind, branch_mode, _adv, entries, _, _is_ko in active_reqs:
+            for req_idx, req, kind, branch_mode, _adv, entries, _, _is_ko, _plan_only, _is_num in active_reqs:
                 key = id(req.search_env)
                 if key not in det_by_env:
                     det_by_env[key] = (req.search_env, [])
+                min_own_deck_counts = None
+                seat = int(req.packet['player'])
                 if branch_mode == 'choice_replay':
                     # Determinize from clean pre-action root state using CURRENT BeliefTracker (incl. legal prize checks!)
                     det_state = req.tx_root['visibleState']
-                    known_top = req.tx_root.get('knownDeckTop')
+                    known_top, min_own_deck_counts = _extract_choice_replay_deck_constraints(req.packet, req.tx_root)
                 else:
                     det_state = req.packet['observation']['state']
                     known_top = req.packet['observation'].get('knownDeckTop')
-                seat = int(req.packet['player'])
                 for w in range(cfg.worlds):
                     slot_id = f"r{req_idx}_w{w}"
                     register_slot(req.search_env, slot_id)
@@ -1492,6 +2408,8 @@ class GumbelISSearcher:
                         'jitterSlots': int(cfg.jitter_slots),
                         'posteriorTemp': float(cfg.posterior_temp),
                     }
+                    if min_own_deck_counts:
+                        item['minOwnDeckCounts'] = min_own_deck_counts
                     if req.tracker_id:
                         item['trackerId'] = req.tracker_id
                     det_by_env[key][1].append(item)
@@ -1500,20 +2418,21 @@ class GumbelISSearcher:
             for senv, rid in det_pending:
                 senv.recv(rid)
 
-            # 2. Clone each world for every candidate & execute root action, choice replay, or KO promote IN ONE BATCH!
-            clone_action_by_env = {}   # id(senv) -> (senv, [item, ...])
-            clone_choice_by_env = {}   # id(senv) -> (senv, [item, ...])
-            clone_promote_by_env = {}  # id(senv) -> (senv, [item, ...])
-            branch_meta = {}           # (id(senv), branch_slot_id) -> dict
-            for req_idx, req, kind, branch_mode, promote_advance, entries, _, _is_ko in active_reqs:
+            # 2. Clone each world for every candidate & execute root action, choice replay, KO promote, or opp-turn board choice IN ONE BATCH!
+            clone_action_by_env = {}    # id(senv) -> (senv, [item, ...])
+            clone_choice_by_env = {}    # id(senv) -> (senv, [item, ...])
+            clone_promote_by_env = {}   # id(senv) -> (senv, [item, ...])
+            clone_opp_board_by_env = {} # id(senv) -> (senv, [item, ...])
+            branch_meta = {}            # (id(senv), branch_slot_id) -> dict
+            for req_idx, req, kind, branch_mode, promote_advance, entries, _, _is_ko, _plan_only, _is_num in active_reqs:
                 senv = req.search_env
                 key = id(senv)
                 raw_turn = int(req.packet['observation']['state']['turn'])
                 root_seat = int(req.packet['player'])
-                # For opponent-turn KO promotion, anchor horizon on learner's upcoming turn (raw_turn + 1)
+                # For opponent-turn KO promotion or forced board choice, anchor horizon on learner's upcoming turn (raw_turn + 1)
                 effective_root_turn = (
                     raw_turn + 1
-                    if (branch_mode == 'ko_promote' and req.packet['observation']['state'].get('current') != root_seat)
+                    if (branch_mode in ('ko_promote', 'opp_board') and req.packet['observation']['state'].get('current') != root_seat)
                     else raw_turn
                 )
                 ply2_eligible = (
@@ -1530,6 +2449,8 @@ class GumbelISSearcher:
                     )
                 )
                 root_cands = req.packet['decision'].get('candidates') or []
+                revealed_flips = (_revealed_coin_flips(req.tx_root['visibleState'], req.packet['observation']['state'])
+                                  if branch_mode == 'choice_replay' else [])
                 cur_choice_title = (req.packet['decision'].get('choice') or {}).get('title')
                 for w in range(cfg.worlds):
                     base_slot = f"r{req_idx}_w{w}"
@@ -1556,7 +2477,24 @@ class GumbelISSearcher:
                                 'rootActionSignature': req.tx_root['rootActionSig'],
                                 'prefixSelections': req.tx_root.get('prefixSelections') or [],
                                 'currentChoiceTitle': cur_choice_title,
+                                'revealedFlips': revealed_flips,
                                 'branchSelection': branch_sem,
+                                'rngSeed': rng_seed,
+                            })
+                        elif branch_mode == 'opp_board':
+                            if key not in clone_opp_board_by_env:
+                                clone_opp_board_by_env[key] = (senv, [])
+                            mon_ids = [
+                                s.get('monId')
+                                for s in (branch_sem.get('optionSigs') or [])
+                                if isinstance(s, dict) and s.get('monId')
+                            ]
+                            clone_opp_board_by_env[key][1].append({
+                                'fromSlotId': base_slot,
+                                'toSlotId': branch_id,
+                                'seat': root_seat,
+                                'mode': promote_advance,
+                                'monIds': mon_ids,
                                 'rngSeed': rng_seed,
                             })
                         else:
@@ -1648,6 +2586,9 @@ class GumbelISSearcher:
             ] + [
                 (key, senv, senv.send_clone_and_promote_many(items))
                 for key, (senv, items) in clone_promote_by_env.items()
+            ] + [
+                (key, senv, senv.send_clone_and_opp_board_many(items))
+                for key, (senv, items) in clone_opp_board_by_env.items()
             ]
             for key, senv, rid in clone_pending:
                 res_list = senv.recv(rid)
@@ -1834,7 +2775,13 @@ class GumbelISSearcher:
                                 bm['depth'] = parent_depth + 1
                                 act_i = int(deep_cands[0]) if deep_cands else deterministic_argmax_probs(probs_np[row_i], enc_sim.mask)
                         else:
-                            act_i = deterministic_argmax_probs(probs_np[row_i], enc_sim.mask)
+                            act_i = None
+                            if d_kind == 'choice':
+                                act_i = _filter_rollout_damage_counter_choice(
+                                    pkt, bm, enc_sim.mask, probs_np[row_i], getattr(self.encoder, 'catalog', None),
+                                )
+                            if act_i is None:
+                                act_i = deterministic_argmax_probs(probs_np[row_i], enc_sim.mask)
 
                         sess = bm['sessions'][seat]
                         ctrl, tok, sel, tr = sess.begin_step(pkt, int(act_i), {}, float(val_f), capture_trace=False)
@@ -2063,7 +3010,7 @@ class GumbelISSearcher:
                         node_opp_prizes[nid] = int(node_opp_prizes.get(only_cid, 0))
                         node_tiebreaks[nid] = float(node_tiebreaks.get(only_cid, 0.0))
 
-            for req_idx, req, kind, branch_mode, _adv, entries, top1_idx, is_ko_promo in active_reqs:
+            for req_idx, req, kind, branch_mode, _adv, entries, top1_idx, is_ko_promo, plan_only_force, is_num_choice in active_reqs:
                 cands = [c for c, _ in entries]
                 failed_count = sum(
                     1 for bm in branch_meta.values()
@@ -2128,6 +3075,18 @@ class GumbelISSearcher:
                 # Only ALL planned worlds succeeding AND terminating in win/loss qualify for Tier 1 / Tier 2!
                 term_win_cands = {c for c in candidate_q if term_win_counts[c] == cfg.worlds}
                 term_loss_cands = {c for c in candidate_q if term_loss_counts[c] == cfg.worlds}
+                # Apply generic avoidable-overkill / saturated-target penalty on non-terminal damage-counter
+                # allocation menus (both count menus AND bench target menus; never overrides Tier-1/Tier-2!).
+                ok_pens = {}
+                if is_num_choice and branch_mode == 'choice_replay' and candidate_q:
+                    cat_obj = getattr(self.encoder, 'catalog', None)
+                    if _is_damage_counter_target_choice(req.packet):
+                        ok_pens = _damage_counter_target_penalties(req.packet, req.tx_root, entries, catalog=cat_obj)
+                    else:
+                        ok_pens = _numeric_overkill_penalties(req.packet, req.tx_root, entries, catalog=cat_obj)
+                    for c_tok, pen_v in ok_pens.items():
+                        if c_tok in candidate_q and c_tok not in term_win_cands and c_tok not in term_loss_cands:
+                            candidate_q[c_tok] = float(max(-0.999, min(0.999, candidate_q[c_tok] - pen_v)))
                 candidate_win_keys = {
                     c: (
                         int(empty_search_counts[c] == 0),
@@ -2143,8 +3102,19 @@ class GumbelISSearcher:
                 # on top1 while a clean alternative exists!
                 base_skip = cfg.skip_prior_threshold if kind == 'action' else cfg.choice_skip_prior_threshold
                 top1_p = float(req.prior_probs[top1_idx]) if top1_idx < len(req.prior_probs) else 0.0
+                # Never treat deck-search `finish` / `finishAfter` early-stop tokens as low-prior tactical
+                # injections that flatten all choice candidates toward uniform!
+                choice_finish_cands = set()
+                if kind == 'choice' and req.controller is not None:
+                    toks_req, _ = req.controller.menu()
+                    for c_i, sem in entries:
+                        if isinstance(sem, dict) and sem.get('finishAfter'):
+                            choice_finish_cands.add(int(c_i))
+                        elif 0 <= int(c_i) < len(toks_req) and toks_req[int(c_i)].kind == 'finish':
+                            choice_finish_cands.add(int(c_i))
                 has_injected_low = any(
-                    c != top1_idx and c < len(req.prior_probs) and float(req.prior_probs[c]) < 0.02
+                    c != top1_idx and c not in choice_finish_cands
+                    and c < len(req.prior_probs) and float(req.prior_probs[c]) < 0.02
                     for c in candidate_q
                 )
                 top1_n_valid = len(q_buckets.get(int(top1_idx), []))
@@ -2165,12 +3135,17 @@ class GumbelISSearcher:
                     or (top1_p >= 0.50 and has_injected_low)
                     or top1_all_empty
                     or top1_all_shuffled_top
+                    or is_num_choice
+                    or (branch_mode == 'opp_board' and promote_advance == 'bench_discard')
                 )
+                if plan_only_force and not top1_all_empty and not top1_all_shuffled_top:
+                    # Pure plan-continuity search must NOT give near-zero-prior `end` artificial uniform mass!
+                    # (Tier-1 confirmed lethal and Tier-2 forced-loss avoidance still override unconditionally.)
+                    use_forced_mix = False
                 eff_prior_mix = cfg.forced_prior_mix if use_forced_mix else 1.0
-                if top1_all_empty or top1_all_shuffled_top:
-                    # Keep penalties gentle (0.12 / 0.10) while tempering extreme 99% prior down to 0.05
-                    # so pointless empty searches / topdeck shuffles flip cleanly across 3-4 candidates
-                    # WITHOUT blocking genuinely beneficial Gardevoir/Raging Bolt energy-dump plays!
+                if top1_all_empty or top1_all_shuffled_top or is_num_choice:
+                    # Keep penalties gentle while tempering extreme 99.999% raw prior down to 0.05
+                    # so empty searches, topdeck shuffles, and numeric counter splits flip cleanly on Q!
                     eff_prior_mix = min(eff_prior_mix, 0.05)
 
                 mask = np.asarray(req.encoded.mask, dtype=bool)
@@ -2210,6 +3185,48 @@ class GumbelISSearcher:
                 }
                 non_noop_cands = [c for c in candidate_q if c not in noop_empty_cands]
                 eff_prior_probs = np.asarray(req.prior_probs, dtype=np.float64).copy()
+                # Fix duplicate-copy prior theft on optional 1-card (`finishAfter=True`) deck searches:
+                # When a 2-card pair exists, a `finishAfter=True` branch borrows a 2nd copy's token whose
+                # raw prior means "pick this card as card #1", NOT "stop after 1 card and refuse card #2".
+                # Scale its prior by `max(finish_prior, 0.08)` and transfer the freed duplicate-copy mass
+                # strictly onto the searched 2-card pairs (preferring pairs containing the same cardKey).
+                if branch_mode == 'choice_replay' and req.controller is not None and candidate_q:
+                    pair_entries = [
+                        (int(c_i), sem) for c_i, sem in entries
+                        if int(c_i) in candidate_q and isinstance(sem, dict)
+                        and not sem.get('finishAfter') and len(sem.get('optionSigs') or []) >= 2
+                    ]
+                    if pair_entries:
+                        toks_fa, _ = req.controller.menu()
+                        finish_p = max(
+                            (float(req.prior_probs[ti]) for ti, tk in enumerate(toks_fa)
+                             if tk.kind == 'finish' and ti < len(req.prior_probs)),
+                            default=0.0,
+                        )
+                        fa_factor = max(finish_p, 0.08)
+                        for c_i, sem in entries:
+                            ci = int(c_i)
+                            if (ci == int(top1_idx) or ci not in candidate_q
+                                    or not (isinstance(sem, dict) and sem.get('finishAfter'))
+                                    or ci >= len(eff_prior_probs)):
+                                continue
+                            orig_p = float(eff_prior_probs[ci])
+                            capped_p = min(orig_p, max(1e-3, orig_p * fa_factor))
+                            freed = orig_p - capped_p
+                            if freed <= 1e-12:
+                                continue
+                            eff_prior_probs[ci] = capped_p
+                            fa_key = ((sem.get('optionSigs') or [{}])[-1] or {}).get('cardKey')
+                            same_key_pairs = [
+                                pi for pi, psem in pair_entries
+                                if fa_key and any((s or {}).get('cardKey') == fa_key for s in (psem.get('optionSigs') or []))
+                            ]
+                            recv_pairs = same_key_pairs or [pi for pi, _ in pair_entries]
+                            recv_mass = sum(float(eff_prior_probs[pi]) for pi in recv_pairs if pi < len(eff_prior_probs))
+                            for pi in recv_pairs:
+                                if pi < len(eff_prior_probs):
+                                    share = (float(eff_prior_probs[pi]) / recv_mass) if recv_mass > 1e-12 else (1.0 / len(recv_pairs))
+                                    eff_prior_probs[pi] += freed * share
                 eff_cand_q = candidate_q
                 eff_cand_tb = candidate_tb
                 eff_term_win = term_win_cands
@@ -2258,6 +3275,39 @@ class GumbelISSearcher:
                         )
                         eff_prior_mix = 0.05 if new_top_shuf else (cfg.forced_prior_mix if has_low_nn else 1.0)
 
+                # Generic avoidable-overkill dominance pruning for numeric damage-counter allocation:
+                # When another unprotected bench target can absorb excess counters, counts with avoidable
+                # waste (> minimum waste among searched counts) are strictly dominated — Monte Carlo
+                # variance across 3 worlds must not pick 4/5/6 counters on a 30-HP target over 1/2/3!
+                # Strictly preserves Tier-1 unique wins, Tier-2 survival, and necessary overkill (ok_pens empty).
+                if ok_pens and eff_cand_q:
+                    min_ok = min(float(ok_pens.get(c, 0.0)) for c in eff_cand_q)
+                    overkill_cands = {c for c in eff_cand_q if float(ok_pens.get(c, 0.0)) > min_ok + 1e-9}
+                    non_overkill_cands = [c for c in eff_cand_q if c not in overkill_cands]
+                    has_surviving_non_ok = any(c not in eff_term_loss for c in non_overkill_cands)
+                    has_surviving_ok = any(c not in eff_term_loss for c in overkill_cands)
+                    prune_overkill = (
+                        bool(overkill_cands)
+                        and bool(non_overkill_cands)
+                        and not (eff_term_win and not (eff_term_win - overkill_cands))
+                        and (has_surviving_non_ok or not has_surviving_ok)
+                    )
+                    if prune_overkill:
+                        freed_ok = sum(float(eff_prior_probs[c]) for c in overkill_cands if c < len(eff_prior_probs))
+                        for c in overkill_cands:
+                            if c < len(eff_prior_probs):
+                                eff_prior_probs[c] = 0.0
+                        keep_ok = sum(float(eff_prior_probs[c]) for c in non_overkill_cands if c < len(eff_prior_probs))
+                        for c in non_overkill_cands:
+                            if c < len(eff_prior_probs):
+                                share = (float(eff_prior_probs[c]) / keep_ok) if keep_ok > 1e-12 else (1.0 / len(non_overkill_cands))
+                                eff_prior_probs[c] += freed_ok * share
+                        eff_cand_q = {c: eff_cand_q[c] for c in non_overkill_cands}
+                        eff_cand_tb = {c: eff_cand_tb[c] for c in non_overkill_cands if c in eff_cand_tb}
+                        eff_term_win = {c for c in eff_term_win if c in eff_cand_q}
+                        eff_term_loss = {c for c in eff_term_loss if c in eff_cand_q}
+                        eff_win_keys = {c: eff_win_keys[c] for c in eff_term_win if c in eff_win_keys}
+
                 best_cand, improved, expected_v, world_agree, q_margin, is_tb_flip = _select_root_decision_from_q(
                     eff_prior_probs,
                     mask,
@@ -2298,15 +3348,18 @@ class GumbelISSearcher:
                         )
 
                 # Persist remaining optionSigs of a searched multi-pick choice combo (e.g. Secret Box / Ultra Ball
-                # 2/3-card discard) so sequential substeps execute the exact winning combination!
+                # 2/3-card discard, or optional 1-card deck search ending with `finishAfter`) so sequential substeps
+                # execute the exact winning combination!
                 planned_choice_sigs = None
-                if branch_mode == 'choice_replay':
+                if branch_mode in ('choice_replay', 'opp_board'):
                     chosen_sem = next((sem for c_i, sem in entries if int(c_i) == int(best_cand)), None)
                     already_len = len(req.controller.selected) if req.controller is not None else 0
                     if isinstance(chosen_sem, dict) and chosen_sem.get('operation') == 'select':
                         opt_sigs = chosen_sem.get('optionSigs') or []
                         if len(opt_sigs) > already_len + 1:
                             planned_choice_sigs = list(opt_sigs[already_len + 1:])
+                        elif chosen_sem.get('finishAfter') and len(opt_sigs) == already_len + 1:
+                            planned_choice_sigs = [{'kind': 'finish'}]
 
                 results[req_idx] = SearchResult(
                     action_index=int(best_cand),
@@ -2455,8 +3508,16 @@ class GumbelISSearcher:
             if cfg.turn_horizon <= 1:
                 if cur_turn > bm['root_turn'] or cur_actor != bm['root_seat']:
                     bm['done'] = True
+            elif cfg.turn_horizon % 2 == 1:
+                # Odd horizon (e.g. 3 = own T + opp T+1 + own T+2 -> stop at start of opp T+3;
+                # on opp-turn KO promotion root T_opp, own T+1 + opp T+2 + own T+3 -> stop at opp T+4).
+                if cur_turn >= bm['root_turn'] + cfg.turn_horizon and cur_actor != bm['root_seat']:
+                    bm['done'] = True
+                elif cur_turn > bm['root_turn'] + cfg.turn_horizon:
+                    bm['done'] = True
             else:
-                # Reached start of learner's next turn after opponent's full reply turn!
+                # Even horizon (e.g. 2 = own T + opp T+1 -> stop at start of own T+2;
+                # on opp-turn KO promotion root T_opp, own T+1 + opp T+2 -> stop at own T+3).
                 if cur_turn >= bm['root_turn'] + cfg.turn_horizon and cur_actor == bm['root_seat']:
                     bm['done'] = True
                 elif cur_turn > bm['root_turn'] + cfg.turn_horizon:

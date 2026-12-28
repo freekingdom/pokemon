@@ -148,14 +148,16 @@ class PPOInferenceService:
             worlds=3,
             top_k=3,
             turn_horizon=2,
-            max_sim_steps=48,
+            max_sim_steps=64,
             skip_prior_threshold=0.85,
             always_include_attack_and_end=True,
             always_include_retreat=False,
             search_choices=True,
-            choice_scope='board_hand',
+            choice_scope='board_hand_deck',
             choice_top_k=3,
             choice_skip_prior_threshold=0.85,
+            deck_search_choice_top_k=3,
+            deck_search_skip_prior_threshold=0.85,
             search_depth=3,
             ply2_top_k=2,
             ply2_skip_prior_threshold=0.70,
@@ -489,9 +491,8 @@ class PPOInferenceService:
         kind = d.get('kind')
         if kind == 'action':
             cand = next((c for c in (d.get('candidates') or []) if c['id'] == selection.get('actionId')), None)
-            card_key = (cand.get('features') or {}).get('cardKey') if cand is not None else None
             phase = ((packet.get('observation') or {}).get('state') or {}).get('phase')
-            if cand is not None and phase == 'play' and card_key != 'pokemonCatcher':
+            if cand is not None and phase == 'play':
                 return {
                     'visibleState': packet['observation']['state'],
                     'knownDeckTop': packet['observation'].get('knownDeckTop'),
