@@ -642,7 +642,18 @@ def train_value_v2(
 
     best_bce = float('inf')
     best_val = None
+    epoch0_val = None
+    promoted = False
     history = []
+
+    if init_checkpoint:
+        epoch0_val = _evaluate_value_v2(model, val_samples, batch_size, dev, amp_dtype, aux_coef)
+        best_bce = float(epoch0_val['overall']['bce'])
+        best_val = epoch0_val
+        save_v2_value_checkpoint(
+            out / 'best.pt', model, encoder_v9, tier=tier,
+            meta={'stage': 'b3_value_refine', 'epoch': 0, 'val': epoch0_val, 'promoted': False},
+        )
 
     for ep in range(1, epochs + 1):
         model.train()
@@ -715,9 +726,10 @@ def train_value_v2(
         if ov['bce'] < best_bce:
             best_bce = ov['bce']
             best_val = val_res
+            promoted = True
             save_v2_value_checkpoint(
                 out / 'best.pt', model, encoder_v9, tier=tier,
-                meta={'stage': 'b3_value', 'epoch': ep, 'val': val_res},
+                meta={'stage': 'b3_value_refine' if init_checkpoint else 'b3_value', 'epoch': ep, 'val': val_res, 'promoted': True},
             )
 
     summary = {
@@ -727,6 +739,8 @@ def train_value_v2(
         'output': str(out),
         'bestCheckpoint': str(out / 'best.pt'),
         'datasetStats': dataset['stats'],
+        'epoch0Val': epoch0_val,
+        'promoted': promoted,
         'bestVal': best_val,
         'history': history,
     }
@@ -735,9 +749,70 @@ def train_value_v2(
     return summary
 
 
+def merge_value_v2_datasets(
+    base_dataset: dict,
+    extra_dataset: dict,
+    *,
+    extra_weight: float = 2.0,
+) -> dict:
+    """Merge a base B3 ValueNet dataset with an independent extra dataset (e.g. B4 strong-search value export).
+
+    Preserves each source's pre-existing episode-level train/val split with zero overlap by offsetting
+    `extra_dataset` episode IDs, and applies `extra_weight` to extra training samples.
+    """
+    base_train = list(base_dataset.get('train') or [])
+    base_val = list(base_dataset.get('val') or [])
+    extra_train_raw = list(extra_dataset.get('train') or [])
+    extra_val_raw = list(extra_dataset.get('val') or [])
+
+    max_base_ep = max([int(s.episode_id) for s in (base_train + base_val)], default=0)
+    ep_offset = max_base_ep + 10_000
+
+    def _clone_sample(s: ValueV2Sample, weight_mult: float) -> ValueV2Sample:
+        return ValueV2Sample(
+            episode_id=int(s.episode_id) + ep_offset,
+            seat=int(s.seat),
+            deck_id=str(s.deck_id),
+            phase=str(s.phase),
+            packed_v9=s.packed_v9,
+            win_target=float(s.win_target),
+            aux_targets=s.aux_targets,
+            aux_masks=s.aux_masks,
+            weight=float(s.weight) * float(weight_mult),
+        )
+
+    extra_train = [_clone_sample(s, extra_weight) for s in extra_train_raw]
+    extra_val = [_clone_sample(s, 1.0) for s in extra_val_raw]
+
+    merged_train = base_train + extra_train
+    merged_val = base_val + extra_val
+
+    base_stats = dict(base_dataset.get('stats') or {})
+    extra_stats = dict(extra_dataset.get('stats') or {})
+    return {
+        'catalog': base_dataset['catalog'],
+        'encoderMeta': base_dataset.get('encoderMeta'),
+        'auxTargetNames': base_dataset.get('auxTargetNames', list(AUX_V2_TARGET_NAMES)),
+        'train': merged_train,
+        'val': merged_val,
+        'stats': {
+            **base_stats,
+            'trainSamples': len(merged_train),
+            'valSamples': len(merged_val),
+            'baseTrainSamples': len(base_train),
+            'baseValSamples': len(base_val),
+            'extraTrainSamples': len(extra_train),
+            'extraValSamples': len(extra_val),
+            'extraWeight': float(extra_weight),
+            'valIndependentEpisodes': int(base_stats.get('valIndependentEpisodes', 0)) + int(extra_stats.get('valIndependentEpisodes', 0)),
+            'source': 'b3_plus_b4_strong_search',
+        },
+    }
+
+
 def main():
     ap = argparse.ArgumentParser(description='Stage B3: 100% From-Scratch ValueNet v2 (10-dim Prize-Map Aux)')
-    ap.add_argument('--policy', type=str, required=True, help='v2 policy checkpoint for trajectory collection')
+    ap.add_argument('--policy', type=str, default='', help='v2 policy checkpoint for trajectory collection (optional when --dataset-cache exists)')
     ap.add_argument('--output', type=str, required=True)
     ap.add_argument('--tier', type=str, default=DEFAULT_TIER)
     ap.add_argument('--v1-opponent', type=str, default=str(DEFAULT_V1_TEACHER))
@@ -750,6 +825,8 @@ def main():
     ap.add_argument('--lr-end', type=float, default=3e-5)
     ap.add_argument('--aux-coef', type=float, default=0.35)
     ap.add_argument('--dataset-cache', type=str, default='')
+    ap.add_argument('--extra-dataset', type=str, default='', help='Optional extra ValueV2 dataset (e.g. b4-exit/value_dataset.pt) to mix in for refinement')
+    ap.add_argument('--extra-weight', type=float, default=2.0, help='Sample weight multiplier for --extra-dataset training samples')
     ap.add_argument('--init-checkpoint', type=str, default='')
     ap.add_argument('--device', type=str, default='auto')
     ap.add_argument('--seed', type=int, default=202603)
@@ -759,6 +836,8 @@ def main():
     if cache_p and cache_p.exists():
         dataset = torch.load(cache_p, map_location='cpu', weights_only=False)
     else:
+        if not args.policy:
+            raise SystemExit('ERROR: --policy is required when --dataset-cache does not exist')
         dataset = collect_value_v2_dataset(
             policy_checkpoint=args.policy,
             games=args.games,
@@ -771,6 +850,12 @@ def main():
         if cache_p:
             cache_p.parent.mkdir(parents=True, exist_ok=True)
             torch.save(dataset, cache_p)
+
+    if args.extra_dataset:
+        extra_p = Path(args.extra_dataset)
+        if extra_p.exists():
+            extra_ds = torch.load(extra_p, map_location='cpu', weights_only=False)
+            dataset = merge_value_v2_datasets(dataset, extra_ds, extra_weight=args.extra_weight)
 
     train_value_v2(
         dataset,

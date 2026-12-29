@@ -52,6 +52,7 @@ from training.v2.ppo_v2 import (
 from training.v2.value_v2 import (
     EpisodePrizeMapRecorder,
     collect_value_v2_dataset,
+    merge_value_v2_datasets,
     train_value_v2,
 )
 
@@ -507,7 +508,33 @@ class V2Phase2PipelineTests(unittest.TestCase):
             va_e = {s.episode_id for s in ds_b4_par['val']}
             self.assertEqual(tr_e & va_e, set(), 'Parallel shard merge must preserve zero-overlap episode split')
 
-            # 5. Unified Paired-Seat Duel (v2 B4+B3 vs v1 R2+V3, BOTH raw and timed-search!)
+            # 4c. Stage B4.5: Strong-Search ValueNet v2 Refinement (zero train/val leak + Epoch-0 non-regression guard!)
+            merged_val_ds = merge_value_v2_datasets(ds_b3, ds_b4['valueDataset'], extra_weight=2.0)
+            m_tr_e = {s.episode_id for s in merged_val_ds['train']}
+            m_va_e = {s.episode_id for s in merged_val_ds['val']}
+            self.assertEqual(m_tr_e & m_va_e, set(), 'Merged B3+B4 value dataset must have zero train/val episode overlap')
+            sum_b45 = train_value_v2(
+                merged_val_ds,
+                output_dir=root / 'b45_val',
+                tier='tier_b_224',
+                init_checkpoint=b3_ckpt,
+                epochs=2,
+                batch_size=32,
+                lr=1e-4,
+                lr_end=1e-5,
+                device='cpu',
+                seed=715,
+            )
+            b45_ckpt = Path(sum_b45['bestCheckpoint'])
+            self.assertTrue(b45_ckpt.exists())
+            self.assertIsNotNone(sum_b45['epoch0Val'])
+            self.assertLessEqual(
+                sum_b45['bestVal']['overall']['bce'],
+                sum_b45['epoch0Val']['overall']['bce'] + 1e-6,
+                'B4.5 refinement must guarantee non-regression against Epoch-0 B3 checkpoint',
+            )
+
+            # 5. Unified Paired-Seat Duel (v2 B4+B4.5 vs v1 R2+V3, BOTH raw and timed-search!)
             duel_raw = run_paired_duel(
                 cand_policy=b4_ckpt,
                 cand_value=b3_ckpt,

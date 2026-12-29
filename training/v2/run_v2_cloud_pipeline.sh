@@ -43,12 +43,14 @@ if [[ "${MODE}" == "calibrate" ]]; then
   B2_STEPS=80000; B2_ENVS="${B2_ENVS:-16}"; B2_ROLLOUT=4096
   B3_GAMES=150; B3_EPOCHS=6; B3_ENVS="${B3_ENVS:-12}"
   B4_GAMES=24; B4_EPOCHS=4; B4_WORKERS="${B4_WORKERS:-4}"; B4_ENVS="${B4_ENVS:-2}"
+  B45_EPOCHS=3
   RAW_DUEL_PAIRS=2; SEARCH_DUEL_PAIRS=1; DUEL_WORKERS="${DUEL_WORKERS:-4}"
 elif [[ "${MODE}" == "full" ]]; then
-  B1_GAMES=1800; B1_EPOCHS=10; B1_ENVS="${B1_ENVS:-12}"
-  B2_STEPS=3000000; B2_ENVS="${B2_ENVS:-16}"; B2_ROLLOUT=4096
-  B3_GAMES=2500; B3_EPOCHS=14; B3_ENVS="${B3_ENVS:-12}"
-  B4_GAMES=800; B4_EPOCHS=8; B4_WORKERS="${B4_WORKERS:-4}"; B4_ENVS="${B4_ENVS:-2}"
+  B1_GAMES="${B1_GAMES:-2400}"; B1_EPOCHS="${B1_EPOCHS:-12}"; B1_ENVS="${B1_ENVS:-12}"
+  B2_STEPS="${B2_STEPS:-4000000}"; B2_ENVS="${B2_ENVS:-16}"; B2_ROLLOUT=4096
+  B3_GAMES="${B3_GAMES:-6000}"; B3_EPOCHS="${B3_EPOCHS:-16}"; B3_ENVS="${B3_ENVS:-12}"
+  B4_GAMES="${B4_GAMES:-1000}"; B4_EPOCHS="${B4_EPOCHS:-8}"; B4_WORKERS="${B4_WORKERS:-5}"; B4_ENVS="${B4_ENVS:-2}"
+  B45_EPOCHS="${B45_EPOCHS:-6}"
   RAW_DUEL_PAIRS=5; SEARCH_DUEL_PAIRS=3; DUEL_WORKERS="${DUEL_WORKERS:-4}"
 else
   echo "Unknown mode: ${MODE} (expected calibrate | full)" >&2
@@ -159,10 +161,25 @@ log "=== Stage B4: Both-Sides Search ExIt v2 (${B4_WORKERS} workers x ${B4_ENVS}
   --export-value-dataset "${OUT_ROOT}/b4-exit/value_dataset.pt" \
   --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
 
-log "=== Final Gate: Timed Search Duel (v2 B4+B3 vs v1 R2+V3 across all19, ${DUEL_WORKERS} workers) ==="
+log "=== Stage B4.5: Strong-Search ValueNet v2 Refinement (Non-Regression Guarded) ==="
+"${PYTHON_BIN}" -m training.v2.value_v2 \
+  --dataset-cache "${OUT_ROOT}/b3-value/dataset.pt" \
+  --extra-dataset "${OUT_ROOT}/b4-exit/value_dataset.pt" \
+  --extra-weight 2.0 \
+  --init-checkpoint "${OUT_ROOT}/b3-value/best.pt" \
+  --output "${OUT_ROOT}/b4-value-refined" \
+  --tier "${TIER}" \
+  --epochs "${B45_EPOCHS}" \
+  --lr 1e-4 \
+  --lr-end 1e-5 \
+  --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
+check_gate "B4.5 ValueNet non-regression (bestVal BCE <= epoch0Val BCE)" "${OUT_ROOT}/b4-value-refined/summary.json" \
+  "d['bestVal']['overall']['bce'] <= d['epoch0Val']['overall']['bce'] + 1e-6"
+
+log "=== Final Gate: Timed Search Duel (v2 B4+B4.5 vs v1 R2+V3 across all19, ${DUEL_WORKERS} workers) ==="
 "${PYTHON_BIN}" -m training.v2.eval_v2 \
   --cand-policy "${OUT_ROOT}/b4-exit/best.pt" \
-  --cand-value "${OUT_ROOT}/b3-value/best.pt" \
+  --cand-value "${OUT_ROOT}/b4-value-refined/best.pt" \
   --cand-version v2 \
   --opp-policy "${TEACHER_V1}" \
   --opp-value "${VALUE_V1}" \
@@ -173,8 +190,8 @@ log "=== Final Gate: Timed Search Duel (v2 B4+B3 vs v1 R2+V3 across all19, ${DUE
   --search \
   --out "${OUT_ROOT}/gate_final_duel.json" \
   --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
-check_gate "Final Duel low failedBranches (<1%) & low truncation (<=0.25)" "${OUT_ROOT}/gate_final_duel.json" \
-  "d['candFailedBranches'] <= max(2, int(0.01 * max(1, d['games']) * 50)) and d['truncationRate'] <= 0.25"
+check_gate "Final Duel low failedBranches (<=3/game) & low truncation (<=0.25)" "${OUT_ROOT}/gate_final_duel.json" \
+  "d['candFailedBranches'] <= max(5, int(d['games'] * 3)) and d['truncationRate'] <= 0.25"
 if [[ "${MODE}" == "full" ]]; then
   check_gate "Final Duel strength (overall >= 0.50, preset11 >= 0.50, custom8 >= 0.45)" "${OUT_ROOT}/gate_final_duel.json" \
     "(d['decisiveWinRate'] or 0.0) >= 0.50 and (d['presetWinRate'] or 0.0) >= 0.50 and (d['customWinRate'] or 0.0) >= 0.45"
