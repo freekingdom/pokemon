@@ -192,6 +192,10 @@ def _build_dragapult_3plus3_state(base_vis: dict) -> dict:
         {'id': 'm_opp_budew', 'stack': [{'id': 'c_opp_budew', 'key': 'budew'}], 'energies': [], 'tool': None, 'damage': 0, 'turn': 1},
         {'id': 'm_opp_dreepy', 'stack': [{'id': 'c_opp_dreepy', 'key': 'dreepy'}], 'energies': [], 'tool': None, 'damage': 40, 'turn': 1},
     ]
+    p1['hand'] = [{'hidden': True}] * 4
+    p1['discard'] = []
+    p1['prizes'] = [{'hidden': True}] * 4
+    p1['deck'] = [{'hidden': True}] * (60 - 4 - 4 - 4)
     return vis
 
 
@@ -600,15 +604,15 @@ def _build_probe12_behind_survival_state(base_vis: dict) -> dict:
             'energies': [], 'tool': None, 'damage': 0, 'born': 4, 'evolved': 0,
         },
         {
-            'id': 'm_opp_pidgeot',
-            'stack': [{'id': 'c_opp_p0', 'key': 'pidgey151'}, {'id': 'c_opp_pg', 'key': 'pidgeot4'}],
-            'energies': [], 'tool': None, 'damage': 0, 'born': 2, 'evolved': 4,
+            'id': 'm_opp_eevee2',
+            'stack': [{'id': 'c_opp_e3', 'key': 'eeveeEx'}],
+            'energies': [], 'tool': None, 'damage': 0, 'born': 4, 'evolved': 0,
         },
     ]
     p1['hand'] = [{'hidden': True}] * 6
     p1['discard'] = []
     p1['prizes'] = [{'hidden': True}] * 1
-    p1['deck'] = [{'hidden': True}] * (60 - 1 - 6 - 12)
+    p1['deck'] = [{'hidden': True}] * (60 - 1 - 6 - 11)
     return vis
 
 
@@ -1767,6 +1771,10 @@ def run_tactical_probes(
     blocking = {k: v for k, v in probes.items() if not v.get('observational')}
     passed_count = sum(1 for v in probes.values() if v['passed'])
     blocking_passed = sum(1 for v in blocking.values() if v['passed'])
+    live_passed_count = sum(
+        1 for k, v in probes.items()
+        if (v['liveChoseEnd'] if k == 'strategic_prize_control_stall' else v['passed'])
+    )
     return {
         'checkpoint': str(checkpoint),
         'valueCheckpoint': str(value_checkpoint) if value_checkpoint and Path(value_checkpoint).exists() else None,
@@ -1781,6 +1789,7 @@ def run_tactical_probes(
         },
         'elapsedSeconds': round(time.time() - t0, 2),
         'passed': passed_count,
+        'livePassed': live_passed_count,
         'total': len(probes),
         'blockingPassed': blocking_passed,
         'blockingTotal': len(blocking),
@@ -1791,13 +1800,20 @@ def run_tactical_probes(
 
 def _print_human_report(rep: dict):
     sc = rep.get('searchConfig') or {}
-    print(f"=== Stage 10 Tactical Probe Suite [{rep.get('profile', 'online')}] (blocking {rep['blockingPassed']}/{rep['blockingTotal']} PASS | total {rep['passed']}/{rep['total']}, {rep['elapsedSeconds']}s) ===")
+    print(
+        f"=== Stage 10 Tactical Probe Suite [{rep.get('profile', 'online')}] "
+        f"(blocking {rep['blockingPassed']}/{rep['blockingTotal']} PASS | "
+        f"live {rep.get('livePassed', rep['passed'])}/{rep['total']} | "
+        f"searchEval+total {rep['passed']}/{rep['total']}, {rep['elapsedSeconds']}s) ==="
+    )
     print(f"  Policy : {rep['checkpoint']}")
     print(f"  Value  : {rep['valueCheckpoint']} ({rep['valueKind']})")
     print(f"  Search : worlds={sc.get('worlds')} depth={sc.get('searchDepth')} horizon={sc.get('turnHorizon')} sim={sc.get('maxSimSteps')} q_scale={sc.get('qScale')}")
     for name, info in rep['probes'].items():
         if info.get('observational'):
             mark = 'OBS-PASS' if info['passed'] else 'OBS-FAIL'
+        elif name == 'strategic_prize_control_stall' and info['passed'] and not info.get('liveChoseEnd'):
+            mark = 'SRCH-OK'
         else:
             mark = 'PASS' if info['passed'] else 'FAIL'
         extra = ''

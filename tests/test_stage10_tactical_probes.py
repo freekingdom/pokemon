@@ -1,11 +1,20 @@
 import unittest
 from pathlib import Path
 
-from training.rl.is_mcts import _endgame_deck_search_extras, _own_bench_limit
+from training.rl.is_mcts import _endgame_deck_search_extras, _own_bench_limit, _revealed_coin_flips
 from training.stage10_tactical_probes import (
     DEFAULT_CKPT,
     DEFAULT_VALUE,
+    _build_dragapult_3plus3_state,
+    _build_eevee_trap_state,
+    _build_hawlucha_dragapult_double_ko_state,
+    _build_probe10_negative_rational_discard_state,
+    _build_probe10_positive_preserve_state,
+    _build_probe11_eevee_missing_fire_state,
     _build_probe12_behind_survival_state,
+    _build_t1_neo_upper_state,
+    _build_t1_sada_order_state,
+    _build_ultra_bloodmoon_lethal_state,
     run_tactical_probes,
 )
 
@@ -18,6 +27,11 @@ def _count_player_cards(p: dict) -> int:
 
 
 class Stage10TacticalProbesTests(unittest.TestCase):
+    def test_revealed_coin_flips_extracts_new_flip_sequence_from_logs(self):
+        before = {'logs': ['第1回合开始', '粉碎之锤投币：反面']}
+        after = {'logs': ['第1回合开始', '粉碎之锤投币：反面', '使用粉碎之锤', '粉碎之锤投币：正面']}
+        self.assertEqual(_revealed_coin_flips(before, after), [True])
+
     def test_endgame_deck_search_extras_respects_area_zero_8_bench(self):
         catalog = {
             'terapagos': {'kind': 'pokemon', 'stage': 0, 'tera': True},
@@ -56,11 +70,25 @@ class Stage10TacticalProbesTests(unittest.TestCase):
         }
         self.assertEqual(_endgame_deck_search_extras({'player': 0, 'observation': {'state': az_full}}, ranked, catalog), [])
 
-    def test_probe12_state_has_exact_60_cards_each_side(self):
+    def test_all_probe_builders_have_exact_60_cards_each_side(self):
         dummy = {'turn': 1, 'current': 0, 'players': [{'turns': 0}, {'turns': 0}]}
-        vis12 = _build_probe12_behind_survival_state(dummy)
-        self.assertEqual(_count_player_cards(vis12['players'][0]), 60)
-        self.assertEqual(_count_player_cards(vis12['players'][1]), 60)
+        builders = {
+            'probe1_free_evo': _build_eevee_trap_state(dummy, own_prizes=6, hand_flareon=True),
+            'probe2_stall': _build_eevee_trap_state(dummy, own_prizes=6, hand_flareon=False),
+            'probe3_win_ko': _build_eevee_trap_state(dummy, own_prizes=2, hand_flareon=False),
+            'probe4_3plus3': _build_dragapult_3plus3_state(dummy),
+            'probe5_neo_upper': _build_t1_neo_upper_state(dummy),
+            'probe6_bloodmoon': _build_ultra_bloodmoon_lethal_state(dummy),
+            'probe7_hawlucha': _build_hawlucha_dragapult_double_ko_state(dummy),
+            'probe8_sada': _build_t1_sada_order_state(dummy),
+            'probe10a_preserve': _build_probe10_positive_preserve_state(dummy),
+            'probe10b_rational': _build_probe10_negative_rational_discard_state(dummy),
+            'probe11_eevee_fire': _build_probe11_eevee_missing_fire_state(dummy),
+            'probe12_behind': _build_probe12_behind_survival_state(dummy),
+        }
+        for name, vis in builders.items():
+            self.assertEqual(_count_player_cards(vis['players'][0]), 60, f'{name} p0 != 60')
+            self.assertEqual(_count_player_cards(vis['players'][1]), 60, f'{name} p1 != 60')
 
     @unittest.skipUnless(DEFAULT_CKPT.exists(), 'Requires models/ppo-stage7-latest.pt')
     def test_all_fixed_board_tactical_probes_pass(self):
@@ -74,6 +102,7 @@ class Stage10TacticalProbesTests(unittest.TestCase):
         self.assertEqual(rep['searchConfig']['searchDepth'], 3)
         self.assertEqual(rep['searchConfig']['maxSimSteps'], 64)
         self.assertEqual(rep['searchConfig']['qScale'], 3.0)
+        self.assertIn('livePassed', rep)
         for name, info in rep['probes'].items():
             if info.get('observational'):
                 self.assertEqual(info['failedBranches'], 0, f'Observational probe `{name}` had failedBranches: {info}')

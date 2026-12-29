@@ -2737,6 +2737,7 @@ class GumbelISSearcher:
                             'used_choice_split': False,
                             'just_tutored_key': init_tutored_key,
                             'tx_from_slot': base_slot if branch_mode == 'action' else None,
+                            'tx_root_state': req.packet['observation']['state'] if branch_mode == 'action' else None,
                             'tx_root_sig': canonical_action_signature(root_cands[cand_idx]['action']) if branch_mode == 'action' and cand_idx < len(root_cands) else None,
                             'tx_prefix_sels': [],
                             'senv': senv,
@@ -2820,7 +2821,7 @@ class GumbelISSearcher:
                 need_model = []        # (bm, seat, encoded)
                 step_by_env = {}       # id(senv) -> (senv, [(bm, selection, pending_info), ...])
                 ply2_clones_by_env = {}  # id(senv) -> (senv, [(bm_child, from_slot, sig, rng_seed, pending_info), ...])
-                ply2_choice_clones_by_env = {}  # id(senv) -> (senv, [(bm_child, from_slot, root_sig, prefix_sels, title, branch_sem, rng_seed, pending_info), ...])
+                ply2_choice_clones_by_env = {}  # id(senv) -> (senv, [(bm_child, from_slot, root_sig, prefix_sels, title, revealed_flips, branch_sem, rng_seed, pending_info), ...])
 
                 def queue_step(bm, selection, pending_info):
                     ek = id(bm['senv'])
@@ -2953,6 +2954,7 @@ class GumbelISSearcher:
                                         'used_choice_split': bm.get('used_choice_split', False),
                                         'just_tutored_key': None,
                                         'tx_from_slot': None,
+                                        'tx_root_state': None,
                                         'tx_root_sig': None,
                                         'tx_prefix_sels': [],
                                         'senv': bm['senv'],
@@ -3035,6 +3037,11 @@ class GumbelISSearcher:
                                 prefix_snap = list(bm.get('tx_prefix_sels') or [])
                                 tx_from = bm['tx_from_slot']
                                 tx_rsig = bm['tx_root_sig']
+                                tx_flips = (
+                                    _revealed_coin_flips(bm['tx_root_state'], pkt['observation']['state'])
+                                    if bm.get('tx_root_state') is not None
+                                    else []
+                                )
                                 for c_tok, c_sem in c_entries[1:]:
                                     c_int = int(c_tok)
                                     child_sessions = copy.deepcopy(bm['sessions'])
@@ -3072,6 +3079,7 @@ class GumbelISSearcher:
                                         'used_choice_split': True,
                                         'just_tutored_key': c_tut_key,
                                         'tx_from_slot': None,
+                                        'tx_root_state': None,
                                         'tx_root_sig': None,
                                         'tx_prefix_sels': [],
                                         'senv': bm['senv'],
@@ -3109,7 +3117,7 @@ class GumbelISSearcher:
                                     if ek not in ply2_choice_clones_by_env:
                                         ply2_choice_clones_by_env[ek] = (bm['senv'], [])
                                     ply2_choice_clones_by_env[ek][1].append((
-                                        bm_child, tx_from, tx_rsig, prefix_snap, cur_c_title, c_sem, child_seed,
+                                        bm_child, tx_from, tx_rsig, prefix_snap, cur_c_title, tx_flips, c_sem, child_seed,
                                         (seat, pkt, ctrl2, tok2, sel2, tr2),
                                     ))
                                 c0_tok, c0_sem = c_entries[0]
@@ -3123,6 +3131,7 @@ class GumbelISSearcher:
                                 bm['used_choice_split'] = True
                                 bm['just_tutored_key'] = c0_osigs[-1].get('cardKey') if c0_osigs and isinstance(c0_osigs[-1], dict) else None
                                 bm['tx_from_slot'] = None
+                                bm['tx_root_state'] = None
                                 act_i = c0_int
                             else:
                                 act_i = deterministic_argmax_probs(probs_np[row_i], enc_sim.mask)
@@ -3191,18 +3200,18 @@ class GumbelISSearcher:
                                 'rootActionSignature': tx_rsig,
                                 'prefixSelections': pref_sels,
                                 'currentChoiceTitle': c_title,
-                                'revealedFlips': [],
+                                'revealedFlips': c_flips,
                                 'branchSelection': c_sem,
                                 'rngSeed': c_seed,
                             }
-                            for bm_c, tx_from, tx_rsig, pref_sels, c_title, c_sem, c_seed, _ in items
+                            for bm_c, tx_from, tx_rsig, pref_sels, c_title, c_flips, c_sem, c_seed, _ in items
                         ]))
                         for ek, (senv, items) in ply2_choice_clones_by_env.items()
                     ]
                     for ek, senv, items, rid in p2c_pending:
                         resp_list = senv.recv(rid)
                         by_id = {r['slotId']: r for r in resp_list}
-                        for bm_c, _f, _rs, _ps, _ct, _cs, _sd, (seat, p_before, ctrl2, tok2, sel2, tr2) in items:
+                        for bm_c, _f, _rs, _ps, _ct, _cf, _cs, _sd, (seat, p_before, ctrl2, tok2, sel2, tr2) in items:
                             branch_meta[(ek, bm_c['slot_id'])] = bm_c
                             r = by_id.get(bm_c['slot_id'])
                             if r is None or 'error' in r:
@@ -3252,14 +3261,17 @@ class GumbelISSearcher:
                             if prev_d.get('kind') == 'choice':
                                 if (prev_d.get('choice') or {}).get('view'):
                                     bm['tx_from_slot'] = None
+                                    bm['tx_root_state'] = None
                                 else:
                                     sem_step = semantic_choice_selection(prev_pkt_for_tx, sel)
                                     if sem_step is None:
                                         bm['tx_from_slot'] = None
+                                        bm['tx_root_state'] = None
                                     else:
                                         bm['tx_prefix_sels'].append(sem_step)
                             if (bm['packet'].get('decision') or {}).get('kind') != 'choice':
                                 bm['tx_from_slot'] = None
+                                bm['tx_root_state'] = None
                         # Track choice-phase cancellations by root_seat (including cancelling the root action itself!)
                         last_res = (bm['packet'].get('info') or {}).get('lastActionResult') or {}
                         if last_res.get('status') == 'cancelled' and last_res.get('seat') == bm['root_seat']:
