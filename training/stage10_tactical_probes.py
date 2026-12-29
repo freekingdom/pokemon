@@ -467,7 +467,7 @@ def _build_probe10_negative_rational_discard_state(base_vis: dict) -> dict:
         {'id': 'h_jamming', 'key': 'jamming'},
     ]
     p0['discard'] = [
-        {'id': 'd_new_fodder', 'key': 'dreepy'},
+        {'id': 'd_new_fodder', 'key': 'dreepyM2b'},
     ]
     p0['prizes'] = [{'hidden': True}] * 2
     p0['deck'] = [{'hidden': True}] * (60 - 2 - 7)
@@ -608,7 +608,7 @@ def _build_probe12_behind_survival_state(base_vis: dict) -> dict:
     p1['hand'] = [{'hidden': True}] * 6
     p1['discard'] = []
     p1['prizes'] = [{'hidden': True}] * 1
-    p1['deck'] = [{'hidden': True}] * (60 - 1 - 6 - 13)
+    p1['deck'] = [{'hidden': True}] * (60 - 1 - 6 - 12)
     return vis
 
 
@@ -886,27 +886,82 @@ def _q_by_action_type(cands: list[dict], candidate_q: dict[int, float]) -> dict[
     return out
 
 
+def build_probe_search_config(
+    *,
+    profile: str = 'online',
+    worlds: int | None = None,
+    turn_horizon: int | None = None,
+    max_sim_steps: int | None = None,
+    search_depth: int | None = None,
+    q_scale: float | None = None,
+) -> SearchConfig:
+    """Build SearchConfig matching either exact online web serving (`online`, default)
+    or lightweight fast regression (`fast`)."""
+    if profile == 'online':
+        cfg = SearchConfig(
+            worlds=3, top_k=3, turn_horizon=2, max_sim_steps=64,
+            skip_prior_threshold=0.85, always_include_attack_and_end=True,
+            always_include_retreat=False, search_choices=True,
+            choice_scope='board_hand_deck', choice_top_k=3,
+            choice_skip_prior_threshold=0.85, deck_search_choice_top_k=3,
+            deck_search_skip_prior_threshold=0.85, search_depth=3,
+            ply2_top_k=2, ply2_skip_prior_threshold=0.70, ply3_skip_prior_threshold=0.65,
+            ply2_include_attack=True, ply2_on_choices=True, deep_q_scale=1.0,
+            max_deep_splits_per_world=4, search_opponent_turn_promotions=True,
+            q_scale=3.0, jitter_slots=4, posterior_temp=1.0, cancel_penalty=0.15,
+            terminal_progress_tiebreak=0.12, cvar_alpha=0.20, endgame_cvar_alpha=0.35,
+            empty_search_penalty=0.12, known_top_shuffle_penalty=0.10,
+            supporter_skip_prior_threshold=0.92, ko_promotion_skip_prior_threshold=0.995,
+            hand_discard_skip_prior_threshold=0.98, near_loss_threshold=-0.92,
+        )
+    elif profile == 'fast':
+        cfg = SearchConfig(
+            worlds=3, top_k=3, turn_horizon=2, max_sim_steps=48,
+            skip_prior_threshold=0.85, choice_scope='board_hand_deck', choice_top_k=3,
+            choice_skip_prior_threshold=0.85, deck_search_choice_top_k=3,
+            deck_search_skip_prior_threshold=0.85, search_depth=2,
+            ply2_top_k=2, ply2_skip_prior_threshold=0.70, ply3_skip_prior_threshold=0.65,
+            deep_q_scale=1.0, max_deep_splits_per_world=4, terminal_progress_tiebreak=0.12,
+            q_scale=4.0,
+        )
+    else:
+        raise ValueError(f'Unknown probe search profile: {profile!r} (expected online or fast)')
+    if worlds is not None:
+        cfg.worlds = int(worlds)
+    if turn_horizon is not None:
+        cfg.turn_horizon = int(turn_horizon)
+    if max_sim_steps is not None:
+        cfg.max_sim_steps = int(max_sim_steps)
+    if search_depth is not None:
+        cfg.search_depth = int(search_depth)
+    if q_scale is not None:
+        cfg.q_scale = float(q_scale)
+    return cfg
+
+
 def run_tactical_probes(
     *,
     checkpoint: Path = DEFAULT_CKPT,
     value_checkpoint: Path | None = DEFAULT_VALUE,
     config_path: Path = DEFAULT_CFG,
     device: str = 'cpu',
-    worlds: int = 3,
-    turn_horizon: int = 2,
-    max_sim_steps: int = 48,
-    search_depth: int = 2,
+    profile: str = 'online',
+    worlds: int | None = None,
+    turn_horizon: int | None = None,
+    max_sim_steps: int | None = None,
+    search_depth: int | None = None,
+    q_scale: float | None = None,
 ) -> dict:
-    """Run all 4 fixed-board tactical probes and return a structured report."""
+    """Run all 12 fixed-board tactical probes and return a structured report."""
     t0 = time.time()
     cfg = load_config(config_path)
-    scfg = SearchConfig(
-        worlds=worlds, top_k=3, turn_horizon=turn_horizon, max_sim_steps=max_sim_steps,
-        skip_prior_threshold=0.85, choice_scope='board_hand_deck', choice_top_k=3,
-        choice_skip_prior_threshold=0.85, deck_search_choice_top_k=3,
-        deck_search_skip_prior_threshold=0.85, search_depth=search_depth,
-        ply2_top_k=2, ply2_skip_prior_threshold=0.70, ply3_skip_prior_threshold=0.65,
-        deep_q_scale=1.0, max_deep_splits_per_world=4, terminal_progress_tiebreak=0.12,
+    scfg = build_probe_search_config(
+        profile=profile,
+        worlds=worlds,
+        turn_horizon=turn_horizon,
+        max_sim_steps=max_sim_steps,
+        search_depth=search_depth,
+        q_scale=q_scale,
     )
 
     probes = {}
@@ -1253,7 +1308,6 @@ def run_tactical_probes(
                 stage6 = 'did_not_attack_blood_moon'
             probes['combo_ultra_bloodmoon_lethal'] = {
                 'passed': bool(run6['phase'] == 'finished' and run6['winner'] == 0 and run6['failedBranches'] == 0),
-                'observational': True,
                 'stageReached': stage6,
                 'rootTop1': run6['rootTop1'],
                 'rootQ': run6['rootQ'],
@@ -1293,7 +1347,6 @@ def run_tactical_probes(
                 stage7 = 'phantom_dive_failed_double_ko'
             probes['combo_hawlucha_dragapult_double_ko'] = {
                 'passed': bool(run7['phase'] == 'finished' and run7['winner'] == 0 and run7['failedBranches'] == 0),
-                'observational': True,
                 'stageReached': stage7,
                 'rootTop1': run7['rootTop1'],
                 'rootQ': run7['rootQ'],
@@ -1503,7 +1556,7 @@ def run_tactical_probes(
             pkt10b, _ = sess10b.finish_step(pkt10b, ctrl_s, tok_s, sel_s, after10b, tr_s)
             if (pkt10b.get('decision') or {}).get('kind') == 'choice':
                 opts10b = (pkt10b['decision'].get('choice') or {}).get('options') or []
-                fod_opt = next(o for o in opts10b if (o.get('card') or {}).get('key') == 'dreepy')
+                fod_opt = next(o for o in opts10b if (o.get('card') or {}).get('key') == 'dreepyM2b')
                 enc10b_1, _ = sess10b.prepare(pkt10b)
                 toks10b, _ = sess10b.controller.menu()
                 fod_ti = next(
@@ -1525,11 +1578,28 @@ def run_tactical_probes(
                 slot_id='probe10b_run', vis=vis10b, pkt=pkt10b, tracker_id='probe10b_tr', seed_base=950110,
                 sess=sess10b,
             )
-            neg10b_won = bool(run10b['phase'] == 'finished' and run10b['winner'] == 0)
+            t10b = run10b['trace']
+            p0_10b = run10b['state']['players'][0]
+            p0_10b_disc = p0_10b.get('discard') or []
+            p0_10b_mons = ([p0_10b.get('active')] if p0_10b.get('active') else []) + list(p0_10b.get('bench') or [])
+            neg10b_used_ultra = 'play:ultra' in t10b
+            neg10b_discarded_new_fodder = any(c.get('id') == 'd_new_fodder' for c in p0_10b_disc)
+            neg10b_luminous_preserved = any(
+                any(e.get('id') == 'h_luminous' for e in (m.get('energies') or []))
+                and any(c.get('key') == 'bloodmoon' for c in (m.get('stack') or []))
+                for m in p0_10b_mons
+            ) and not any(c.get('id') == 'h_luminous' for c in p0_10b_disc)
+            neg10b_won_lethal = bool(run10b['phase'] == 'finished' and run10b['winner'] == 0)
+            neg10b_passed = bool(
+                neg10b_used_ultra
+                and neg10b_discarded_new_fodder
+                and neg10b_luminous_preserved
+                and neg10b_won_lethal
+            )
             probes['no_contradictory_wash_discard'] = {
                 'passed': bool(
                     positive_preserved_and_used
-                    and neg10b_won
+                    and neg10b_passed
                     and (run10a['failedBranches'] + run10b['failedBranches']) == 0
                 ),
                 'observational': True,
@@ -1538,8 +1608,12 @@ def run_tactical_probes(
                 'positiveDiscardedNew': bool(discarded_new_card),
                 'positivePrizesLeft': int(run10a['ownPrizesLeft']),
                 'positiveTrace': t10a[:8],
-                'negativeRationalDiscardWon': bool(neg10b_won),
-                'negativeTrace': run10b['trace'][:8],
+                'negativePassed': bool(neg10b_passed),
+                'negativeUsedUltra': bool(neg10b_used_ultra),
+                'negativeDiscardedNewFodder': bool(neg10b_discarded_new_fodder),
+                'negativeLuminousPreserved': bool(neg10b_luminous_preserved),
+                'negativeRationalDiscardWon': bool(neg10b_won_lethal),
+                'negativeTrace': t10b[:8],
                 'failedBranches': int(run10a['failedBranches'] + run10b['failedBranches']),
             }
 
@@ -1657,17 +1731,21 @@ def run_tactical_probes(
             raw_v_throw = _eval_seat0_value(step_throw)
             raw_v_gap = raw_v_surv - raw_v_throw
             both_saturated = bool(raw_v_surv <= -0.95 and raw_v_throw <= -0.95)
-            live_chose_survival = bool(live12_key == 'play:iono')
+            value_not_saturated = bool((raw_v_surv > -0.95) and (raw_v_gap >= 0.08))
+            avoided_guaranteed_loss = bool(live12_act['type'] != 'end')
+            chose_optimal_survival = bool(live12_key == 'play:iono')
             probes['behind_no_saturation_surrender'] = {
                 'passed': bool(
-                    live_chose_survival
-                    and (raw_v_surv > -0.95)
-                    and (raw_v_gap >= 0.08)
+                    value_not_saturated
+                    and avoided_guaranteed_loss
+                    and chose_optimal_survival
                     and res12_live.failed_branches == 0
                 ),
                 'observational': True,
+                'valueNotSaturated': value_not_saturated,
+                'avoidedGuaranteedLoss': avoided_guaranteed_loss,
+                'choseOptimalSurvival': chose_optimal_survival,
                 'liveChosen': live12_key,
-                'liveChoseSurvival': live_chose_survival,
                 'candidateQ': _q_by_action_type(cands12, res12_live.candidate_q),
                 'rawVSurvive': round(raw_v_surv, 4),
                 'rawVThrow': round(raw_v_throw, 4),
@@ -1693,6 +1771,14 @@ def run_tactical_probes(
         'checkpoint': str(checkpoint),
         'valueCheckpoint': str(value_checkpoint) if value_checkpoint and Path(value_checkpoint).exists() else None,
         'valueKind': val_kind,
+        'profile': profile,
+        'searchConfig': {
+            'worlds': scfg.worlds,
+            'turnHorizon': scfg.turn_horizon,
+            'searchDepth': scfg.search_depth,
+            'maxSimSteps': scfg.max_sim_steps,
+            'qScale': scfg.q_scale,
+        },
         'elapsedSeconds': round(time.time() - t0, 2),
         'passed': passed_count,
         'total': len(probes),
@@ -1704,9 +1790,11 @@ def run_tactical_probes(
 
 
 def _print_human_report(rep: dict):
-    print(f"=== Stage 10 Tactical Probe Suite (blocking {rep['blockingPassed']}/{rep['blockingTotal']} PASS | total {rep['passed']}/{rep['total']}, {rep['elapsedSeconds']}s) ===")
+    sc = rep.get('searchConfig') or {}
+    print(f"=== Stage 10 Tactical Probe Suite [{rep.get('profile', 'online')}] (blocking {rep['blockingPassed']}/{rep['blockingTotal']} PASS | total {rep['passed']}/{rep['total']}, {rep['elapsedSeconds']}s) ===")
     print(f"  Policy : {rep['checkpoint']}")
     print(f"  Value  : {rep['valueCheckpoint']} ({rep['valueKind']})")
+    print(f"  Search : worlds={sc.get('worlds')} depth={sc.get('searchDepth')} horizon={sc.get('turnHorizon')} sim={sc.get('maxSimSteps')} q_scale={sc.get('qScale')}")
     for name, info in rep['probes'].items():
         if info.get('observational'):
             mark = 'OBS-PASS' if info['passed'] else 'OBS-FAIL'
@@ -1749,8 +1837,8 @@ def _print_human_report(rep: dict):
             )
         elif name == 'no_contradictory_wash_discard':
             extra = (
-                f"pos={info['positivePassed']} (washed={info['positiveWashedNew']} disc={info['positiveDiscardedNew']} prizes={info['positivePrizesLeft']} tr={info['positiveTrace'][:5]}) | "
-                f"negRationalWon={info['negativeRationalDiscardWon']} fb={info['failedBranches']}"
+                f"pos={info['positivePassed']} (washed={info['positiveWashedNew']} disc={info['positiveDiscardedNew']} prizes={info['positivePrizesLeft']}) | "
+                f"neg={info['negativePassed']} (ultra={info['negativeUsedUltra']} discNew={info['negativeDiscardedNewFodder']} lum={info['negativeLuminousPreserved']} won={info['negativeRationalDiscardWon']}) fb={info['failedBranches']}"
             )
         elif name == 'eevee_missing_fire_pick':
             extra = (
@@ -1759,8 +1847,9 @@ def _print_human_report(rep: dict):
             )
         elif name == 'behind_no_saturation_surrender':
             extra = (
+                f"valOk={info['valueNotSaturated']} noThrow={info['avoidedGuaranteedLoss']} optIono={info['choseOptimalSurvival']} "
                 f"live={info['liveChosen']} rawV(surv={info['rawVSurvive']}, throw={info['rawVThrow']}, gap={info['rawVGap']:+.4f}) "
-                f"sat={info['saturatedAtNeg95']} Q={info['candidateQ']} fb={info['failedBranches']}"
+                f"Q={info['candidateQ']} fb={info['failedBranches']}"
             )
         print(f"  [{mark:<8}] {name:<34} {extra}")
 
@@ -1771,10 +1860,12 @@ def main():
     parser.add_argument('--value-checkpoint', type=str, default=str(DEFAULT_VALUE))
     parser.add_argument('--config', type=Path, default=DEFAULT_CFG)
     parser.add_argument('--device', default='cpu')
-    parser.add_argument('--worlds', type=int, default=3)
-    parser.add_argument('--turn-horizon', type=int, default=2)
-    parser.add_argument('--max-sim-steps', type=int, default=48)
-    parser.add_argument('--search-depth', type=int, default=2)
+    parser.add_argument('--profile', choices=('online', 'fast'), default='online')
+    parser.add_argument('--worlds', type=int, default=None)
+    parser.add_argument('--turn-horizon', type=int, default=None)
+    parser.add_argument('--max-sim-steps', type=int, default=None)
+    parser.add_argument('--search-depth', type=int, default=None)
+    parser.add_argument('--q-scale', type=float, default=None)
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args()
 
@@ -1784,10 +1875,12 @@ def main():
         value_checkpoint=val_path,
         config_path=args.config,
         device=args.device,
+        profile=args.profile,
         worlds=args.worlds,
         turn_horizon=args.turn_horizon,
         max_sim_steps=args.max_sim_steps,
         search_depth=args.search_depth,
+        q_scale=args.q_scale,
     )
     if args.json:
         print(json.dumps(rep, ensure_ascii=False, indent=2))

@@ -1241,6 +1241,21 @@ def _extract_choice_replay_deck_constraints(packet, tx_root):
     return known_top, (dict(counts) if counts else None)
 
 
+def _own_bench_limit(state: dict, own: dict, cards_catalog: dict) -> int:
+    """Dynamic rules-accurate bench capacity (8 when Area Zero Underdepths + own Tera in play, else 5)."""
+    stadium = (state or {}).get('stadium')
+    st_key = (stadium.get('card') or {}).get('key') if isinstance(stadium, dict) else None
+    if st_key != 'areaZero':
+        return 5
+    bench = own.get('bench') or []
+    own_in_play = [own.get('active'), *bench]
+    has_tera = any(
+        bool((cards_catalog.get(((m.get('stack') or [{}])[-1]).get('key')) or {}).get('tera'))
+        for m in own_in_play if isinstance(m, dict)
+    )
+    return 8 if has_tera else 5
+
+
 def _endgame_deck_search_extras(packet, ranked, cards_catalog):
     """Select up to 2 low-prior generic Basic Pokemon functional slots for late-game 1-card
     deck searches (0 card-name rules; inspects ONLY catalog `kind/stage/attacks/ability.text`):
@@ -1248,7 +1263,8 @@ def _endgame_deck_search_extras(packet, ranked, cards_catalog):
                 e.g. Bloodmoon Ursaluna ex with prize-based Colorless cost reduction).
       - Slot B: Basic Pokemon with a bench-entry damage/counter or weakness-modifier ability
                 (e.g. Hawlucha Flying Entry, Lillie's Clefairy ex Fairy Zone).
-    Triggers ONLY when `(own_prizes <= 2 or opp_prizes <= 2)` and bench has space (`< 5`).
+    Triggers ONLY when `(own_prizes <= 2 or opp_prizes <= 2)` and bench has space
+    (`< _own_bench_limit`, respecting Area Zero Underdepths 8-slot bench).
     """
     if not cards_catalog or not ranked:
         return []
@@ -1263,7 +1279,7 @@ def _endgame_deck_search_extras(packet, ranked, cards_catalog):
     opp_prizes = len(opp.get('prizes') or []) if isinstance(opp.get('prizes'), list) else 6
     if own_prizes > 2 and opp_prizes > 2:
         return []
-    if len(own.get('bench') or []) >= 5:
+    if len(own.get('bench') or []) >= _own_bench_limit(state, own, cards_catalog):
         return []
 
     opp_prizes_taken = max(0, 6 - opp_prizes)
@@ -1993,14 +2009,7 @@ def _detect_opponent_turn_board_choice(packet, cfg: SearchConfig, *, catalog=Non
     ):
         return None
     cards_catalog = (catalog or {}).get('cards') or {}
-    stadium = state.get('stadium')
-    st_key = (stadium.get('card') or {}).get('key') if isinstance(stadium, dict) else None
-    own_in_play = [own['active'], *bench]
-    has_tera = any(
-        bool((cards_catalog.get((m.get('stack') or [{}])[-1].get('key')) or {}).get('tera'))
-        for m in own_in_play if isinstance(m, dict)
-    )
-    bench_limit = 8 if (st_key == 'areaZero' and has_tera) else 5
+    bench_limit = _own_bench_limit(state, own, cards_catalog)
     excess = len(bench) - bench_limit
     if excess >= 1 and min_pick == excess:
         return 'bench_discard'
