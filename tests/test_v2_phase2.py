@@ -27,17 +27,27 @@ from training.v2.common import (
     DEFAULT_V1_VALUE,
     split_train_val_non_overlapping,
 )
-from training.v2.distill_v2 import collect_dual_encoding_dataset, train_distill_v2
+from training.v2.distill_v2 import (
+    DistillSample,
+    _distill_value_target,
+    collect_dual_encoding_dataset,
+    train_distill_v2,
+)
 from training.v2.encoding_v9 import EncoderV9
 from training.v2.eval_v2 import run_paired_duel
 from training.v2.exit_v2 import (
     ExItV2Sample,
     _is_clean_flip,
+    _masked_value_mse,
     _sample_value_target,
     collect_exit_v2_dataset,
     train_exit_v2,
 )
-from training.v2.ppo_v2 import _settle_slot_if_done, run_ppo_v2
+from training.v2.ppo_v2 import (
+    _settle_slot_if_done,
+    _should_update_best_checkpoint,
+    run_ppo_v2,
+)
 from training.v2.value_v2 import (
     EpisodePrizeMapRecorder,
     collect_value_v2_dataset,
@@ -230,6 +240,39 @@ class V2Phase2PipelineTests(unittest.TestCase):
         self.assertTrue(_is_clean_flip(s_high_half, 0.66, 0.05, 0.30))
         self.assertAlmostEqual(_sample_value_target(s_trunc, 0.25), 0.75, places=6, msg='Truncated game must NOT blend outcome_z=0')
         self.assertAlmostEqual(_sample_value_target(s_ok, 0.25), 0.75 * 0.75, places=6)
+
+        # 3. Planned multi-pick choice continuation step must NOT be killed by parent q_margin=0!
+        s_plan_ok = ExItV2Sample(**{**base_kw, 'q_margin': 0.0, 'world_agreement': 1.0}, failed_branches=0, planned_choice_step=True)
+        s_plan_fb = ExItV2Sample(**{**base_kw, 'q_margin': 0.0, 'world_agreement': 1.0}, failed_branches=1, planned_choice_step=True)
+        s_plan_low_agree = ExItV2Sample(**{**base_kw, 'q_margin': 0.0, 'world_agreement': 0.33}, failed_branches=0, planned_choice_step=True)
+        self.assertTrue(_is_clean_flip(s_plan_ok, 0.66, 0.05, 0.30), 'Clean planned combo step must survive parent q_margin=0')
+        self.assertFalse(_is_clean_flip(s_plan_fb, 0.66, 0.05, 0.30))
+        self.assertFalse(_is_clean_flip(s_plan_low_agree, 0.66, 0.05, 0.30))
+
+        # 4. Failed-branch samples MUST be masked out of ExIt value MSE & B1 truncated samples must not blend 0!
+        import torch
+        vals_t = torch.tensor([0.1, 0.1], dtype=torch.float32)
+        tgts_t = torch.tensor([0.5, 0.9], dtype=torch.float32)  # item 1 has huge error but failed_branches > 0
+        mask_t = torch.tensor([1.0, 0.0], dtype=torch.float32)
+        self.assertAlmostEqual(float(_masked_value_mse(vals_t, tgts_t, mask_t).item()), (0.1 - 0.5) ** 2, places=6)
+        self.assertAlmostEqual(float(_masked_value_mse(vals_t, tgts_t, torch.zeros(2)).item()), 0.0, places=6)
+
+        d_trunc = DistillSample(0, 0, 'preset-fire', {}, np.array([1.0], dtype=np.float16), 0.8, 0.0, terminated=False)
+        d_term = DistillSample(0, 0, 'preset-fire', {}, np.array([1.0], dtype=np.float16), 0.8, 1.0, terminated=True)
+        self.assertAlmostEqual(_distill_value_target(d_trunc, 0.25), 0.8, places=6)
+        self.assertAlmostEqual(_distill_value_target(d_term, 0.25), 0.85, places=6)
+
+        # 5. PPO best.pt selection must NEVER lock on Update 1 with a synthetic 0.50 baseline!
+        upd1, b1 = _should_update_best_checkpoint(0, None, -1.0, min_games=20)
+        self.assertTrue(upd1); self.assertEqual(b1, -1.0)
+        upd2, b2 = _should_update_best_checkpoint(5, 0.20, b1, min_games=20)
+        self.assertTrue(upd2); self.assertEqual(b2, -1.0)
+        upd10, b10 = _should_update_best_checkpoint(20, 0.42, b2, min_games=20)
+        self.assertTrue(upd10); self.assertAlmostEqual(b10, 0.42, places=6)
+        upd11, b11 = _should_update_best_checkpoint(25, 0.40, b10, min_games=20)
+        self.assertFalse(upd11); self.assertAlmostEqual(b11, 0.42, places=6)
+        upd12, b12 = _should_update_best_checkpoint(30, 0.48, b11, min_games=20)
+        self.assertTrue(upd12); self.assertAlmostEqual(b12, 0.48, places=6)
 
     @unittest.skipUnless(DEFAULT_V1_TEACHER.exists(), 'Requires v1 teacher models/ppo-stage7-latest.pt')
     def test_p1_eval_v2_truncated_games_never_fake_50_percent_winrate(self):

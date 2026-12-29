@@ -113,6 +113,21 @@ log "=== Stage B2: Pure Self-Play PPO v2 (League + Frozen B1 Anchor KL) ==="
   --rollout-steps "${B2_ROLLOUT}" \
   --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
 
+log "=== Gate B2: Independent Raw Policy Duel (v2 B2 vs v1 R2 across all19) ==="
+"${PYTHON_BIN}" -m training.v2.eval_v2 \
+  --cand-policy "${OUT_ROOT}/b2-ppo/best.pt" \
+  --cand-version v2 \
+  --opp-policy "${TEACHER_V1}" \
+  --opp-version v1 \
+  --decks all19 \
+  --pairs-per-deck "${DUEL_PAIRS}" \
+  --out "${OUT_ROOT}/gate_b2_duel.json" \
+  --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
+if [[ "${MODE}" == "full" ]]; then
+  check_gate "B2 Duel stop-loss (truncRate <= 0.20 & winRate >= 0.45)" "${OUT_ROOT}/gate_b2_duel.json" \
+    "d['truncationRate'] <= 0.20 and (d['decisiveWinRate'] or 0.0) >= 0.45"
+fi
+
 log "=== Stage B3: 100% From-Scratch Standalone ValueNet v2 (10-dim Prize-Map Aux) ==="
 "${PYTHON_BIN}" -m training.v2.value_v2 \
   --policy "${OUT_ROOT}/b2-ppo/best.pt" \
@@ -156,5 +171,9 @@ log "=== Final Gate: Timed Search Duel (v2 B4+B3 vs v1 R2+V3 across all19: prese
   --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
 check_gate "Final Duel 0 failedBranches & low truncation" "${OUT_ROOT}/gate_final_duel.json" \
   "d['candFailedBranches'] == 0 and d['truncationRate'] <= 0.25"
+if [[ "${MODE}" == "full" ]]; then
+  check_gate "Final Duel strength (overall >= 0.50, preset11 >= 0.50, custom8 >= 0.45)" "${OUT_ROOT}/gate_final_duel.json" \
+    "(d['decisiveWinRate'] or 0.0) >= 0.50 and (d['presetWinRate'] or 0.0) >= 0.50 and (d['customWinRate'] or 0.0) >= 0.45"
+fi
 
 log "=== PTCG AI v2 Pipeline (${MODE}) COMPLETE! ==="

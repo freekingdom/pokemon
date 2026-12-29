@@ -67,6 +67,14 @@ class DistillSample:
     teacher_probs: np.ndarray     # float16 [K]
     teacher_value: float
     outcome_z: float              # +1 / -1 / 0
+    terminated: bool = True
+
+
+def _distill_value_target(s: DistillSample, mc_blend: float) -> float:
+    """Only blend terminal MC outcome on terminated games; truncated games keep pure teacher_value!"""
+    if not getattr(s, 'terminated', True):
+        return float(s.teacher_value)
+    return float((1.0 - mc_blend) * s.teacher_value + mc_blend * s.outcome_z)
 
 
 def _sample_action_from_probs(probs: np.ndarray, mask: np.ndarray, rng: np.random.Generator, temp: float) -> int:
@@ -169,12 +177,13 @@ def collect_dual_encoding_dataset(
                 pkt = sl['pkt']
                 if pkt.get('terminated') or pkt.get('truncated') or pkt.get('decision') is None:
                     rewards = pkt.get('rewards') or [0.0, 0.0]
-                    if pkt.get('terminated'):
+                    is_term_ep = bool(pkt.get('terminated'))
+                    if is_term_ep:
                         terminated_cnt += 1
                     else:
                         truncated_cnt += 1
                     for seat_b, did_b, pv9_b, tp_b, tv_b in sl['buf']:
-                        z = float(rewards[seat_b]) if pkt.get('terminated') else 0.0
+                        z = float(rewards[seat_b]) if is_term_ep else 0.0
                         samples.append(DistillSample(
                             episode_id=sl['ep_id'],
                             seat=seat_b,
@@ -183,6 +192,7 @@ def collect_dual_encoding_dataset(
                             teacher_probs=tp_b,
                             teacher_value=tv_b,
                             outcome_z=z,
+                            terminated=is_term_ep,
                         ))
                     completed += 1
                     if completed % max(1, min(100, games // 10 or 1)) == 0 or completed == games:
@@ -405,7 +415,7 @@ def train_distill_v2(
             max_k = batch['mask'].shape[1]
             t_probs = torch.zeros((len(chunk), max_k), dtype=torch.float32, device=dev)
             v_targets = torch.tensor(
-                [(1.0 - mc_blend) * s.teacher_value + mc_blend * s.outcome_z for s in chunk],
+                [_distill_value_target(s, mc_blend) for s in chunk],
                 dtype=torch.float32, device=dev,
             )
             for i, s in enumerate(chunk):

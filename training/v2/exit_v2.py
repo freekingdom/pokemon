@@ -493,6 +493,10 @@ def _is_clean_flip(s: ExItV2Sample, min_agree: float, min_q_margin: float, high_
         return False
     if int(getattr(s, 'failed_branches', 0) or 0) > 0:
         return False
+    # Planned multi-pick combo continuation steps (e.g. pick #2 of a searched 2-card discard)
+    # were chosen by a clean root choice search even when pick #1 agreed with prior (q_margin == 0)!
+    if bool(getattr(s, 'planned_choice_step', False)):
+        return float(s.world_agreement) >= float(min_agree)
     if s.tiebreak_flip and s.world_agreement >= min_agree:
         return True
     if s.world_agreement >= min_agree and s.q_margin >= min_q_margin:
@@ -508,6 +512,15 @@ def _sample_value_target(s: ExItV2Sample, mc_blend: float) -> float:
     if not getattr(s, 'terminated', True):
         return float(s.search_value)
     return float((1.0 - mc_blend) * s.search_value + mc_blend * s.outcome_z)
+
+
+def _masked_value_mse(vals: torch.Tensor, targets: torch.Tensor, valid_mask: torch.Tensor) -> torch.Tensor:
+    """Compute value MSE strictly over samples without failed search branches."""
+    vm = valid_mask.float()
+    denom = vm.sum()
+    if float(denom.item()) <= 0.0:
+        return vals.new_tensor(0.0)
+    return (((vals.float() - targets.float()) ** 2) * vm).sum() / denom
 
 
 def train_exit_v2(
@@ -558,7 +571,7 @@ def train_exit_v2(
     def _eval_split(samples: list[ExItV2Sample]) -> dict:
         model.eval()
         kl_s_sum, kl_f_sum, kl_r_sum, v_sum = 0.0, 0.0, 0.0, 0.0
-        n_s, n_f, n_r, n_all = 0, 0, 0, 0
+        n_s, n_f, n_r, n_all, n_v = 0, 0, 0, 0, 0
         agree_f = 0
         with torch.no_grad():
             for start in range(0, len(samples), batch_size):
@@ -567,6 +580,10 @@ def train_exit_v2(
                 max_k = batch['mask'].shape[1]
                 t_probs = torch.zeros((len(chunk), max_k), dtype=torch.float32, device=dev)
                 v_t = torch.tensor([_sample_value_target(s, mc_blend) for s in chunk], dtype=torch.float32, device=dev)
+                v_valid = torch.tensor(
+                    [0.0 if int(getattr(s, 'failed_branches', 0) or 0) > 0 else 1.0 for s in chunk],
+                    dtype=torch.float32, device=dev,
+                )
                 flags = []
                 for i, s in enumerate(chunk):
                     has_fb = int(getattr(s, 'failed_branches', 0) or 0) > 0
@@ -579,7 +596,8 @@ def train_exit_v2(
                 kls = _legal_kl(t_probs, dist.logits, batch['mask']).cpu().tolist()
                 preds = dist.logits.argmax(dim=-1).cpu().tolist()
                 tgts = t_probs.argmax(dim=-1).cpu().tolist()
-                v_sum += float(((vals.float() - v_t) ** 2).sum().item())
+                v_sum += float((((vals.float() - v_t) ** 2) * v_valid).sum().item())
+                n_v += int(v_valid.sum().item())
                 n_all += len(chunk)
                 for (is_s, is_f), kv, pr, tg in zip(flags, kls, preds, tgts):
                     if is_s:
@@ -590,7 +608,7 @@ def train_exit_v2(
                                 agree_f += 1
                     else:
                         kl_r_sum += kv; n_r += 1
-        sel_loss = (kl_s_sum / max(1, n_s)) + (kl_r_sum / max(1, n_r)) * 0.5 + (v_sum / max(1, n_all)) * 0.1
+        sel_loss = (kl_s_sum / max(1, n_s)) + (kl_r_sum / max(1, n_r)) * 0.5 + (v_sum / max(1, n_v)) * 0.1
         return {
             'samples': n_all,
             'searched_samples': n_s,
@@ -599,7 +617,7 @@ def train_exit_v2(
             'flipped_kl': round(kl_f_sum / max(1, n_f), 5) if n_f else 0.0,
             'flipped_agree': round(agree_f / max(1, n_f), 5) if n_f else 0.0,
             'replay_kl': round(kl_r_sum / max(1, n_r), 5),
-            'value_mse': round(v_sum / max(1, n_all), 5),
+            'value_mse': round(v_sum / max(1, n_v), 5),
             'selection_loss': round(sel_loss, 5),
         }
 
@@ -623,6 +641,10 @@ def train_exit_v2(
             t_probs = torch.zeros((len(chunk), max_k), dtype=torch.float32, device=dev)
             w_vec = torch.ones(len(chunk), dtype=torch.float32, device=dev)
             v_t = torch.tensor([_sample_value_target(s, mc_blend) for s in chunk], dtype=torch.float32, device=dev)
+            v_valid = torch.tensor(
+                [0.0 if int(getattr(s, 'failed_branches', 0) or 0) > 0 else 1.0 for s in chunk],
+                dtype=torch.float32, device=dev,
+            )
             for i, s in enumerate(chunk):
                 has_fb = int(getattr(s, 'failed_branches', 0) or 0) > 0
                 clean_f = _is_clean_flip(s, min_world_agreement, min_q_margin, high_value_q_margin)
@@ -650,7 +672,7 @@ def train_exit_v2(
                 kl_vec = _legal_kl(t_probs, dist.logits, batch['mask'])
                 anc_vec = _legal_kl(ref_p, dist.logits, batch['mask'])
                 pol_loss = (kl_vec * w_vec).sum() / w_vec.sum().clamp(min=1e-6)
-                v_loss = F.mse_loss(vals.float(), v_t)
+                v_loss = _masked_value_mse(vals.float(), v_t, v_valid)
                 loss = pol_loss + anchor_kl_coef * anc_vec.mean() + value_coef * v_loss
 
             if scaler.is_enabled():

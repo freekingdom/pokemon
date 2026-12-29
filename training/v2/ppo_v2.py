@@ -85,6 +85,27 @@ def _settle_slot_if_done(sl: dict, finished_segments: list, recent_wins_all, rec
     return True
 
 
+def _should_update_best_checkpoint(
+    v1_games: int,
+    wr_v1: float | None,
+    best_v1_wr: float,
+    *,
+    min_games: int = 20,
+) -> tuple[bool, float]:
+    """Never lock `best.pt` on Update 1 with a synthetic 0.50 baseline!
+
+    - Before `min_games` real v1 league games accumulate: keep `best.pt` synced with `latest.pt`
+      and keep `best_v1_wr = -1.0` (uninitialized).
+    - Once `v1_games >= min_games`: initialize `best_v1_wr` from the real measured win rate and
+      update `best.pt` whenever `wr_v1 >= best_v1_wr`.
+    """
+    if v1_games < min_games or wr_v1 is None:
+        return True, -1.0
+    if best_v1_wr < 0.0 or float(wr_v1) >= float(best_v1_wr):
+        return True, float(wr_v1)
+    return False, float(best_v1_wr)
+
+
 def _compute_gae(rewards, values, dones, next_value: float, gamma: float, gae_lambda: float):
     n = len(rewards)
     adv = np.zeros(n, dtype=np.float32)
@@ -507,8 +528,8 @@ def run_ppo_v2(
                 if early_stopped:
                     break
 
-            wr_all = float(np.mean(recent_wins_all)) if recent_wins_all else 0.5
-            wr_v1 = float(np.mean(recent_wins_v1)) if recent_wins_v1 else 0.5
+            wr_all = float(np.mean(recent_wins_all)) if recent_wins_all else None
+            wr_v1 = float(np.mean(recent_wins_v1)) if recent_wins_v1 else None
             upd_sec = time.perf_counter() - t_upd
             row = {
                 'mode': 'b2_ppo_update',
@@ -524,8 +545,9 @@ def run_ppo_v2(
                 'entropy': round(float(np.mean(ent_vals)) if ent_vals else 0.0, 4),
                 'approxKl': round(float(np.mean(kl_vals)) if kl_vals else 0.0, 5),
                 'anchorKl': round(float(np.mean(anchor_kls)) if anchor_kls else 0.0, 5),
-                'wrAll': round(wr_all, 4),
-                'wrVsV1': round(wr_v1, 4),
+                'wrAll': round(wr_all, 4) if wr_all is not None else None,
+                'wrVsV1': round(wr_v1, 4) if wr_v1 is not None else None,
+                'v1Games': len(recent_wins_v1),
                 'lr': round(cur_lr, 7),
                 'stepsPerSec': round(n_samples / max(upd_sec, 1e-3), 1),
             }
@@ -537,18 +559,20 @@ def run_ppo_v2(
 
             save_v2_policy_checkpoint(
                 out / 'latest.pt', model, encoder_v9, tier=tier_eff,
-                meta={'stage': 'b2_ppo', 'update': update_idx, 'steps': total_collected, 'wrVsV1': wr_v1},
+                meta={'stage': 'b2_ppo', 'update': update_idx, 'steps': total_collected, 'wrVsV1': wr_v1, 'v1Games': len(recent_wins_v1)},
             )
             if update_idx % max(1, checkpoint_every) == 0 or total_collected >= total_steps:
                 save_v2_policy_checkpoint(
                     out / 'updates' / f'u{update_idx:04d}.pt', model, encoder_v9, tier=tier_eff,
-                    meta={'stage': 'b2_ppo', 'update': update_idx, 'steps': total_collected, 'wrVsV1': wr_v1},
+                    meta={'stage': 'b2_ppo', 'update': update_idx, 'steps': total_collected, 'wrVsV1': wr_v1, 'v1Games': len(recent_wins_v1)},
                 )
-            if (len(recent_wins_v1) >= 20 and wr_v1 >= best_v1_wr) or best_v1_wr < 0.0:
-                best_v1_wr = wr_v1
+            should_save_best, best_v1_wr = _should_update_best_checkpoint(
+                len(recent_wins_v1), wr_v1, best_v1_wr, min_games=20,
+            )
+            if should_save_best:
                 save_v2_policy_checkpoint(
                     out / 'best.pt', model, encoder_v9, tier=tier_eff,
-                    meta={'stage': 'b2_ppo', 'update': update_idx, 'steps': total_collected, 'wrVsV1': wr_v1},
+                    meta={'stage': 'b2_ppo', 'update': update_idx, 'steps': total_collected, 'wrVsV1': wr_v1, 'v1Games': len(recent_wins_v1)},
                 )
 
         summary = {
@@ -560,8 +584,10 @@ def run_ppo_v2(
             'elapsedSeconds': round(time.perf_counter() - t_start, 1),
             'bestCheckpoint': str(out / 'best.pt'),
             'latestCheckpoint': str(out / 'latest.pt'),
-            'finalWrAll': round(float(np.mean(recent_wins_all)) if recent_wins_all else 0.5, 4),
-            'finalWrVsV1': round(float(np.mean(recent_wins_v1)) if recent_wins_v1 else 0.5, 4),
+            'finalWrAll': round(float(np.mean(recent_wins_all)), 4) if recent_wins_all else None,
+            'finalWrVsV1': round(float(np.mean(recent_wins_v1)), 4) if recent_wins_v1 else None,
+            'finalV1Games': len(recent_wins_v1),
+            'bestMeasuredWrVsV1': round(best_v1_wr, 4) if best_v1_wr >= 0.0 else None,
             'historyTail': history[-20:],
         }
         atomic_write_json(out / 'summary.json', summary)
