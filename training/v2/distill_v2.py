@@ -37,6 +37,7 @@ from training.v2.common import (
     DEFAULT_CUSTOM_DECK_FILE,
     DEFAULT_TIER,
     DEFAULT_V1_TEACHER,
+    DistillSample,
     SIM_SESSION_DEFAULTS,
     V2Session,
     amp_autocast,
@@ -56,18 +57,6 @@ from training.v2.encoding_v9 import (
     unpack_encoded_v9,
 )
 from training.rl.network import collate as collate_v8
-
-
-@dataclass
-class DistillSample:
-    episode_id: int
-    seat: int
-    deck_id: str
-    packed_v9: dict
-    teacher_probs: np.ndarray     # float16 [K]
-    teacher_value: float
-    outcome_z: float              # +1 / -1 / 0
-    terminated: bool = True
 
 
 def _distill_value_target(s: DistillSample, mc_blend: float) -> float:

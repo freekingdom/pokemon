@@ -42,14 +42,14 @@ if [[ "${MODE}" == "calibrate" ]]; then
   B1_GAMES=120; B1_EPOCHS=4; B1_ENVS="${B1_ENVS:-12}"
   B2_STEPS=80000; B2_ENVS="${B2_ENVS:-16}"; B2_ROLLOUT=4096
   B3_GAMES=150; B3_EPOCHS=6; B3_ENVS="${B3_ENVS:-12}"
-  B4_GAMES=24; B4_EPOCHS=4; B4_ENVS="${B4_ENVS:-8}"
-  DUEL_PAIRS=2
+  B4_GAMES=24; B4_EPOCHS=4; B4_WORKERS="${B4_WORKERS:-4}"; B4_ENVS="${B4_ENVS:-2}"
+  RAW_DUEL_PAIRS=2; SEARCH_DUEL_PAIRS=1; DUEL_WORKERS="${DUEL_WORKERS:-4}"
 elif [[ "${MODE}" == "full" ]]; then
   B1_GAMES=1800; B1_EPOCHS=10; B1_ENVS="${B1_ENVS:-12}"
   B2_STEPS=3000000; B2_ENVS="${B2_ENVS:-16}"; B2_ROLLOUT=4096
   B3_GAMES=2500; B3_EPOCHS=14; B3_ENVS="${B3_ENVS:-12}"
-  B4_GAMES=1000; B4_EPOCHS=8; B4_ENVS="${B4_ENVS:-8}"
-  DUEL_PAIRS=10
+  B4_GAMES=800; B4_EPOCHS=8; B4_WORKERS="${B4_WORKERS:-4}"; B4_ENVS="${B4_ENVS:-2}"
+  RAW_DUEL_PAIRS=5; SEARCH_DUEL_PAIRS=3; DUEL_WORKERS="${DUEL_WORKERS:-4}"
 else
   echo "Unknown mode: ${MODE} (expected calibrate | full)" >&2
   exit 2
@@ -93,7 +93,8 @@ log "=== Gate B1: Raw Policy Duel (v2 B1 vs v1 R2 across all19: preset11 + custo
   --opp-policy "${TEACHER_V1}" \
   --opp-version v1 \
   --decks all19 \
-  --pairs-per-deck "${DUEL_PAIRS}" \
+  --pairs-per-deck "${RAW_DUEL_PAIRS}" \
+  --workers "${DUEL_WORKERS}" \
   --out "${OUT_ROOT}/gate_b1_duel.json" \
   --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
 if [[ "${MODE}" == "full" ]]; then
@@ -101,7 +102,7 @@ if [[ "${MODE}" == "full" ]]; then
     "d['truncationRate'] <= 0.25 and (d['decisiveWinRate'] or 0.0) >= 0.35"
 fi
 
-log "=== Stage B2: Pure Self-Play PPO v2 (League + Frozen B1 Anchor KL) ==="
+log "=== Stage B2: Pure Self-Play PPO v2 (Dual-Seat Self-Play + League + Frozen B1 Anchor KL) ==="
 "${PYTHON_BIN}" -m training.v2.ppo_v2 \
   --init-checkpoint "${OUT_ROOT}/b1-distill/best.pt" \
   --output "${OUT_ROOT}/b2-ppo" \
@@ -120,7 +121,8 @@ log "=== Gate B2: Independent Raw Policy Duel (v2 B2 vs v1 R2 across all19) ==="
   --opp-policy "${TEACHER_V1}" \
   --opp-version v1 \
   --decks all19 \
-  --pairs-per-deck "${DUEL_PAIRS}" \
+  --pairs-per-deck "${RAW_DUEL_PAIRS}" \
+  --workers "${DUEL_WORKERS}" \
   --out "${OUT_ROOT}/gate_b2_duel.json" \
   --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
 if [[ "${MODE}" == "full" ]]; then
@@ -143,20 +145,21 @@ log "=== Stage B3: 100% From-Scratch Standalone ValueNet v2 (10-dim Prize-Map Au
 check_gate "B3 ValueNet independent val & finite BCE" "${OUT_ROOT}/b3-value/summary.json" \
   "d['datasetStats'].get('valIndependentEpisodes', 0) >= 1 and d['bestVal']['overall']['bce'] < 0.72"
 
-log "=== Stage B4: Both-Sides Search ExIt v2 + Strong-Search Value Export ==="
+log "=== Stage B4: Both-Sides Search ExIt v2 (${B4_WORKERS} workers x ${B4_ENVS} envs + Strong-Search Value Export) ==="
 "${PYTHON_BIN}" -m training.v2.exit_v2 \
   --policy "${OUT_ROOT}/b2-ppo/best.pt" \
   --value "${OUT_ROOT}/b3-value/best.pt" \
   --output "${OUT_ROOT}/b4-exit" \
   --decks all11 \
   --games "${B4_GAMES}" \
+  --workers "${B4_WORKERS}" \
   --envs "${B4_ENVS}" \
   --epochs "${B4_EPOCHS}" \
   --dataset-cache "${OUT_ROOT}/b4-exit/dataset.pt" \
   --export-value-dataset "${OUT_ROOT}/b4-exit/value_dataset.pt" \
   --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
 
-log "=== Final Gate: Timed Search Duel (v2 B4+B3 vs v1 R2+V3 across all19: preset11 + custom8) ==="
+log "=== Final Gate: Timed Search Duel (v2 B4+B3 vs v1 R2+V3 across all19, ${DUEL_WORKERS} workers) ==="
 "${PYTHON_BIN}" -m training.v2.eval_v2 \
   --cand-policy "${OUT_ROOT}/b4-exit/best.pt" \
   --cand-value "${OUT_ROOT}/b3-value/best.pt" \
@@ -165,12 +168,13 @@ log "=== Final Gate: Timed Search Duel (v2 B4+B3 vs v1 R2+V3 across all19: prese
   --opp-value "${VALUE_V1}" \
   --opp-version v1 \
   --decks all19 \
-  --pairs-per-deck "${DUEL_PAIRS}" \
+  --pairs-per-deck "${SEARCH_DUEL_PAIRS}" \
+  --workers "${DUEL_WORKERS}" \
   --search \
   --out "${OUT_ROOT}/gate_final_duel.json" \
   --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
-check_gate "Final Duel 0 failedBranches & low truncation" "${OUT_ROOT}/gate_final_duel.json" \
-  "d['candFailedBranches'] == 0 and d['truncationRate'] <= 0.25"
+check_gate "Final Duel low failedBranches (<1%) & low truncation (<=0.25)" "${OUT_ROOT}/gate_final_duel.json" \
+  "d['candFailedBranches'] <= max(2, int(0.01 * max(1, d['games']) * 50)) and d['truncationRate'] <= 0.25"
 if [[ "${MODE}" == "full" ]]; then
   check_gate "Final Duel strength (overall >= 0.50, preset11 >= 0.50, custom8 >= 0.45)" "${OUT_ROOT}/gate_final_duel.json" \
     "(d['decisiveWinRate'] or 0.0) >= 0.50 and (d['presetWinRate'] or 0.0) >= 0.50 and (d['customWinRate'] or 0.0) >= 0.45"

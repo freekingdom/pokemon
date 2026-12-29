@@ -48,6 +48,7 @@ from training.v2.common import (
     DEFAULT_V1_TEACHER,
     SIM_SESSION_DEFAULTS,
     V2Session,
+    ValueV2Sample,
     amp_autocast,
     atomic_write_json,
     compute_calibration_metrics,
@@ -65,19 +66,6 @@ from training.v2.encoding_v9 import (
     pack_encoded_v9,
     unpack_encoded_v9,
 )
-
-
-@dataclass
-class ValueV2Sample:
-    episode_id: int
-    seat: int
-    deck_id: str
-    phase: str                   # 'early' | 'mid' | 'late'
-    packed_v9: dict
-    win_target: float            # 1.0 win, 0.0 loss
-    aux_targets: np.ndarray      # float32 [10]
-    aux_masks: np.ndarray        # float32 [10]
-    weight: float = 1.0
 
 
 class EpisodePrizeMapRecorder:

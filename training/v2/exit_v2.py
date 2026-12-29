@@ -18,8 +18,12 @@ import copy
 from dataclasses import dataclass
 import json
 import math
+import os
 from pathlib import Path
 import random
+import subprocess
+import sys
+import tempfile
 import time
 
 import numpy as np
@@ -46,6 +50,7 @@ from training.v2.architectures_v2 import (
 from training.v2.common import (
     DEFAULT_CUSTOM_DECK_FILE,
     DEFAULT_TIER,
+    ExItV2Sample,
     SIM_SESSION_DEFAULTS,
     V2Session,
     amp_autocast,
@@ -64,26 +69,6 @@ from training.v2.encoding_v9 import (
     unpack_encoded_v9,
 )
 from training.v2.value_v2 import EpisodePrizeMapRecorder
-
-
-@dataclass
-class ExItV2Sample:
-    episode_id: int
-    seat: int
-    deck_id: str
-    packed_v9: dict
-    target_probs: np.ndarray     # float16 [K]
-    prior_probs: np.ndarray      # float16 [K]
-    search_value: float
-    outcome_z: float
-    searched: bool
-    flipped: bool
-    world_agreement: float
-    q_margin: float
-    tiebreak_flip: bool
-    failed_branches: int = 0
-    terminated: bool = True
-    planned_choice_step: bool = False
 
 
 def _legal_kl(target_p: torch.Tensor, student_logits: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
@@ -111,6 +96,8 @@ def collect_exit_v2_dataset(
     export_value_max_per_phase: int = 8,
     device: str = 'auto',
     seed: int = 202604,
+    shard_label: str = '',
+    raw_return: bool = False,
 ) -> dict:
     """Collect both-sides v2 IS-MCTS ExIt policy targets + 10-dim Prize-Map ValueNet targets."""
     dev = resolve_device(device)
@@ -237,7 +224,7 @@ def collect_exit_v2_dataset(
                         completed += 1
                         if completed % max(1, min(20, games // 10 or 1)) == 0 or completed == games:
                             el = time.perf_counter() - t0
-                            print(json.dumps({
+                            prog_msg = {
                                 'mode': 'b4_exit_collect_progress',
                                 'completed': completed,
                                 'total': games,
@@ -247,7 +234,11 @@ def collect_exit_v2_dataset(
                                 'valueSamples': len(value_samples),
                                 'failedBranches': total_failed_branches,
                                 'elapsedSeconds': round(el, 1),
-                            }, ensure_ascii=False), flush=True)
+                                'searchedPerHour': round(total_searched * 3600.0 / max(el, 1e-3), 1),
+                            }
+                            if shard_label:
+                                prog_msg['shard'] = shard_label
+                            print(json.dumps(prog_msg, ensure_ascii=False), flush=True)
                         _start_slot(i)
                         continue
 
@@ -425,6 +416,26 @@ def collect_exit_v2_dataset(
         finally:
             for se in senvs:
                 se.close()
+
+        if raw_return:
+            return {
+                'catalog': catalog,
+                'encoderMeta': encoder_v9.metadata,
+                'tier': str(pol_meta.get('tier') or DEFAULT_TIER),
+                'exitSamples': exit_samples,
+                'valueSamples': value_samples,
+                'stats': {
+                    'games': completed,
+                    'terminated': terminated_cnt,
+                    'truncated': truncated_cnt,
+                    'searched': total_searched,
+                    'flipped': total_flipped,
+                    'failedBranches': total_failed_branches,
+                    'exportedValueSamples': len(value_samples),
+                    'collectionSeconds': round(time.perf_counter() - t0, 2),
+                    'seed': seed,
+                },
+            }
 
         tr_exit, va_exit, split_meta = split_train_val_non_overlapping(
             exit_samples, val_ratio=val_ratio, seed=seed + 888
@@ -722,6 +733,161 @@ def train_exit_v2(
     return summary
 
 
+def collect_exit_v2_dataset_parallel(
+    *,
+    policy_checkpoint: Path | str,
+    value_checkpoint: Path | str,
+    games: int = 800,
+    workers: int = 4,
+    envs_per_worker: int = 2,
+    deck_spec: str = 'all11',
+    val_ratio: float = 0.10,
+    device: str = 'auto',
+    seed: int = 202604,
+    max_steps: int = 550,
+    max_turns: int = 100,
+    step_time_budget_ms: float = 0.0,
+    work_dir: Path | str | None = None,
+) -> dict:
+    """Break the 1-core Python GIL `EncoderV9.encode` bottleneck via `workers` independent shard processes.
+
+    On a 10-vCPU + 32GB GPU host, `workers=4, envs_per_worker=2` runs 4 parallel Python encoders +
+    8 Node `SearchEnv` workers sharing the GPU (~3x higher searched-samples/hour than 1 process!).
+    """
+    n_workers = max(1, min(int(workers), int(games)))
+    if n_workers <= 1:
+        return collect_exit_v2_dataset(
+            policy_checkpoint=policy_checkpoint,
+            value_checkpoint=value_checkpoint,
+            games=games,
+            envs=envs_per_worker,
+            deck_spec=deck_spec,
+            max_steps=max_steps,
+            max_turns=max_turns,
+            val_ratio=val_ratio,
+            device=device,
+            seed=seed,
+        )
+
+    t0 = time.perf_counter()
+    base_g = games // n_workers
+    rem_g = games % n_workers
+    tmp_ctx = tempfile.TemporaryDirectory(prefix='exit_v2_shards_') if work_dir is None else None
+    shard_dir = Path(tmp_ctx.name) if tmp_ctx is not None else (Path(work_dir) / '_shards')
+    shard_dir.mkdir(parents=True, exist_ok=True)
+    procs = []
+    shard_paths = []
+    env_vars = dict(os.environ)
+    env_vars.setdefault('OMP_NUM_THREADS', '1')
+    env_vars.setdefault('MKL_NUM_THREADS', '1')
+
+    try:
+        for wi in range(n_workers):
+            g_i = base_g + (1 if wi < rem_g else 0)
+            s_path = shard_dir / f'shard_{wi}.pt'
+            shard_paths.append(s_path)
+            cmd = [
+                sys.executable, '-m', 'training.v2.exit_v2',
+                '--policy', str(policy_checkpoint),
+                '--value', str(value_checkpoint),
+                '--output', str(shard_dir),
+                '--decks', str(deck_spec),
+                '--games', str(g_i),
+                '--envs', str(envs_per_worker),
+                '--max-steps', str(max_steps),
+                '--max-turns', str(max_turns),
+                '--step-time-budget-ms', str(step_time_budget_ms),
+                '--device', str(device),
+                '--seed', str(seed + wi * 100003),
+                '--shard-only',
+                '--shard-label', f'{wi + 1}/{n_workers}',
+                '--shard-out', str(s_path),
+            ]
+            procs.append((wi, subprocess.Popen(cmd, env=env_vars)))
+
+        for wi, p in procs:
+            rc = p.wait()
+            if rc != 0:
+                for _, op in procs:
+                    if op.poll() is None:
+                        op.terminate()
+                raise RuntimeError(f'ExIt v2 shard worker {wi + 1}/{n_workers} failed with exit code {rc}')
+
+        # Merge shards with globally unique episode_ids for strict zero-leak episode train/val split
+        all_exit = []
+        all_val = []
+        catalog = None
+        encoder_meta = None
+        tier = DEFAULT_TIER
+        tot_games = tot_term = tot_trunc = tot_searched = tot_flipped = tot_fb = 0
+        for wi, s_path in enumerate(shard_paths):
+            sh = torch.load(s_path, map_location='cpu', weights_only=False)
+            if catalog is None:
+                catalog = sh['catalog']
+                encoder_meta = sh['encoderMeta']
+                tier = sh.get('tier', DEFAULT_TIER)
+            ep_offset = wi * 100_000
+            for s in sh['exitSamples']:
+                s.episode_id += ep_offset
+                all_exit.append(s)
+            for vs in sh['valueSamples']:
+                vs.episode_id += ep_offset
+                all_val.append(vs)
+            st = sh['stats']
+            tot_games += int(st['games'])
+            tot_term += int(st['terminated'])
+            tot_trunc += int(st['truncated'])
+            tot_searched += int(st['searched'])
+            tot_flipped += int(st['flipped'])
+            tot_fb += int(st['failedBranches'])
+            s_path.unlink(missing_ok=True)
+
+        tr_exit, va_exit, split_meta = split_train_val_non_overlapping(
+            all_exit, val_ratio=val_ratio, seed=seed + 888
+        )
+        tr_val, va_val, val_split_meta = split_train_val_non_overlapping(
+            all_val, val_ratio=val_ratio, seed=seed + 888
+        )
+        wall = time.perf_counter() - t0
+        return {
+            'catalog': catalog,
+            'encoderMeta': encoder_meta,
+            'tier': tier,
+            'train': tr_exit,
+            'val': va_exit,
+            'valueDataset': {
+                'catalog': catalog,
+                'encoderMeta': encoder_meta,
+                'train': tr_val,
+                'val': va_val,
+                'stats': {
+                    'games': tot_games, 'trainSamples': len(tr_val), 'valSamples': len(va_val),
+                    **val_split_meta, 'source': 'exit_v2',
+                },
+            },
+            'stats': {
+                'games': tot_games,
+                'terminated': tot_term,
+                'truncated': tot_trunc,
+                'trainSamples': len(tr_exit),
+                'valSamples': len(va_exit),
+                **split_meta,
+                'searched': tot_searched,
+                'flipped': tot_flipped,
+                'failedBranches': tot_fb,
+                'exportedValueSamples': len(all_val),
+                'workers': n_workers,
+                'envsPerWorker': int(envs_per_worker),
+                'collectionSeconds': round(wall, 2),
+                'searchedPerHour': round(tot_searched * 3600.0 / max(wall, 1e-3), 1),
+                'seed': seed,
+            },
+        }
+    finally:
+        if tmp_ctx is not None:
+            tmp_ctx.cleanup()
+
+
 def main():
     ap = argparse.ArgumentParser(description='Stage B4: Both-Sides Search ExIt v2 (Encoder v9)')
     ap.add_argument('--policy', type=str, required=True)
@@ -729,7 +895,11 @@ def main():
     ap.add_argument('--output', type=str, required=True)
     ap.add_argument('--decks', type=str, default='all11')
     ap.add_argument('--games', type=int, default=800)
-    ap.add_argument('--envs', type=int, default=8)
+    ap.add_argument('--workers', type=int, default=1)
+    ap.add_argument('--envs', type=int, default=2)
+    ap.add_argument('--max-steps', type=int, default=550)
+    ap.add_argument('--max-turns', type=int, default=100)
+    ap.add_argument('--step-time-budget-ms', type=float, default=0.0)
     ap.add_argument('--epochs', type=int, default=8)
     ap.add_argument('--batch-size', type=int, default=256)
     ap.add_argument('--lr', type=float, default=4e-5)
@@ -738,20 +908,59 @@ def main():
     ap.add_argument('--export-value-dataset', type=str, default='')
     ap.add_argument('--device', type=str, default='auto')
     ap.add_argument('--seed', type=int, default=202604)
+    ap.add_argument('--shard-only', action='store_true')
+    ap.add_argument('--shard-label', type=str, default='')
+    ap.add_argument('--shard-out', type=str, default='')
     args = ap.parse_args()
 
-    cache_p = Path(args.dataset_cache) if args.dataset_cache else None
-    if cache_p and cache_p.exists():
-        dataset = torch.load(cache_p, map_location='cpu', weights_only=False)
-    else:
-        dataset = collect_exit_v2_dataset(
+    if args.shard_only:
+        scfg_sh = None
+        if args.step_time_budget_ms > 0.0:
+            scfg_sh = SearchConfig(
+                worlds=2, top_k=2, search_depth=1, turn_horizon=1, max_sim_steps=12,
+                skip_prior_threshold=0.90,
+                step_time_budget_ms=args.step_time_budget_ms,
+                endgame_time_budget_ms=args.step_time_budget_ms,
+                time_safety_margin_ms=min(40.0, 0.25 * args.step_time_budget_ms),
+            )
+        sh = collect_exit_v2_dataset(
             policy_checkpoint=args.policy,
             value_checkpoint=args.value,
             games=args.games,
             envs=args.envs,
             deck_spec=args.decks,
+            search_cfg=scfg_sh,
+            max_steps=args.max_steps,
+            max_turns=args.max_turns,
             device=args.device,
             seed=args.seed,
+            shard_label=args.shard_label,
+            raw_return=True,
+        )
+        out_p = Path(args.shard_out)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        tmp_p = out_p.with_suffix('.pt.tmp')
+        torch.save(sh, tmp_p)
+        tmp_p.replace(out_p)
+        return
+
+    cache_p = Path(args.dataset_cache) if args.dataset_cache else None
+    if cache_p and cache_p.exists():
+        dataset = torch.load(cache_p, map_location='cpu', weights_only=False)
+    else:
+        dataset = collect_exit_v2_dataset_parallel(
+            policy_checkpoint=args.policy,
+            value_checkpoint=args.value,
+            games=args.games,
+            workers=args.workers,
+            envs_per_worker=args.envs,
+            deck_spec=args.decks,
+            max_steps=args.max_steps,
+            max_turns=args.max_turns,
+            step_time_budget_ms=args.step_time_budget_ms,
+            device=args.device,
+            seed=args.seed,
+            work_dir=args.output,
         )
         if cache_p:
             cache_p.parent.mkdir(parents=True, exist_ok=True)

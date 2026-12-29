@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+from dataclasses import dataclass
 import json
 import math
 from pathlib import Path
@@ -15,6 +16,51 @@ import random
 
 import numpy as np
 import torch
+
+
+@dataclass
+class DistillSample:
+    episode_id: int
+    seat: int
+    deck_id: str
+    packed_v9: dict
+    teacher_probs: np.ndarray     # float16 [K]
+    teacher_value: float
+    outcome_z: float              # +1 / -1 / 0
+    terminated: bool = True
+
+
+@dataclass
+class ValueV2Sample:
+    episode_id: int
+    seat: int
+    deck_id: str
+    phase: str                    # 'early' | 'mid' | 'late'
+    packed_v9: dict
+    win_target: float             # 1.0 win, 0.0 loss
+    aux_targets: np.ndarray       # float32 [10]
+    aux_masks: np.ndarray         # float32 [10]
+    weight: float = 1.0
+
+
+@dataclass
+class ExItV2Sample:
+    episode_id: int
+    seat: int
+    deck_id: str
+    packed_v9: dict
+    target_probs: np.ndarray      # float16 [K]
+    prior_probs: np.ndarray       # float16 [K]
+    search_value: float
+    outcome_z: float
+    searched: bool
+    flipped: bool
+    world_agreement: float
+    q_margin: float
+    tiebreak_flip: bool
+    failed_branches: int = 0
+    terminated: bool = True
+    planned_choice_step: bool = False
 
 from training.rl.cancel_guard import GuardedSession
 from training.rl.encoding import Encoder

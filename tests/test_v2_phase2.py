@@ -41,6 +41,7 @@ from training.v2.exit_v2 import (
     _masked_value_mse,
     _sample_value_target,
     collect_exit_v2_dataset,
+    collect_exit_v2_dataset_parallel,
     train_exit_v2,
 )
 from training.v2.ppo_v2 import (
@@ -317,6 +318,47 @@ class V2Phase2PipelineTests(unittest.TestCase):
         self.assertEqual(wins_v1, [1.0])
         self.assertEqual(sl['ep_steps'], [])
 
+        # Also test dual-seat self-play settlement: Seat 0 gets +1.0, Seat 1 gets -1.0, win counter updates ONCE!
+        sl_dual = {
+            'learner_seat': 0,
+            'opp_kind': 'self',
+            'pkt': {'terminated': True, 'truncated': False, 'rewards': [1.0, -1.0], 'decision': None},
+            'ep_steps': [
+                [{'reward': 0.0, 'done': False, 'value': 0.1, 'action': 0, 'logp': -0.3, 'packed': {}}],
+                [{'reward': 0.0, 'done': False, 'value': -0.1, 'action': 1, 'logp': -0.4, 'packed': {}}],
+            ],
+        }
+        segs2, w_all2, w_v12 = [], [], []
+        self.assertTrue(_settle_slot_if_done(sl_dual, segs2, w_all2, w_v12))
+        self.assertEqual(len(segs2), 2)
+        self.assertAlmostEqual(segs2[0][0][-1]['reward'], 1.0, places=6)
+        self.assertAlmostEqual(segs2[1][0][-1]['reward'], -1.0, places=6)
+        self.assertTrue(segs2[0][0][-1]['done'] and segs2[1][0][-1]['done'])
+        self.assertEqual(w_all2, [1.0])
+        self.assertEqual(w_v12, [])
+        self.assertEqual(sl_dual['ep_steps'], [[], []])
+
+    @unittest.skipUnless(DEFAULT_V1_TEACHER.exists(), 'Requires v1 teacher models/ppo-stage7-latest.pt')
+    def test_eval_v2_multi_worker_deck_parallelism(self):
+        rep = run_paired_duel(
+            cand_policy=DEFAULT_V1_TEACHER,
+            cand_version='v1',
+            opp_policy=DEFAULT_V1_TEACHER,
+            opp_version='v1',
+            decks='preset-fire,preset-dragapult',
+            pairs_per_deck=1,
+            workers=2,
+            use_search=False,
+            max_steps=80,
+            max_turns=15,
+            device='cpu',
+            seed=909,
+        )
+        self.assertEqual(rep['workers'], 2)
+        self.assertEqual(rep['games'], 4)
+        self.assertEqual(set(rep['byDeck'].keys()), {'preset-fire', 'preset-dragapult'})
+        self.assertEqual(rep['candFailedBranches'], 0)
+
     @unittest.skipUnless(DEFAULT_V1_TEACHER.exists(), 'Requires v1 teacher models/ppo-stage7-latest.pt')
     def test_full_b1_b2_b3_b4_eval_pipeline_e2e_tier_b_224(self):
         with tempfile.TemporaryDirectory() as td:
@@ -442,6 +484,28 @@ class V2Phase2PipelineTests(unittest.TestCase):
             self.assertTrue(b4_ckpt.exists())
             pol_loaded, _ = load_v2_policy_checkpoint(b4_ckpt, enc_v9, device='cpu')
             self.assertEqual(pol_loaded.attn_dim, 224)
+
+            # 4b. Verify multi-worker shard parallel collection (`workers=2, envs=1`) merges cleanly!
+            ds_b4_par = collect_exit_v2_dataset_parallel(
+                policy_checkpoint=b2_ckpt,
+                value_checkpoint=b3_ckpt,
+                games=2,
+                workers=2,
+                envs_per_worker=1,
+                deck_spec='preset-fire',
+                max_steps=60,
+                max_turns=15,
+                step_time_budget_ms=150.0,
+                device='cpu',
+                seed=714,
+                work_dir=root / 'b4_par',
+            )
+            self.assertEqual(ds_b4_par['stats']['workers'], 2)
+            self.assertEqual(ds_b4_par['stats']['games'], 2)
+            self.assertGreater(ds_b4_par['stats']['trainSamples'] + ds_b4_par['stats']['valSamples'], 0)
+            tr_e = {s.episode_id for s in ds_b4_par['train']}
+            va_e = {s.episode_id for s in ds_b4_par['val']}
+            self.assertEqual(tr_e & va_e, set(), 'Parallel shard merge must preserve zero-overlap episode split')
 
             # 5. Unified Paired-Seat Duel (v2 B4+B3 vs v1 R2+V3, BOTH raw and timed-search!)
             duel_raw = run_paired_duel(

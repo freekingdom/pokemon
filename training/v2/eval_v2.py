@@ -13,7 +13,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import time
 
 import numpy as np
@@ -203,14 +207,128 @@ def run_paired_duel(
     device: str = 'auto',
     seed: int = 202610,
     out_path: Path | str | None = None,
+    workers: int = 1,
+    include_raw_latencies: bool = False,
 ) -> dict:
     """Run paired-seat mirror matches (`2 * pairs_per_deck` games per deck) with exact seed & first-turn parity.
 
+    Supports `--workers N` deck-level multi-process parallelism (~3-4x faster on 10-vCPU hosts!).
     Strictly separates decisive wins/losses/draws from truncated/loop games so truncated
     matches NEVER disguise themselves as 50% win rate!
     """
-    dev = resolve_device(device)
     deck_ids, deck_specs = load_deck_pool(decks, custom_deck_file=DEFAULT_CUSTOM_DECK_FILE)
+    n_workers = max(1, min(int(workers), len(deck_ids)))
+    if n_workers > 1:
+        t0_p = time.perf_counter()
+        buckets = [[] for _ in range(n_workers)]
+        for i, did in enumerate(deck_ids):
+            buckets[i % n_workers].append(did)
+        env_vars = dict(os.environ)
+        env_vars.setdefault('OMP_NUM_THREADS', '1')
+        env_vars.setdefault('MKL_NUM_THREADS', '1')
+        with tempfile.TemporaryDirectory(prefix='eval_v2_workers_') as td:
+            td_p = Path(td)
+            procs = []
+            out_files = []
+            for wi, b_decks in enumerate(buckets):
+                wf = td_p / f'w_{wi}.json'
+                out_files.append(wf)
+                cmd = [
+                    sys.executable, '-m', 'training.v2.eval_v2',
+                    '--cand-policy', str(cand_policy),
+                    '--cand-version', str(cand_version),
+                    '--opp-policy', str(opp_policy),
+                    '--opp-version', str(opp_version),
+                    '--decks', ','.join(b_decks),
+                    '--pairs-per-deck', str(pairs_per_deck),
+                    '--max-steps', str(max_steps),
+                    '--max-turns', str(max_turns),
+                    '--step-time-budget-ms', str(step_time_budget_ms),
+                    '--endgame-time-budget-ms', str(endgame_time_budget_ms),
+                    '--device', str(device),
+                    '--seed', str(seed + wi * 10007),
+                    '--workers', '1',
+                    '--out', str(wf),
+                    '--include-raw-latencies',
+                ]
+                if cand_value:
+                    cmd.extend(['--cand-value', str(cand_value)])
+                if opp_value:
+                    cmd.extend(['--opp-value', str(opp_value)])
+                if use_search:
+                    cmd.append('--search')
+                procs.append((wi, subprocess.Popen(cmd, env=env_vars)))
+            for wi, p in procs:
+                rc = p.wait()
+                if rc != 0:
+                    for _, op in procs:
+                        if op.poll() is None:
+                            op.terminate()
+                    raise RuntimeError(f'eval_v2 worker {wi + 1}/{n_workers} failed with exit code {rc}')
+
+            by_deck_m = {}
+            tot_g = tot_w = tot_l = tot_d = tot_tr = tot_lp = 0
+            tot_sw = tot_sp = tot_lb = tot_inc = 0
+            tot_to = tot_fb = 0
+            preset_w = custom_w = 0.0
+            preset_n = custom_n = 0
+            all_lats = []
+            preset_set = set(PRESET_11_DECKS)
+            for wf in out_files:
+                r = json.loads(wf.read_text(encoding='utf-8'))
+                all_lats.extend(r.get('candLatenciesMs') or [])
+                tot_to += int(r.get('candTimeouts', 0))
+                tot_fb += int(r.get('candFailedBranches', 0))
+                for did, ds in (r.get('byDeck') or {}).items():
+                    by_deck_m[did] = ds
+                    tot_g += int(ds['games'])
+                    tot_w += int(ds['wins'])
+                    tot_l += int(ds['losses'])
+                    tot_d += int(ds['draws'])
+                    tot_tr += int(ds['truncated'])
+                    tot_lp += int(ds['loopTruncs'])
+                    tot_sw += int(ds['swept']); tot_sp += int(ds['split'])
+                    tot_lb += int(ds['lostBoth']); tot_inc += int(ds['incomplete'])
+                    dt = int(ds['terminated'])
+                    if did in preset_set:
+                        preset_w += ds['wins'] + 0.5 * ds['draws']; preset_n += dt
+                    else:
+                        custom_w += ds['wins'] + 0.5 * ds['draws']; custom_n += dt
+            tot_t = tot_w + tot_l + tot_d
+            dec_wr = round((tot_w + 0.5 * tot_d) / tot_t, 4) if tot_t > 0 else None
+            lat_arr = np.asarray(all_lats, dtype=np.float64) if all_lats else np.zeros(1)
+            merged = {
+                'mode': 'v2_paired_duel_done',
+                'cand': {'version': cand_version, 'policy': str(cand_policy), 'value': str(cand_value) if cand_value else None},
+                'opp': {'version': opp_version, 'policy': str(opp_policy), 'value': str(opp_value) if opp_value else None},
+                'useSearch': use_search,
+                'workers': n_workers,
+                'games': tot_g, 'terminated': tot_t,
+                'wins': tot_w, 'losses': tot_l, 'draws': tot_d,
+                'truncated': tot_tr, 'loopTruncs': tot_lp,
+                'winRate': dec_wr, 'decisiveWinRate': dec_wr,
+                'presetWinRate': round(preset_w / preset_n, 4) if preset_n > 0 else None,
+                'customWinRate': round(custom_w / custom_n, 4) if custom_n > 0 else None,
+                'drawRate': round(tot_d / max(1, tot_g), 4),
+                'truncationRate': round(tot_tr / max(1, tot_g), 4),
+                'loopRate': round(tot_lp / max(1, tot_g), 4),
+                'paired': {'swept': tot_sw, 'split': tot_sp, 'lostBoth': tot_lb, 'incomplete': tot_inc},
+                'candLatencyMs': {
+                    'p50': round(float(np.percentile(lat_arr, 50)), 1),
+                    'p95': round(float(np.percentile(lat_arr, 95)), 1),
+                    'max': round(float(lat_arr.max()), 1),
+                },
+                'candTimeouts': tot_to,
+                'candFailedBranches': tot_fb,
+                'byDeck': by_deck_m,
+                'elapsedSeconds': round(time.perf_counter() - t0_p, 1),
+            }
+            if out_path:
+                atomic_write_json(Path(out_path), merged)
+            print(json.dumps(merged, ensure_ascii=False), flush=True)
+            return merged
+
+    dev = resolve_device(device)
     scfg = SearchConfig(
         worlds=3, top_k=3, turn_horizon=2, max_sim_steps=64,
         skip_prior_threshold=0.85, always_include_attack_and_end=True,
@@ -424,9 +542,12 @@ def run_paired_duel(
                 'byDeck': by_deck,
                 'elapsedSeconds': round(time.perf_counter() - t0, 1),
             }
+            if include_raw_latencies:
+                report['candLatenciesMs'] = [round(float(x), 2) for x in cand.latencies_ms]
             if out_path:
                 atomic_write_json(Path(out_path), report)
-            print(json.dumps(report, ensure_ascii=False), flush=True)
+            if not include_raw_latencies:
+                print(json.dumps(report, ensure_ascii=False), flush=True)
             return report
         finally:
             if senv_c is not None:
@@ -445,8 +566,14 @@ def main():
     ap.add_argument('--opp-version', type=str, default='v1', choices=['v2', 'v1'])
     ap.add_argument('--decks', type=str, default='all11')
     ap.add_argument('--pairs-per-deck', type=int, default=5)
+    ap.add_argument('--workers', type=int, default=1)
+    ap.add_argument('--max-steps', type=int, default=550)
+    ap.add_argument('--max-turns', type=int, default=100)
+    ap.add_argument('--step-time-budget-ms', type=float, default=1800.0)
+    ap.add_argument('--endgame-time-budget-ms', type=float, default=4500.0)
     ap.add_argument('--search', action='store_true')
     ap.add_argument('--out', type=str, default='')
+    ap.add_argument('--include-raw-latencies', action='store_true')
     ap.add_argument('--device', type=str, default='auto')
     ap.add_argument('--seed', type=int, default=202610)
     args = ap.parse_args()
@@ -460,8 +587,14 @@ def main():
         opp_version=args.opp_version,
         decks=args.decks,
         pairs_per_deck=args.pairs_per_deck,
+        workers=args.workers,
+        max_steps=args.max_steps,
+        max_turns=args.max_turns,
+        step_time_budget_ms=args.step_time_budget_ms,
+        endgame_time_budget_ms=args.endgame_time_budget_ms,
         use_search=args.search,
         out_path=(args.out or None),
+        include_raw_latencies=args.include_raw_latencies,
         device=args.device,
         seed=args.seed,
     )
