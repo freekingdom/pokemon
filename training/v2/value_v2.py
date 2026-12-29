@@ -57,6 +57,7 @@ from training.v2.common import (
     resolve_amp_dtype,
     resolve_device,
     sample_deck_pair,
+    split_train_val_non_overlapping,
 )
 from training.v2.encoding_v9 import (
     EncoderV9,
@@ -93,20 +94,108 @@ class EpisodePrizeMapRecorder:
         self.attack_steps: list[tuple[int, int, int]] = []    # (step_idx, turn, seat)
         self.active_ko_steps: list[tuple[int, int, int]] = [] # (step_idx, turn, victim_seat)
         self._step_counter = 0
-        self._prev_active_ids: tuple[str | None, str | None] = (None, None)
+        self._seen_play = False
+        self._prev_active_id: list[str | None] = [None, None]
+        self._prev_active_stack_ids: list[set[str]] = [set(), set()]
+        self._prev_ko_turn: list[object] = [None, None]
+        self._prev_prizes: list[int] = [6, 6]
+        self._prev_hand_counts: list[int] = [0, 0]
+        self._pending_active_vanish: list[tuple[int, int] | None] = [None, None]
+        self._pending_attack: tuple[int, int, int, dict] | None = None  # (step_idx, turn, actor_seat, before_snap)
 
     def _observe_board_state(self, pkt: dict) -> tuple[int, int, tuple[int, int]]:
         st = (pkt.get('observation') or {}).get('state') or {}
+        phase = st.get('phase')
+        is_term = bool(pkt.get('terminated'))
         turn = int(st.get('turn', 0) or 0)
         cur = int(st.get('current', 0) or 0)
         players = st.get('players') or []
         p0 = len(players[0].get('prizes') or []) if len(players) > 0 else 6
         p1 = len(players[1].get('prizes') or []) if len(players) > 1 else 6
-        if st.get('phase') == 'play' and turn >= 1:
+        is_live_or_end = (phase in ('play', 'finished', 'ended') or is_term) and turn >= 1
+
+        if is_live_or_end:
             if turn not in self.turn_owner:
                 self.turn_owner[turn] = cur
-                self.turn_start_prizes[turn] = (p0, p1)
+                # Anchor turn start prizes from the previous turn's end prizes if this is a direct terminal jump
+                prev_turns = [t for t in self.turn_end_prizes if t < turn]
+                if (phase in ('finished', 'ended') or is_term) and prev_turns:
+                    self.turn_start_prizes[turn] = self.turn_end_prizes[max(prev_turns)]
+                else:
+                    self.turn_start_prizes[turn] = (p0, p1)
             self.turn_end_prizes[turn] = (p0, p1)
+
+            # Resolve pending multi-step attack progress (e.g. Phantom Dive counter placement / terminal KO)
+            if self._pending_attack is not None:
+                a_step, a_turn, a_seat, b_snap = self._pending_attack
+                a_snap = _attack_progress_snapshot(pkt, a_seat)
+                if _attack_made_progress(b_snap, a_snap):
+                    self.attack_steps.append((a_step, a_turn, a_seat))
+                    self._pending_attack = None
+                elif is_term or phase in ('finished', 'ended') or turn > a_turn:
+                    self._pending_attack = None
+
+            # Cross-step active Pokemon KO tracking (handles split-step KO -> prize pick -> promote AND terminal KO!)
+            if len(players) >= 2:
+                p_counts = [p0, p1]
+                h_counts = [len(players[0].get('hand') or []), len(players[1].get('hand') or [])]
+                if self._seen_play:
+                    for victim in (0, 1):
+                        cur_act = players[victim].get('active')
+                        cur_act_id = cur_act.get('id') if isinstance(cur_act, dict) else None
+                        cur_stack_ids = (
+                            {c.get('id') for c in (cur_act.get('stack') or []) if isinstance(c, dict) and c.get('id')}
+                            if isinstance(cur_act, dict) else set()
+                        )
+                        cur_disc_ids = {
+                            c.get('id') for c in (players[victim].get('discard') or [])
+                            if isinstance(c, dict) and c.get('id')
+                        }
+                        opp = 1 - victim
+                        ko_turn = players[victim].get('koTurn')
+                        opp_took_prize = p_counts[opp] < self._prev_prizes[opp]
+                        ko_turn_adv = (
+                            ko_turn is not None
+                            and int(ko_turn) == turn
+                            and ko_turn != self._prev_ko_turn[victim]
+                        )
+                        prev_id = self._prev_active_id[victim]
+                        prev_stack = self._prev_active_stack_ids[victim]
+                        stack_to_discard = bool(prev_stack and (prev_stack & cur_disc_ids))
+
+                        if prev_id is not None and cur_act_id != prev_id:
+                            if stack_to_discard or (cur_act_id is None and (opp_took_prize or ko_turn_adv)):
+                                self.active_ko_steps.append((self._step_counter, turn, victim))
+                                self._pending_active_vanish[victim] = None
+                            elif cur_act_id is None and h_counts[victim] > self._prev_hand_counts[victim]:
+                                # Pickup to hand (e.g. Turo/Penny) -> NOT a KO
+                                self._pending_active_vanish[victim] = None
+                            elif cur_act_id is None:
+                                self._pending_active_vanish[victim] = (self._step_counter, turn)
+                        elif cur_act_id is None and self._pending_active_vanish[victim] is not None:
+                            if stack_to_discard or opp_took_prize or ko_turn_adv:
+                                v_step, v_turn = self._pending_active_vanish[victim]
+                                self.active_ko_steps.append((v_step, v_turn, victim))
+                                self._pending_active_vanish[victim] = None
+                        elif cur_act_id is not None:
+                            self._pending_active_vanish[victim] = None
+
+                        self._prev_active_id[victim] = cur_act_id
+                        self._prev_active_stack_ids[victim] = cur_stack_ids
+                        self._prev_ko_turn[victim] = ko_turn
+                else:
+                    for victim in (0, 1):
+                        cur_act = players[victim].get('active')
+                        self._prev_active_id[victim] = cur_act.get('id') if isinstance(cur_act, dict) else None
+                        self._prev_active_stack_ids[victim] = (
+                            {c.get('id') for c in (cur_act.get('stack') or []) if isinstance(c, dict) and c.get('id')}
+                            if isinstance(cur_act, dict) else set()
+                        )
+                        self._prev_ko_turn[victim] = players[victim].get('koTurn')
+                    self._seen_play = True
+                self._prev_prizes = p_counts
+                self._prev_hand_counts = h_counts
+
         return turn, cur, (p0, p1)
 
     def record_decision(self, pkt: dict, seat: int, deck_id: str, packed_v9: dict, *, keep_prob: float = 1.0, rng: random.Random | None = None) -> int:
@@ -137,31 +226,9 @@ class EpisodePrizeMapRecorder:
     def record_transition(self, prev_pkt: dict, after_pkt: dict, actor_seat: int, action_type: str | None) -> None:
         step_i = self._step_counter
         turn_prev, _, _ = self._observe_board_state(prev_pkt)
-        turn_after, _, _ = self._observe_board_state(after_pkt)
         if action_type == 'attack':
-            b_snap = _attack_progress_snapshot(prev_pkt, actor_seat)
-            a_snap = _attack_progress_snapshot(after_pkt, actor_seat)
-            if _attack_made_progress(b_snap, a_snap):
-                self.attack_steps.append((step_i, turn_prev, int(actor_seat)))
-
-        # Detect active Pokemon KO via public active drop or prize loss on opponent's active
-        prev_st = (prev_pkt.get('observation') or {}).get('state') or {}
-        after_st = (after_pkt.get('observation') or {}).get('state') or {}
-        pp = prev_st.get('players') or []
-        ap = after_st.get('players') or []
-        if len(pp) >= 2 and len(ap) >= 2 and prev_st.get('phase') == 'play':
-            for victim in (0, 1):
-                prev_act = pp[victim].get('active')
-                after_act = ap[victim].get('active')
-                if isinstance(prev_act, dict):
-                    pid = prev_act.get('id')
-                    # Active is gone AND its card moved to discard -> confirmed active KO!
-                    if after_act is None or (isinstance(after_act, dict) and after_act.get('id') != pid):
-                        prev_disc = len(pp[victim].get('discard') or [])
-                        after_disc = len(ap[victim].get('discard') or [])
-                        opp_took_prize = len(ap[1 - victim].get('prizes') or []) < len(pp[1 - victim].get('prizes') or [])
-                        if after_disc > prev_disc and opp_took_prize:
-                            self.active_ko_steps.append((step_i, turn_prev, victim))
+            self._pending_attack = (step_i, turn_prev, int(actor_seat), _attack_progress_snapshot(prev_pkt, actor_seat))
+        self._observe_board_state(after_pkt)
 
     def finalize_samples(
         self,
@@ -480,15 +547,9 @@ def collect_value_v2_dataset(
                         sl['pkt'], _ = sl['sessions'][seat].finish_step(p_before, ctrl, tok, sel, after, tr)
                         sl['sessions'][1 - seat].result(sl['pkt'])
 
-        ep_ids = sorted({s.episode_id for s in samples})
-        rng_split = random.Random(seed + 777)
-        rng_split.shuffle(ep_ids)
-        n_val = max(1, int(round(len(ep_ids) * val_ratio))) if len(ep_ids) >= 2 else 0
-        val_set = set(ep_ids[:n_val])
-        train_samples = [s for s in samples if s.episode_id not in val_set]
-        val_samples = [s for s in samples if s.episode_id in val_set]
-        if not val_samples and train_samples:
-            val_samples = train_samples[-max(1, len(train_samples) // 10):]
+        train_samples, val_samples, split_meta = split_train_val_non_overlapping(
+            samples, val_ratio=val_ratio, seed=seed + 777
+        )
 
         phase_counts = dict(Counter(s.phase for s in samples))
         return {
@@ -503,6 +564,7 @@ def collect_value_v2_dataset(
                 'truncated': truncated_cnt,
                 'trainSamples': len(train_samples),
                 'valSamples': len(val_samples),
+                **split_meta,
                 'phaseCounts': phase_counts,
                 'decksCovered': len({s.deck_id for s in samples}),
                 'collectionSeconds': round(time.perf_counter() - t0, 2),

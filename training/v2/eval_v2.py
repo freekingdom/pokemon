@@ -50,8 +50,10 @@ from training.v2.common import (
     DEFAULT_CUSTOM_DECK_FILE,
     DEFAULT_V1_TEACHER,
     DEFAULT_V1_VALUE,
+    PRESET_11_DECKS,
     SIM_SESSION_DEFAULTS,
     V2Session,
+    atomic_write_json,
     load_deck_pool,
     load_v1_teacher,
     resolve_device,
@@ -200,8 +202,13 @@ def run_paired_duel(
     max_turns: int = 100,
     device: str = 'auto',
     seed: int = 202610,
+    out_path: Path | str | None = None,
 ) -> dict:
-    """Run paired-seat mirror matches (`2 * pairs_per_deck` games per deck) with exact seed & first-turn parity."""
+    """Run paired-seat mirror matches (`2 * pairs_per_deck` games per deck) with exact seed & first-turn parity.
+
+    Strictly separates decisive wins/losses/draws from truncated/loop games so truncated
+    matches NEVER disguise themselves as 50% win rate!
+    """
     dev = resolve_device(device)
     deck_ids, deck_specs = load_deck_pool(decks, custom_deck_file=DEFAULT_CUSTOM_DECK_FILE)
     scfg = SearchConfig(
@@ -219,7 +226,16 @@ def run_paired_duel(
 
     t0 = time.perf_counter()
     by_deck = {}
-    tot_games, tot_wins, tot_swept, tot_split, tot_lost = 0, 0.0, 0, 0, 0
+    tot_games = 0
+    tot_wins = 0
+    tot_losses = 0
+    tot_draws = 0
+    tot_truncated = 0
+    tot_loop_truncs = 0
+    tot_swept, tot_split, tot_lost, tot_incomplete = 0, 0, 0, 0
+    preset_set = set(PRESET_11_DECKS)
+    preset_dec_w, preset_dec_n = 0.0, 0
+    custom_dec_w, custom_dec_n = 0.0, 0
 
     with PokemonEnv(max_steps=max_steps, max_turns=max_turns) as env:
         catalog = env.catalog()
@@ -238,12 +254,13 @@ def run_paired_duel(
             )
 
             for d_idx, did in enumerate(deck_ids):
-                d_wins = 0.0
+                d_wins, d_losses, d_draws, d_trunc, d_loops = 0, 0, 0, 0, 0
                 d_games = 0
-                swept, split, lost_both = 0, 0, 0
+                swept, split, lost_both, incomplete = 0, 0, 0, 0
                 for p_idx in range(pairs_per_deck):
                     pair_seed = int((seed + d_idx * 1009 + p_idx * 97) & 0x7fffffff)
                     pair_scores = []
+                    pair_complete = True
                     for cand_seat in (0, 1):
                         pkt = env.reset(seed=pair_seed, decks=[deck_specs[did], deck_specs[did]], first=0)
                         agents = [opp, opp]
@@ -322,27 +339,60 @@ def run_paired_duel(
 
                         if pkt.get('terminated'):
                             r = float((pkt.get('rewards') or [0.0, 0.0])[cand_seat])
-                            sc = 1.0 if r > 0.5 else (0.5 if r == 0.0 else 0.0)
+                            if r > 0.5:
+                                d_wins += 1
+                                pair_scores.append(1.0)
+                            elif r < -0.5:
+                                d_losses += 1
+                                pair_scores.append(0.0)
+                            else:
+                                d_draws += 1
+                                pair_scores.append(0.5)
                         else:
-                            sc = 0.5
-                        pair_scores.append(sc)
-                        d_wins += sc
+                            d_trunc += 1
+                            if (pkt.get('info') or {}).get('truncationReason') == 'policy_loop':
+                                d_loops += 1
+                            pair_complete = False
                         d_games += 1
-                    if sum(pair_scores) >= 1.99:
+                    if not pair_complete:
+                        incomplete += 1
+                    elif sum(pair_scores) >= 1.99:
                         swept += 1
                     elif sum(pair_scores) <= 0.01:
                         lost_both += 1
                     else:
                         split += 1
 
+                d_term = d_wins + d_losses + d_draws
+                d_dec_wr = round((d_wins + 0.5 * d_draws) / d_term, 4) if d_term > 0 else None
                 by_deck[did] = {
                     'games': d_games,
-                    'winRate': round(d_wins / max(1, d_games), 4),
-                    'swept': swept, 'split': split, 'lostBoth': lost_both,
+                    'terminated': d_term,
+                    'wins': d_wins,
+                    'losses': d_losses,
+                    'draws': d_draws,
+                    'truncated': d_trunc,
+                    'loopTruncs': d_loops,
+                    'winRate': d_dec_wr,
+                    'truncationRate': round(d_trunc / max(1, d_games), 4),
+                    'swept': swept, 'split': split, 'lostBoth': lost_both, 'incomplete': incomplete,
                 }
-                tot_games += d_games; tot_wins += d_wins
-                tot_swept += swept; tot_split += split; tot_lost += lost_both
+                tot_games += d_games
+                tot_wins += d_wins
+                tot_losses += d_losses
+                tot_draws += d_draws
+                tot_truncated += d_trunc
+                tot_loop_truncs += d_loops
+                tot_swept += swept; tot_split += split; tot_lost += lost_both; tot_incomplete += incomplete
+                if did in preset_set:
+                    preset_dec_w += d_wins + 0.5 * d_draws
+                    preset_dec_n += d_term
+                else:
+                    custom_dec_w += d_wins + 0.5 * d_draws
+                    custom_dec_n += d_term
 
+            tot_term = tot_wins + tot_losses + tot_draws
+            dec_wr = round((tot_wins + 0.5 * tot_draws) / tot_term, 4) if tot_term > 0 else None
             cand_lats = np.asarray(cand.latencies_ms, dtype=np.float64) if cand.latencies_ms else np.zeros(1)
             report = {
                 'mode': 'v2_paired_duel_done',
@@ -350,8 +400,20 @@ def run_paired_duel(
                 'opp': {'version': opp_version, 'policy': str(opp_policy), 'value': str(opp_value) if opp_value else None},
                 'useSearch': use_search,
                 'games': tot_games,
-                'winRate': round(tot_wins / max(1, tot_games), 4),
-                'paired': {'swept': tot_swept, 'split': tot_split, 'lostBoth': tot_lost},
+                'terminated': tot_term,
+                'wins': tot_wins,
+                'losses': tot_losses,
+                'draws': tot_draws,
+                'truncated': tot_truncated,
+                'loopTruncs': tot_loop_truncs,
+                'winRate': dec_wr,
+                'decisiveWinRate': dec_wr,
+                'presetWinRate': round(preset_dec_w / preset_dec_n, 4) if preset_dec_n > 0 else None,
+                'customWinRate': round(custom_dec_w / custom_dec_n, 4) if custom_dec_n > 0 else None,
+                'drawRate': round(tot_draws / max(1, tot_games), 4),
+                'truncationRate': round(tot_truncated / max(1, tot_games), 4),
+                'loopRate': round(tot_loop_truncs / max(1, tot_games), 4),
+                'paired': {'swept': tot_swept, 'split': tot_split, 'lostBoth': tot_lost, 'incomplete': tot_incomplete},
                 'candLatencyMs': {
                     'p50': round(float(np.percentile(cand_lats, 50)), 1),
                     'p95': round(float(np.percentile(cand_lats, 95)), 1),
@@ -362,6 +424,8 @@ def run_paired_duel(
                 'byDeck': by_deck,
                 'elapsedSeconds': round(time.perf_counter() - t0, 1),
             }
+            if out_path:
+                atomic_write_json(Path(out_path), report)
             print(json.dumps(report, ensure_ascii=False), flush=True)
             return report
         finally:
@@ -382,6 +446,7 @@ def main():
     ap.add_argument('--decks', type=str, default='all11')
     ap.add_argument('--pairs-per-deck', type=int, default=5)
     ap.add_argument('--search', action='store_true')
+    ap.add_argument('--out', type=str, default='')
     ap.add_argument('--device', type=str, default='auto')
     ap.add_argument('--seed', type=int, default=202610)
     args = ap.parse_args()
@@ -396,6 +461,7 @@ def main():
         decks=args.decks,
         pairs_per_deck=args.pairs_per_deck,
         use_search=args.search,
+        out_path=(args.out or None),
         device=args.device,
         seed=args.seed,
     )

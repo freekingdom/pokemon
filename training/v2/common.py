@@ -237,6 +237,47 @@ def sample_deck_pair(rng: random.Random, deck_ids: list[str], *, mirror_prob: fl
     return d0, d1
 
 
+def split_train_val_non_overlapping(
+    samples: list,
+    *,
+    val_ratio: float = 0.10,
+    seed: int = 0,
+) -> tuple[list, list, dict]:
+    """Split samples into strictly non-overlapping `(train, val, meta)` by `episode_id`.
+
+    Never duplicates training samples into validation! If fewer than 2 distinct episodes
+    exist (e.g. tiny smoke test), slices disjoint tail samples and explicitly flags
+    `valSplitMode = 'intra_episode_non_overlapping'` & `valIndependentEpisodes = 0`.
+    """
+    if not samples:
+        return [], [], {'valSplitMode': 'empty', 'valIndependentEpisodes': 0, 'trainEpisodes': 0}
+    ep_ids = sorted({s.episode_id for s in samples})
+    if len(ep_ids) >= 2:
+        rng = random.Random(int(seed))
+        rng.shuffle(ep_ids)
+        n_val_eps = max(1, min(len(ep_ids) - 1, int(round(len(ep_ids) * val_ratio))))
+        val_ep_set = set(ep_ids[:n_val_eps])
+        train = [s for s in samples if s.episode_id not in val_ep_set]
+        val = [s for s in samples if s.episode_id in val_ep_set]
+        return train, val, {
+            'valSplitMode': 'by_episode',
+            'valIndependentEpisodes': len(val_ep_set),
+            'trainEpisodes': len(ep_ids) - len(val_ep_set),
+        }
+    if len(samples) >= 2:
+        n_val = max(1, min(len(samples) - 1, int(round(len(samples) * val_ratio))))
+        return samples[:-n_val], samples[-n_val:], {
+            'valSplitMode': 'intra_episode_non_overlapping',
+            'valIndependentEpisodes': 0,
+            'trainEpisodes': 1,
+        }
+    return list(samples), [], {
+        'valSplitMode': 'no_val_available',
+        'valIndependentEpisodes': 0,
+        'trainEpisodes': len(ep_ids),
+    }
+
+
 def atomic_write_json(path: Path, payload: dict) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)

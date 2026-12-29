@@ -55,6 +55,21 @@ else
   exit 2
 fi
 
+check_gate() {
+  local label="$1"
+  local json_path="$2"
+  local expr="$3"
+  "${PYTHON_BIN}" -c "
+import json, sys
+d = json.load(open(sys.argv[1], encoding='utf-8'))
+ok = bool(eval(sys.argv[2], {'d': d}))
+print(f'[GATE] {sys.argv[3]}: {\"PASS\" if ok else \"FAIL\"}')
+if not ok:
+    print(json.dumps(d, ensure_ascii=False, indent=2)[:1200], file=sys.stderr)
+    sys.exit(1)
+" "${json_path}" "${expr}" "${label}" 2>&1 | tee -a "${LOG_FILE}"
+}
+
 log "=== PTCG AI v2 Pipeline (${MODE}) | tier=${TIER} | out=${OUT_ROOT} ==="
 
 log "=== Stage B1: Dual-Encoding Warm-Start Distillation (v8 R2 -> v9 ${TIER}) ==="
@@ -68,16 +83,23 @@ log "=== Stage B1: Dual-Encoding Warm-Start Distillation (v8 R2 -> v9 ${TIER}) =
   --epochs "${B1_EPOCHS}" \
   --dataset-cache "${OUT_ROOT}/b1-distill/dataset.pt" \
   --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
+check_gate "B1 val_kl reduced & independent val eps" "${OUT_ROOT}/b1-distill/summary.json" \
+  "d['bestVal']['kl'] < d['epoch0Val']['kl'] and d['datasetStats'].get('valIndependentEpisodes', 0) >= 1"
 
-log "=== Gate B1: Raw Policy Duel (v2 B1 vs v1 R2) ==="
+log "=== Gate B1: Raw Policy Duel (v2 B1 vs v1 R2 across all19: preset11 + custom8) ==="
 "${PYTHON_BIN}" -m training.v2.eval_v2 \
   --cand-policy "${OUT_ROOT}/b1-distill/best.pt" \
   --cand-version v2 \
   --opp-policy "${TEACHER_V1}" \
   --opp-version v1 \
-  --decks all11 \
+  --decks all19 \
   --pairs-per-deck "${DUEL_PAIRS}" \
+  --out "${OUT_ROOT}/gate_b1_duel.json" \
   --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
+if [[ "${MODE}" == "full" ]]; then
+  check_gate "B1 Duel stop-loss (truncRate <= 0.25 & winRate >= 0.35)" "${OUT_ROOT}/gate_b1_duel.json" \
+    "d['truncationRate'] <= 0.25 and (d['decisiveWinRate'] or 0.0) >= 0.35"
+fi
 
 log "=== Stage B2: Pure Self-Play PPO v2 (League + Frozen B1 Anchor KL) ==="
 "${PYTHON_BIN}" -m training.v2.ppo_v2 \
@@ -103,6 +125,8 @@ log "=== Stage B3: 100% From-Scratch Standalone ValueNet v2 (10-dim Prize-Map Au
   --epochs "${B3_EPOCHS}" \
   --dataset-cache "${OUT_ROOT}/b3-value/dataset.pt" \
   --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
+check_gate "B3 ValueNet independent val & finite BCE" "${OUT_ROOT}/b3-value/summary.json" \
+  "d['datasetStats'].get('valIndependentEpisodes', 0) >= 1 and d['bestVal']['overall']['bce'] < 0.72"
 
 log "=== Stage B4: Both-Sides Search ExIt v2 + Strong-Search Value Export ==="
 "${PYTHON_BIN}" -m training.v2.exit_v2 \
@@ -117,7 +141,7 @@ log "=== Stage B4: Both-Sides Search ExIt v2 + Strong-Search Value Export ==="
   --export-value-dataset "${OUT_ROOT}/b4-exit/value_dataset.pt" \
   --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
 
-log "=== Final Gate: Timed Search Duel (v2 B4+B3 vs v1 R2+V3) ==="
+log "=== Final Gate: Timed Search Duel (v2 B4+B3 vs v1 R2+V3 across all19: preset11 + custom8) ==="
 "${PYTHON_BIN}" -m training.v2.eval_v2 \
   --cand-policy "${OUT_ROOT}/b4-exit/best.pt" \
   --cand-value "${OUT_ROOT}/b3-value/best.pt" \
@@ -125,9 +149,12 @@ log "=== Final Gate: Timed Search Duel (v2 B4+B3 vs v1 R2+V3) ==="
   --opp-policy "${TEACHER_V1}" \
   --opp-value "${VALUE_V1}" \
   --opp-version v1 \
-  --decks all11 \
+  --decks all19 \
   --pairs-per-deck "${DUEL_PAIRS}" \
   --search \
+  --out "${OUT_ROOT}/gate_final_duel.json" \
   --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
+check_gate "Final Duel 0 failedBranches & low truncation" "${OUT_ROOT}/gate_final_duel.json" \
+  "d['candFailedBranches'] == 0 and d['truncationRate'] <= 0.25"
 
 log "=== PTCG AI v2 Pipeline (${MODE}) COMPLETE! ==="

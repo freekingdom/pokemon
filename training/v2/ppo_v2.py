@@ -57,6 +57,34 @@ from training.v2.encoding_v9 import (
 )
 
 
+def _settle_slot_if_done(sl: dict, finished_segments: list, recent_wins_all, recent_wins_v1) -> bool:
+    """Settle a terminated/truncated slot's final reward & `done=True` onto its episode segment.
+
+    Called BOTH inside the rollout loop AND immediately before rollout-boundary bootstrap so a game
+    terminating on the exact final step of a rollout NEVER loses its +1/-1 terminal reward!
+    """
+    pkt_s = sl['pkt']
+    if not (pkt_s.get('terminated') or pkt_s.get('truncated') or pkt_s.get('decision') is None):
+        return False
+    ls = sl['learner_seat']
+    rewards = pkt_s.get('rewards') or [0.0, 0.0]
+    if pkt_s.get('terminated'):
+        final_r = float(rewards[ls])
+        won = 1.0 if final_r > 0.5 else (0.5 if final_r == 0.0 else 0.0)
+        recent_wins_all.append(won)
+        if sl['opp_kind'] == 'v1':
+            recent_wins_v1.append(won)
+    else:
+        reason = (pkt_s.get('info') or {}).get('truncationReason', '')
+        final_r = -1.0 if (reason == 'policy_loop' and pkt_s.get('player') == ls) else 0.0
+    if sl['ep_steps']:
+        sl['ep_steps'][-1]['reward'] += final_r
+        sl['ep_steps'][-1]['done'] = True
+        finished_segments.append((sl['ep_steps'], 0.0))
+        sl['ep_steps'] = []
+    return True
+
+
 def _compute_gae(rewards, values, dones, next_value: float, gamma: float, gae_lambda: float):
     n = len(rewards)
     adv = np.zeros(n, dtype=np.float32)
@@ -226,6 +254,15 @@ def run_ppo_v2(
             ep_completed_this_rollout = 0
             loop_truncs = 0
 
+            def _settle_terminal_slot(slot_idx: int) -> bool:
+                """Settle terminal/truncated episode reward & `done=True`, then reset slot."""
+                nonlocal ep_completed_this_rollout
+                if not _settle_slot_if_done(slots[slot_idx], finished_segments, recent_wins_all, recent_wins_v1):
+                    return False
+                ep_completed_this_rollout += 1
+                _reset_slot(slot_idx)
+                return True
+
             while steps_this_rollout < rollout_steps:
                 step_cmds = []
                 pending_meta = {}
@@ -234,28 +271,9 @@ def run_ppo_v2(
                 need_v1 = []        # (slot_i, seat, pkt, enc_v8)
 
                 for i, sl in enumerate(slots):
-                    pkt = sl['pkt']
-                    if pkt.get('terminated') or pkt.get('truncated') or pkt.get('decision') is None:
-                        ls = sl['learner_seat']
-                        rewards = pkt.get('rewards') or [0.0, 0.0]
-                        if pkt.get('terminated'):
-                            final_r = float(rewards[ls])
-                            won = 1.0 if final_r > 0.5 else (0.5 if final_r == 0.0 else 0.0)
-                            recent_wins_all.append(won)
-                            if sl['opp_kind'] == 'v1':
-                                recent_wins_v1.append(won)
-                        else:
-                            # Policy loop by learner gets -1.0; generic truncation gets 0.0
-                            reason = (pkt.get('info') or {}).get('truncationReason', '')
-                            final_r = -1.0 if (reason == 'policy_loop' and pkt.get('player') == ls) else 0.0
-                        if sl['ep_steps']:
-                            sl['ep_steps'][-1]['reward'] += final_r
-                            sl['ep_steps'][-1]['done'] = True
-                            finished_segments.append((sl['ep_steps'], 0.0))
-                            sl['ep_steps'] = []
-                        ep_completed_this_rollout += 1
-                        _reset_slot(i)
+                    if _settle_terminal_slot(i):
                         continue
+                    pkt = sl['pkt']
 
                     seat = int(pkt['player'])
                     sess = sl['sessions'][seat]
@@ -368,7 +386,12 @@ def run_ppo_v2(
                                 if last_r.get('status') == 'cancelled' and last_r.get('seat') == seat:
                                     sl['ep_steps'][-1]['reward'] -= 0.04
 
-            # Bootstrap unfinished learner segments at rollout boundary
+            # First settle any episodes that terminated/truncated on the final step of this rollout
+            # so their terminal +1/-1 reward and done=True are NEVER dropped at the rollout boundary!
+            for i in range(len(slots)):
+                _settle_terminal_slot(i)
+
+            # Bootstrap genuinely unfinished learner segments at rollout boundary
             for sl in slots:
                 if not sl['ep_steps']:
                     continue

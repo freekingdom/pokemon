@@ -13,19 +13,31 @@ from pathlib import Path
 
 import numpy as np
 
-from training.rl.is_mcts import SearchConfig
+from training.pokemon_env import PokemonEnv
+from training.rl.is_mcts import SearchConfig, SearchEnv, canonical_action_signature
+from training.stage10_tactical_probes import _build_eevee_trap_state
 from training.v2.architectures_v2 import (
     AUX_V2_IDX,
     AUX_V2_TARGET_DIM,
     load_v2_policy_checkpoint,
     load_v2_value_checkpoint,
 )
-from training.v2.common import DEFAULT_V1_TEACHER, DEFAULT_V1_VALUE
+from training.v2.common import (
+    DEFAULT_V1_TEACHER,
+    DEFAULT_V1_VALUE,
+    split_train_val_non_overlapping,
+)
 from training.v2.distill_v2 import collect_dual_encoding_dataset, train_distill_v2
 from training.v2.encoding_v9 import EncoderV9
 from training.v2.eval_v2 import run_paired_duel
-from training.v2.exit_v2 import collect_exit_v2_dataset, train_exit_v2
-from training.v2.ppo_v2 import run_ppo_v2
+from training.v2.exit_v2 import (
+    ExItV2Sample,
+    _is_clean_flip,
+    _sample_value_target,
+    collect_exit_v2_dataset,
+    train_exit_v2,
+)
+from training.v2.ppo_v2 import _settle_slot_if_done, run_ppo_v2
 from training.v2.value_v2 import (
     EpisodePrizeMapRecorder,
     collect_value_v2_dataset,
@@ -98,6 +110,169 @@ class V2Phase2PipelineTests(unittest.TestCase):
         self.assertEqual(float(s4.aux_masks[0]), 1.0)
         self.assertEqual(float(s4.aux_masks[1]), 0.0)
         self.assertEqual(float(s4.aux_masks[3]), 0.0, 'No future opp turn after Turn 3 win!')
+
+    def test_p0_real_engine_terminal_win_prizes_and_split_step_ko(self):
+        # Real-engine reproduction of the Flareon 2-prize winning KO -> phase='finished'!
+        with PokemonEnv(max_steps=80, max_turns=20) as penv, SearchEnv(max_steps=80, max_turns=20) as senv:
+            base = penv.reset(decks=['preset-eevee-box', 'preset-dragapult'], seed=101)
+            st_play = dict(base['observation']['state'], phase='play', turn=4, current=0)
+            vis = _build_eevee_trap_state(st_play, own_prizes=2, hand_flareon=False)
+            vis['phase'] = 'play'
+            vis['turn'] = 4
+            vis['current'] = 0
+            vis['players'][0]['deckList'] = {'fire': 60}
+            # Construct exact 60-card deckList matching vis so determinize succeeds cleanly
+            from collections import Counter
+            def _dl_from_player(pl):
+                c = Counter()
+                for z in ('hand', 'discard'):
+                    for card in (pl.get(z) or []):
+                        if isinstance(card, dict) and card.get('key'):
+                            c[card['key']] += 1
+                for m in ([pl.get('active')] if pl.get('active') else []) + list(pl.get('bench') or []):
+                    for card in (m.get('stack') or []) + (m.get('energies') or []):
+                        if isinstance(card, dict) and card.get('key'):
+                            c[card['key']] += 1
+                    if isinstance(m.get('tool'), dict) and m['tool'].get('key'):
+                        c[m['tool']['key']] += 1
+                rem = 60 - sum(c.values())
+                if rem > 0:
+                    c['fire'] += rem
+                return dict(c)
+
+            vis['players'][0]['deckList'] = _dl_from_player(vis['players'][0])
+            senv.determinize_many([{'slotId': 'win_base', 'visibleState': vis, 'seat': 0, 'seed': 1}])
+            # Observe pre-attack packet via a 0-step? Execute attack directly on a clone after inspecting candidates
+            # Build exact attack signature for Flareon ex attack index 0 (`m_own_flareon` Burning Charge 130 -> 2-prize KO!)
+            sig = canonical_action_signature({'type': 'attack', 'id': 'm_own_flareon', 'index': 0})
+            res = senv.clone_and_step_many([{
+                'fromSlotId': 'win_base', 'toSlotId': 'win_after', 'actionSignature': sig, 'rngSeed': 7,
+            }])[0]
+            self.assertNotIn('error', res)
+            after_pkt = res['transition']
+            # Finish any prize-pick choice if engine asks for prize selection
+            rec = EpisodePrizeMapRecorder()
+            pre_pkt = {'player': 0, 'terminated': False, 'observation': {'state': vis}, 'decision': {'kind': 'action'}}
+            rec.record_decision(pre_pkt, 0, 'preset-eevee-box', {'dummy': 'pre'})
+            rec.record_transition(pre_pkt, after_pkt, 0, 'attack')
+            cur_pkt = after_pkt
+            for _ in range(6):
+                if cur_pkt.get('terminated'):
+                    break
+                dec = cur_pkt.get('decision') or {}
+                if dec.get('kind') == 'choice':
+                    ch = dec.get('choice') or {}
+                    opts = ch.get('options') or []
+                    sel = {'decisionId': dec['id'], 'operation': 'select', 'ids': [o['id'] for o in opts[:int(ch.get('min', 1))]]}
+                    nxt = senv.batch_step([{'slotId': 'win_after', 'selection': sel}])[0]['transition']
+                    rec.record_transition(cur_pkt, nxt, int(cur_pkt['player']), None)
+                    cur_pkt = nxt
+                else:
+                    break
+            senv.release_slots(['win_base', 'win_after'])
+
+            self.assertTrue(cur_pkt.get('terminated'), 'Flareon attack must terminate with 2-prize win')
+            self.assertEqual(cur_pkt['observation']['state'].get('phase'), 'finished')
+            samples = rec.finalize_samples(episode_id=99, final_pkt=cur_pkt, max_per_phase=10)
+            self.assertEqual(len(samples), 1)
+            s = samples[0]
+            self.assertEqual(s.win_target, 1.0)
+            self.assertAlmostEqual(float(s.aux_targets[0]), 2.0 / 6.0, places=5, msg='Winning turn MUST record 2 prizes taken, NOT 0!')
+            self.assertAlmostEqual(float(s.aux_targets[AUX_V2_IDX['next_2_own_attacks']]), 0.5, places=5)
+            self.assertTrue(any(vic == 1 for _, _, vic in rec.active_ko_steps), 'Opponent active KO MUST be recorded!')
+
+        # Split-step KO test: step 1 active moves to discard (prizes still 6); step 2 prizes drop to 4
+        rec2 = EpisodePrizeMapRecorder()
+        p_a = _mk_pkt(2, 0, 6, 6)
+        p_a['observation']['state']['players'][1]['active'] = {'id': 'opp_ex', 'stack': [{'id': 'c_ex', 'key': 'fez'}]}
+        p_b = _mk_pkt(2, 0, 6, 6)
+        p_b['observation']['state']['players'][1]['active'] = None
+        p_b['observation']['state']['players'][1]['discard'] = [{'id': 'c_ex', 'key': 'fez'}]
+        p_c = _mk_pkt(2, 0, 4, 6)
+        p_c['observation']['state']['players'][1]['active'] = None
+        p_c['observation']['state']['players'][1]['discard'] = [{'id': 'c_ex', 'key': 'fez'}]
+        rec2.record_decision(p_a, 1, 'preset-dragapult', {'k': 1})
+        rec2.record_transition(p_a, p_b, 0, 'attack')
+        rec2.record_transition(p_b, p_c, 0, None)
+        self.assertTrue(any(vic == 1 for _, _, vic in rec2.active_ko_steps), 'Split-step KO must be detected')
+
+    def test_p1_val_split_zero_overlap_and_exit_quality_filters(self):
+        # 1. Zero train/val overlap even when only 1 episode exists!
+        class _Dummy:
+            def __init__(self, ep, idx):
+                self.episode_id = ep
+                self.idx = idx
+        one_ep = [_Dummy(0, i) for i in range(10)]
+        tr, va, meta = split_train_val_non_overlapping(one_ep, val_ratio=0.2, seed=1)
+        self.assertEqual(meta['valSplitMode'], 'intra_episode_non_overlapping')
+        self.assertEqual(meta['valIndependentEpisodes'], 0)
+        self.assertEqual({x.idx for x in tr} & {x.idx for x in va}, set(), 'Train & val MUST NOT overlap!')
+        self.assertEqual(len(tr) + len(va), 10)
+
+        # 2. ExIt v2 quality filters: reject failed_branches > 0, reject single-world lucky flips,
+        #    and never blend outcome_z=0 into truncated games!
+        base_kw = dict(
+            episode_id=1, seat=0, deck_id='preset-fire', packed_v9={},
+            target_probs=np.array([0.8, 0.2], dtype=np.float16),
+            prior_probs=np.array([0.4, 0.6], dtype=np.float16),
+            search_value=0.75, outcome_z=0.0, searched=True, flipped=True,
+            world_agreement=1.0, q_margin=0.20, tiebreak_flip=False,
+        )
+        s_ok = ExItV2Sample(**base_kw, failed_branches=0, terminated=True)
+        s_fb = ExItV2Sample(**base_kw, failed_branches=1, terminated=True)
+        s_lucky = ExItV2Sample(**{**base_kw, 'world_agreement': 0.33, 'q_margin': 0.55}, failed_branches=0, terminated=True)
+        s_high_half = ExItV2Sample(**{**base_kw, 'world_agreement': 0.50, 'q_margin': 0.35}, failed_branches=0, terminated=True)
+        s_trunc = ExItV2Sample(**base_kw, failed_branches=0, terminated=False)
+
+        self.assertTrue(_is_clean_flip(s_ok, 0.66, 0.05, 0.30))
+        self.assertFalse(_is_clean_flip(s_fb, 0.66, 0.05, 0.30), 'Failed branches must reject flip')
+        self.assertFalse(_is_clean_flip(s_lucky, 0.66, 0.05, 0.30), 'Single-world lucky flip (<0.5 agree) must be rejected')
+        self.assertTrue(_is_clean_flip(s_high_half, 0.66, 0.05, 0.30))
+        self.assertAlmostEqual(_sample_value_target(s_trunc, 0.25), 0.75, places=6, msg='Truncated game must NOT blend outcome_z=0')
+        self.assertAlmostEqual(_sample_value_target(s_ok, 0.25), 0.75 * 0.75, places=6)
+
+    @unittest.skipUnless(DEFAULT_V1_TEACHER.exists(), 'Requires v1 teacher models/ppo-stage7-latest.pt')
+    def test_p1_eval_v2_truncated_games_never_fake_50_percent_winrate(self):
+        rep = run_paired_duel(
+            cand_policy=DEFAULT_V1_TEACHER,
+            cand_version='v1',
+            opp_policy=DEFAULT_V1_TEACHER,
+            opp_version='v1',
+            decks='preset-fire',
+            pairs_per_deck=1,
+            use_search=False,
+            max_steps=2,
+            max_turns=2,
+            device='cpu',
+            seed=808,
+        )
+        self.assertEqual(rep['games'], 2)
+        self.assertEqual(rep['terminated'], 0)
+        self.assertEqual(rep['truncated'], 2)
+        self.assertEqual(rep['truncationRate'], 1.0)
+        self.assertIsNone(rep['decisiveWinRate'], 'All-truncated duel MUST report None, NEVER fake 0.5 winRate!')
+        self.assertEqual(rep['paired']['incomplete'], 1)
+
+    def test_p1_ppo_v2_rollout_boundary_terminal_reward_preserved(self):
+        # Simulate exact rollout-boundary condition: game wins on the final step of rollout
+        sl = {
+            'learner_seat': 0,
+            'opp_kind': 'v1',
+            'pkt': {'terminated': True, 'truncated': False, 'rewards': [1.0, -1.0], 'decision': None},
+            'ep_steps': [{'reward': 0.0, 'done': False, 'value': 0.2, 'action': 0, 'logp': -0.5, 'packed': {}}],
+        }
+        finished_segs = []
+        wins_all, wins_v1 = [], []
+        settled = _settle_slot_if_done(sl, finished_segs, wins_all, wins_v1)
+        self.assertTrue(settled)
+        self.assertEqual(len(finished_segs), 1)
+        seg, next_v = finished_segs[0]
+        self.assertAlmostEqual(seg[-1]['reward'], 1.0, places=6, msg='Terminal +1 reward MUST be preserved at rollout boundary!')
+        self.assertTrue(seg[-1]['done'], 'Terminal done=True MUST be set at rollout boundary!')
+        self.assertEqual(next_v, 0.0)
+        self.assertEqual(wins_all, [1.0])
+        self.assertEqual(wins_v1, [1.0])
+        self.assertEqual(sl['ep_steps'], [])
 
     @unittest.skipUnless(DEFAULT_V1_TEACHER.exists(), 'Requires v1 teacher models/ppo-stage7-latest.pt')
     def test_full_b1_b2_b3_b4_eval_pipeline_e2e_tier_b_224(self):

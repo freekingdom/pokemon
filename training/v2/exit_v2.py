@@ -55,6 +55,7 @@ from training.v2.common import (
     resolve_amp_dtype,
     resolve_device,
     sample_deck_pair,
+    split_train_val_non_overlapping,
 )
 from training.v2.encoding_v9 import (
     EncoderV9,
@@ -80,6 +81,9 @@ class ExItV2Sample:
     world_agreement: float
     q_margin: float
     tiebreak_flip: bool
+    failed_branches: int = 0
+    terminated: bool = True
+    planned_choice_step: bool = False
 
 
 def _legal_kl(target_p: torch.Tensor, student_logits: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
@@ -209,8 +213,9 @@ def collect_exit_v2_dataset(
                             ))
                         else:
                             truncated_cnt += 1
+                        is_term_ep = bool(pkt.get('terminated'))
                         for row in sl['buf']:
-                            z = float(rewards[row['seat']]) if pkt.get('terminated') else 0.0
+                            z = float(rewards[row['seat']]) if is_term_ep else 0.0
                             exit_samples.append(ExItV2Sample(
                                 episode_id=sl['ep_id'],
                                 seat=row['seat'],
@@ -225,6 +230,9 @@ def collect_exit_v2_dataset(
                                 world_agreement=row['world_agreement'],
                                 q_margin=row['q_margin'],
                                 tiebreak_flip=row['tiebreak_flip'],
+                                failed_branches=int(row.get('failed_branches', 0)),
+                                terminated=is_term_ep,
+                                planned_choice_step=bool(row.get('planned_choice_step', False)),
                             ))
                         completed += 1
                         if completed % max(1, min(20, games // 10 or 1)) == 0 or completed == games:
@@ -283,11 +291,40 @@ def collect_exit_v2_dataset(
                             sl['recorder'].record_decision(pkt, seat, sl['decks'][seat], pack_encoded_v9(enc_v9))
                             sl['planned_choice_sigs'][seat] = None
 
-                        # Execute remaining planned multi-pick choice token directly if already searched!
+                        # Execute remaining planned multi-pick choice token directly AND record supervision sample!
                         if d_kind == 'choice' and sl['planned_choice_sigs'][seat]:
                             m_tok, rem_sigs = match_planned_choice_token(pkt, sess.controller, enc_v9, sl['planned_choice_sigs'][seat])
                             if m_tok is not None:
                                 sl['planned_choice_sigs'][seat] = rem_sigs
+                                p_meta = sl.get('planned_choice_meta', [None, None])[seat] or {}
+                                if int(mask.sum()) >= 2:
+                                    # Build clean peaked target on the searched combo continuation token
+                                    # (preserves 5% prior smoothing over legal tokens for stable KL)
+                                    t_p = np.where(mask, np.maximum(prior, 0.0), 0.0).astype(np.float64)
+                                    t_s = float(t_p.sum())
+                                    if t_s > 0.0:
+                                        t_p /= t_s
+                                    else:
+                                        t_p[mask] = 1.0 / max(1, int(mask.sum()))
+                                    t_p *= 0.05
+                                    t_p[int(m_tok)] += 0.95
+                                    t_p /= max(float(t_p.sum()), 1e-12)
+                                    prior_top1 = deterministic_argmax_probs(prior, mask)
+                                    sl['buf'].append({
+                                        'seat': seat,
+                                        'deck_id': sl['decks'][seat],
+                                        'packed_v9': pack_encoded_v9(enc_v9),
+                                        'target_probs': t_p.astype(np.float16),
+                                        'prior_probs': np.asarray(prior, dtype=np.float16),
+                                        'search_value': float(p_meta.get('search_value', rv)),
+                                        'searched': True,
+                                        'flipped': (int(m_tok) != int(prior_top1)),
+                                        'world_agreement': float(p_meta.get('world_agreement', 1.0)),
+                                        'q_margin': float(p_meta.get('q_margin', 0.10)),
+                                        'tiebreak_flip': bool(p_meta.get('tiebreak_flip', False)),
+                                        'failed_branches': int(p_meta.get('failed_branches', 0)),
+                                        'planned_choice_step': True,
+                                    })
                                 direct_rows.append((slot_i, seat, pkt, enc_v9, prior, rv, m_tok))
                                 continue
                             sl['planned_choice_sigs'][seat] = None
@@ -335,6 +372,13 @@ def collect_exit_v2_dataset(
                                 sl['planned_next_sig'][seat] = None
                             if res.planned_choice_option_sigs:
                                 sl['planned_choice_sigs'][seat] = list(res.planned_choice_option_sigs)
+                                sl.setdefault('planned_choice_meta', [None, None])[seat] = {
+                                    'search_value': float(res.search_value),
+                                    'world_agreement': float(res.world_agreement),
+                                    'q_margin': float(res.q_margin),
+                                    'tiebreak_flip': bool(res.tiebreak_flip),
+                                    'failed_branches': int(res.failed_branches),
+                                }
 
                             sl['buf'].append({
                                 'seat': seat,
@@ -348,6 +392,8 @@ def collect_exit_v2_dataset(
                                 'world_agreement': float(res.world_agreement),
                                 'q_margin': float(res.q_margin),
                                 'tiebreak_flip': bool(res.tiebreak_flip),
+                                'failed_branches': int(res.failed_branches),
+                                'planned_choice_step': False,
                             })
                             _apply_exit_step(sl, slot_i, seat, pkt, enc_v9, int(res.action_index), float(res.search_value), step_cmds, pending_meta)
 
@@ -380,20 +426,12 @@ def collect_exit_v2_dataset(
             for se in senvs:
                 se.close()
 
-        ep_ids = sorted({s.episode_id for s in exit_samples})
-        rng_sp = random.Random(seed + 888)
-        rng_sp.shuffle(ep_ids)
-        n_val = max(1, int(round(len(ep_ids) * val_ratio))) if len(ep_ids) >= 2 else 0
-        val_set = set(ep_ids[:n_val])
-        tr_exit = [s for s in exit_samples if s.episode_id not in val_set]
-        va_exit = [s for s in exit_samples if s.episode_id in val_set]
-        if not va_exit and tr_exit:
-            va_exit = tr_exit[-max(1, len(tr_exit) // 10):]
-
-        tr_val = [s for s in value_samples if s.episode_id not in val_set]
-        va_val = [s for s in value_samples if s.episode_id in val_set]
-        if not va_val and tr_val:
-            va_val = tr_val[-max(1, len(tr_val) // 10):]
+        tr_exit, va_exit, split_meta = split_train_val_non_overlapping(
+            exit_samples, val_ratio=val_ratio, seed=seed + 888
+        )
+        tr_val, va_val, val_split_meta = split_train_val_non_overlapping(
+            value_samples, val_ratio=val_ratio, seed=seed + 888
+        )
 
         return {
             'catalog': catalog,
@@ -406,7 +444,10 @@ def collect_exit_v2_dataset(
                 'encoderMeta': encoder_v9.metadata,
                 'train': tr_val,
                 'val': va_val,
-                'stats': {'games': completed, 'trainSamples': len(tr_val), 'valSamples': len(va_val), 'source': 'exit_v2'},
+                'stats': {
+                    'games': completed, 'trainSamples': len(tr_val), 'valSamples': len(va_val),
+                    **val_split_meta, 'source': 'exit_v2',
+                },
             },
             'stats': {
                 'games': completed,
@@ -414,6 +455,7 @@ def collect_exit_v2_dataset(
                 'truncated': truncated_cnt,
                 'trainSamples': len(tr_exit),
                 'valSamples': len(va_exit),
+                **split_meta,
                 'searched': total_searched,
                 'flipped': total_flipped,
                 'failedBranches': total_failed_branches,
@@ -449,13 +491,23 @@ def _apply_exit_step(sl, slot_i, seat, pkt, enc_v9, act_i, val_f, step_cmds, pen
 def _is_clean_flip(s: ExItV2Sample, min_agree: float, min_q_margin: float, high_q_margin: float) -> bool:
     if not s.searched or not s.flipped:
         return False
+    if int(getattr(s, 'failed_branches', 0) or 0) > 0:
+        return False
     if s.tiebreak_flip and s.world_agreement >= min_agree:
         return True
     if s.world_agreement >= min_agree and s.q_margin >= min_q_margin:
         return True
-    if s.q_margin >= high_q_margin:
+    # Never let single-world lucky gambles (< 50% world agreement) bypass consensus!
+    if s.q_margin >= high_q_margin and s.world_agreement >= 0.50:
         return True
     return False
+
+
+def _sample_value_target(s: ExItV2Sample, mc_blend: float) -> float:
+    """Only blend terminal MC outcome on terminated games; truncated games use pure search_value!"""
+    if not getattr(s, 'terminated', True):
+        return float(s.search_value)
+    return float((1.0 - mc_blend) * s.search_value + mc_blend * s.outcome_z)
 
 
 def train_exit_v2(
@@ -514,11 +566,12 @@ def train_exit_v2(
                 batch = collate_v9([unpack_encoded_v9(s.packed_v9) for s in chunk], dev)
                 max_k = batch['mask'].shape[1]
                 t_probs = torch.zeros((len(chunk), max_k), dtype=torch.float32, device=dev)
-                v_t = torch.tensor([(1.0 - mc_blend) * s.search_value + mc_blend * s.outcome_z for s in chunk], dtype=torch.float32, device=dev)
+                v_t = torch.tensor([_sample_value_target(s, mc_blend) for s in chunk], dtype=torch.float32, device=dev)
                 flags = []
                 for i, s in enumerate(chunk):
+                    has_fb = int(getattr(s, 'failed_branches', 0) or 0) > 0
                     clean_f = _is_clean_flip(s, min_world_agreement, min_q_margin, high_value_q_margin)
-                    use_prior = (not s.searched) or (s.flipped and drop_noisy_flips and not clean_f)
+                    use_prior = (not s.searched) or has_fb or (s.flipped and drop_noisy_flips and not clean_f)
                     src = s.prior_probs if use_prior else s.target_probs
                     t_probs[i, :len(src)] = torch.from_numpy(src.astype(np.float32)).to(dev)
                     flags.append((not use_prior, clean_f))
@@ -569,10 +622,11 @@ def train_exit_v2(
             max_k = batch['mask'].shape[1]
             t_probs = torch.zeros((len(chunk), max_k), dtype=torch.float32, device=dev)
             w_vec = torch.ones(len(chunk), dtype=torch.float32, device=dev)
-            v_t = torch.tensor([(1.0 - mc_blend) * s.search_value + mc_blend * s.outcome_z for s in chunk], dtype=torch.float32, device=dev)
+            v_t = torch.tensor([_sample_value_target(s, mc_blend) for s in chunk], dtype=torch.float32, device=dev)
             for i, s in enumerate(chunk):
+                has_fb = int(getattr(s, 'failed_branches', 0) or 0) > 0
                 clean_f = _is_clean_flip(s, min_world_agreement, min_q_margin, high_value_q_margin)
-                use_prior = (not s.searched) or (s.flipped and drop_noisy_flips and not clean_f)
+                use_prior = (not s.searched) or has_fb or (s.flipped and drop_noisy_flips and not clean_f)
                 src = s.prior_probs if use_prior else s.target_probs
                 t_probs[i, :len(src)] = torch.from_numpy(src.astype(np.float32)).to(dev)
                 if clean_f:

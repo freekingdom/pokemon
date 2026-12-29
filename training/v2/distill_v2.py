@@ -47,6 +47,7 @@ from training.v2.common import (
     resolve_amp_dtype,
     resolve_device,
     sample_deck_pair,
+    split_train_val_non_overlapping,
 )
 from training.v2.encoding_v9 import (
     EncoderV9,
@@ -265,16 +266,10 @@ def collect_dual_encoding_dataset(
                         sl['pkt'], _ = sl['sessions'][seat].finish_step(p_before, ctrl, tok, sel, after, tr)
                         sl['sessions'][1 - seat].result(sl['pkt'])
 
-        # Strict episode-level train/val split
-        ep_ids = sorted({s.episode_id for s in samples})
-        rng_split = random.Random(seed + 999)
-        rng_split.shuffle(ep_ids)
-        n_val_eps = max(1, int(round(len(ep_ids) * val_ratio))) if len(ep_ids) >= 2 else 0
-        val_ep_set = set(ep_ids[:n_val_eps])
-        train_samples = [s for s in samples if s.episode_id not in val_ep_set]
-        val_samples = [s for s in samples if s.episode_id in val_ep_set]
-        if not val_samples and train_samples:
-            val_samples = train_samples[-max(1, len(train_samples) // 10):]
+        # Strict non-overlapping train/val split (by episode_id whenever >=2 episodes)
+        train_samples, val_samples, split_meta = split_train_val_non_overlapping(
+            samples, val_ratio=val_ratio, seed=seed + 999
+        )
 
         elapsed = time.perf_counter() - t0
         return {
@@ -289,6 +284,7 @@ def collect_dual_encoding_dataset(
                 'totalDecisions': total_decisions,
                 'trainSamples': len(train_samples),
                 'valSamples': len(val_samples),
+                **split_meta,
                 'decksCovered': len({s.deck_id for s in samples}),
                 'collectionSeconds': round(elapsed, 2),
                 'seed': seed,
