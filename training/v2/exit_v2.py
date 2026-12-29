@@ -1,0 +1,703 @@
+"""Stage B4: Both-Sides Search Expert Iteration (ExIt v2) for `EntityAttentionPolicyV2` + `StandaloneValueNetV2`.
+
+Key design guarantees:
+  1. Both seats run `GumbelISSearcher` with `EncoderV9` + `PublicMemoryTracker` (strictly isolated
+     per-branch snapshots) + `StandaloneValueNetV2` (optional anti-saturation leaf fusion in Tier-3).
+  2. Simultaneously exports 10-dim Prize-Map `ValueV2Sample`s from the strong search trajectories
+     (shared `EpisodePrizeMapRecorder`) so ValueNet v2 can be refined on strong-play distribution!
+  3. Conservative distillation hygiene:
+       - `drop_noisy_flips=True`: only decisive multi-world consensus flips (`world_agreement >= 0.66`,
+         `q_margin >= 0.05` or `tiebreak_flip`) receive `flipped_weight=2.5` supervision;
+       - Unsearched decisions stay anchored (`replay_kl_coef=1.0`) + frozen B2 policy KL anchor
+         (`anchor_kl_coef=0.10`) so ExIt never degrades card mechanics or unsearched priors.
+"""
+from __future__ import annotations
+
+import argparse
+import copy
+from dataclasses import dataclass
+import json
+import math
+from pathlib import Path
+import random
+import time
+
+import numpy as np
+import torch
+import torch.nn.functional as F
+
+from training.pokemon_env import ParallelPokemonEnv
+from training.rl.is_mcts import (
+    GumbelISSearcher,
+    SearchConfig,
+    SearchEnv,
+    SearchRequest,
+    canonical_action_signature,
+    deterministic_argmax_probs,
+    match_planned_choice_token,
+    semantic_choice_selection,
+)
+from training.v2.architectures_v2 import (
+    count_trainable_params,
+    load_v2_policy_checkpoint,
+    load_v2_value_checkpoint,
+    save_v2_policy_checkpoint,
+)
+from training.v2.common import (
+    DEFAULT_CUSTOM_DECK_FILE,
+    DEFAULT_TIER,
+    SIM_SESSION_DEFAULTS,
+    V2Session,
+    amp_autocast,
+    atomic_write_json,
+    load_deck_pool,
+    make_grad_scaler,
+    resolve_amp_dtype,
+    resolve_device,
+    sample_deck_pair,
+)
+from training.v2.encoding_v9 import (
+    EncoderV9,
+    collate_v9,
+    pack_encoded_v9,
+    unpack_encoded_v9,
+)
+from training.v2.value_v2 import EpisodePrizeMapRecorder
+
+
+@dataclass
+class ExItV2Sample:
+    episode_id: int
+    seat: int
+    deck_id: str
+    packed_v9: dict
+    target_probs: np.ndarray     # float16 [K]
+    prior_probs: np.ndarray      # float16 [K]
+    search_value: float
+    outcome_z: float
+    searched: bool
+    flipped: bool
+    world_agreement: float
+    q_margin: float
+    tiebreak_flip: bool
+
+
+def _legal_kl(target_p: torch.Tensor, student_logits: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
+    p = target_p.float().clamp(min=0.0) * mask.float()
+    p = p / p.sum(dim=-1, keepdim=True).clamp(min=1e-8)
+    log_p = torch.where(p > 1e-12, torch.log(p.clamp(min=1e-12)), torch.zeros_like(p))
+    log_q = F.log_softmax(student_logits.float().masked_fill(~mask, -1e9), dim=-1)
+    return torch.where(p > 1e-12, p * (log_p - log_q), torch.zeros_like(p)).sum(dim=-1)
+
+
+def collect_exit_v2_dataset(
+    *,
+    policy_checkpoint: Path | str,
+    value_checkpoint: Path | str,
+    games: int = 800,
+    envs: int = 8,
+    deck_spec: str = 'all11',
+    custom_deck_file: Path | str | None = DEFAULT_CUSTOM_DECK_FILE,
+    search_cfg: SearchConfig | None = None,
+    beta_normal: float = 0.03,
+    beta_behind: float = 0.18,
+    max_steps: int = 550,
+    max_turns: int = 100,
+    val_ratio: float = 0.10,
+    export_value_max_per_phase: int = 8,
+    device: str = 'auto',
+    seed: int = 202604,
+) -> dict:
+    """Collect both-sides v2 IS-MCTS ExIt policy targets + 10-dim Prize-Map ValueNet targets."""
+    dev = resolve_device(device)
+    amp_dtype = resolve_amp_dtype(dev)
+    n_envs = max(1, min(int(envs), int(games)))
+    deck_ids, deck_specs = load_deck_pool(deck_spec, custom_deck_file=custom_deck_file)
+    rng_py = random.Random(seed)
+
+    scfg = search_cfg or SearchConfig(
+        worlds=3, top_k=3, turn_horizon=2, max_sim_steps=64,
+        skip_prior_threshold=0.85, always_include_attack_and_end=True,
+        search_choices=True, choice_scope='board_hand_deck',
+        choice_top_k=3, choice_skip_prior_threshold=0.85,
+        deck_search_choice_top_k=3, deck_search_skip_prior_threshold=0.85,
+        search_depth=3, ply2_top_k=2, ply2_skip_prior_threshold=0.70,
+        ply3_skip_prior_threshold=0.65, ply2_include_attack=True, ply2_on_choices=True,
+        max_deep_splits_per_world=4, q_scale=3.0,
+    )
+
+    t0 = time.perf_counter()
+    exit_samples: list[ExItV2Sample] = []
+    value_samples = []
+    completed = 0
+    terminated_cnt = 0
+    truncated_cnt = 0
+    total_searched = 0
+    total_flipped = 0
+    total_failed_branches = 0
+    started_games = 0
+    next_ep_id = 0
+
+    with ParallelPokemonEnv(size=n_envs, max_steps=max_steps, max_turns=max_turns) as env:
+        catalog = env.catalog()
+        encoder_v9 = EncoderV9(catalog)
+        policy, pol_meta = load_v2_policy_checkpoint(Path(policy_checkpoint), encoder_v9, device=dev)
+        val_net, _ = load_v2_value_checkpoint(Path(value_checkpoint), encoder_v9, device=dev)
+
+        def _val_fn(batch):
+            with amp_autocast(dev, amp_dtype):
+                return val_net.predict_value(batch, beta_normal=beta_normal, beta_behind=beta_behind).float()
+
+        searcher = GumbelISSearcher(encoder_v9, policy, dev, scfg, value_eval_fn=_val_fn)
+        senvs = [SearchEnv(custom_deck_file=custom_deck_file, max_steps=max_steps, max_turns=max_turns) for _ in range(n_envs)]
+        try:
+            slots = [None] * n_envs
+
+            def _start_slot(slot_i: int):
+                nonlocal started_games, next_ep_id
+                if slots[slot_i] is not None:
+                    senvs[slot_i].belief_release([f'g{slots[slot_i]["ep_id"]}_s0', f'g{slots[slot_i]["ep_id"]}_s1'])
+                if started_games >= games:
+                    slots[slot_i] = None
+                    return
+                ep_id = next_ep_id
+                next_ep_id += 1
+                started_games += 1
+                d0, d1 = sample_deck_pair(rng_py, deck_ids, mirror_prob=0.25)
+                ep_seed = int((seed * 1013 + ep_id * 7919 + 53) & 0x7fffffff)
+                pkt = env.reset(seed=ep_seed, decks=[deck_specs[d0], deck_specs[d1]], first=rng_py.randrange(2), env_id=slot_i)
+                dl0 = pkt['observation']['state']['players'][0].get('deckList')
+                dl1 = pkt['observation']['state']['players'][1].get('deckList')
+                senvs[slot_i].belief_create(f'g{ep_id}_s0', 0, dl0)
+                senvs[slot_i].belief_create(f'g{ep_id}_s1', 1, dl1)
+                sessions = [
+                    V2Session(encoder_v9, 0, SIM_SESSION_DEFAULTS, own_deck_list=dl0),
+                    V2Session(encoder_v9, 1, SIM_SESSION_DEFAULTS, own_deck_list=dl1),
+                ]
+                slots[slot_i] = {
+                    'ep_id': ep_id,
+                    'decks': (d0, d1),
+                    'pkt': pkt,
+                    'sessions': sessions,
+                    'tx_root': [None, None],
+                    'planned_next_sig': [None, None],
+                    'planned_choice_sigs': [None, None],
+                    'buf': [],
+                    'recorder': EpisodePrizeMapRecorder(),
+                    'dec_step': 0,
+                }
+
+            for i in range(n_envs):
+                _start_slot(i)
+
+            while any(s is not None for s in slots):
+                step_cmds = []
+                pending_meta = {}
+                need_prior = []  # (slot_i, seat, pkt, enc_v9)
+
+                for i, sl in enumerate(slots):
+                    if sl is None:
+                        continue
+                    pkt = sl['pkt']
+                    if pkt.get('terminated') or pkt.get('truncated') or pkt.get('decision') is None:
+                        rewards = pkt.get('rewards') or [0.0, 0.0]
+                        if pkt.get('terminated'):
+                            terminated_cnt += 1
+                            value_samples.extend(sl['recorder'].finalize_samples(
+                                episode_id=sl['ep_id'], final_pkt=pkt,
+                                max_per_phase=export_value_max_per_phase, rng=rng_py,
+                            ))
+                        else:
+                            truncated_cnt += 1
+                        for row in sl['buf']:
+                            z = float(rewards[row['seat']]) if pkt.get('terminated') else 0.0
+                            exit_samples.append(ExItV2Sample(
+                                episode_id=sl['ep_id'],
+                                seat=row['seat'],
+                                deck_id=row['deck_id'],
+                                packed_v9=row['packed_v9'],
+                                target_probs=row['target_probs'],
+                                prior_probs=row['prior_probs'],
+                                search_value=row['search_value'],
+                                outcome_z=z,
+                                searched=row['searched'],
+                                flipped=row['flipped'],
+                                world_agreement=row['world_agreement'],
+                                q_margin=row['q_margin'],
+                                tiebreak_flip=row['tiebreak_flip'],
+                            ))
+                        completed += 1
+                        if completed % max(1, min(20, games // 10 or 1)) == 0 or completed == games:
+                            el = time.perf_counter() - t0
+                            print(json.dumps({
+                                'mode': 'b4_exit_collect_progress',
+                                'completed': completed,
+                                'total': games,
+                                'exitSamples': len(exit_samples),
+                                'searched': total_searched,
+                                'flipped': total_flipped,
+                                'valueSamples': len(value_samples),
+                                'failedBranches': total_failed_branches,
+                                'elapsedSeconds': round(el, 1),
+                            }, ensure_ascii=False), flush=True)
+                        _start_slot(i)
+                        continue
+
+                    seat = int(pkt['player'])
+                    tid = f'g{sl["ep_id"]}_s{seat}'
+                    js_bel = senvs[i].belief_observe(tid, pkt)
+                    sess = sl['sessions'][seat]
+                    sess.memory.sync_from_belief(js_bel)
+                    forced = sess.forced_request(pkt)
+                    if forced is not None:
+                        step_cmds.append((i, forced))
+                        pending_meta[i] = ('forced', seat, pkt, None)
+                        continue
+
+                    enc_v9, fb = sess.prepare(pkt)
+                    if fb['stop']:
+                        sl['pkt'] = env.truncate('policy_loop', env_id=i)
+                        continue
+                    need_prior.append((i, seat, pkt, enc_v9))
+
+                if need_prior:
+                    b_v9 = collate_v9([r[3] for r in need_prior], dev)
+                    with torch.no_grad():
+                        with amp_autocast(dev, amp_dtype):
+                            dist, root_vs = policy(b_v9)
+                        probs_np = dist.probs.float().cpu().numpy()
+                        vals_l = root_vs.float().cpu().tolist()
+
+                    search_reqs = []
+                    req_slots = []
+                    direct_rows = []
+                    for row_i, (slot_i, seat, pkt, enc_v9) in enumerate(need_prior):
+                        sl = slots[slot_i]
+                        sl['dec_step'] += 1
+                        mask = np.asarray(enc_v9.mask, dtype=bool)
+                        prior = np.asarray(probs_np[row_i, :len(mask)], dtype=np.float32)
+                        rv = float(vals_l[row_i])
+                        sess = sl['sessions'][seat]
+                        d_kind = (pkt.get('decision') or {}).get('kind')
+                        if d_kind == 'action':
+                            sl['recorder'].record_decision(pkt, seat, sl['decks'][seat], pack_encoded_v9(enc_v9))
+                            sl['planned_choice_sigs'][seat] = None
+
+                        # Execute remaining planned multi-pick choice token directly if already searched!
+                        if d_kind == 'choice' and sl['planned_choice_sigs'][seat]:
+                            m_tok, rem_sigs = match_planned_choice_token(pkt, sess.controller, enc_v9, sl['planned_choice_sigs'][seat])
+                            if m_tok is not None:
+                                sl['planned_choice_sigs'][seat] = rem_sigs
+                                direct_rows.append((slot_i, seat, pkt, enc_v9, prior, rv, m_tok))
+                                continue
+                            sl['planned_choice_sigs'][seat] = None
+
+                        if int(mask.sum()) <= 1:
+                            direct_rows.append((slot_i, seat, pkt, enc_v9, prior, rv, deterministic_argmax_probs(prior, mask)))
+                            continue
+
+                        req_seed = int((seed * 31 + sl['ep_id'] * 10007 + sl['dec_step'] * 257 + seat * 17) & 0xffffffff)
+                        search_reqs.append(SearchRequest(
+                            game_id=f'g{sl["ep_id"]}',
+                            packet=pkt,
+                            encoded=enc_v9,
+                            prior_probs=prior,
+                            root_value=rv,
+                            search_env=senvs[slot_i],
+                            seed=req_seed,
+                            tracker_id=f'g{sl["ep_id"]}_s{seat}',
+                            session_history=sess.history,
+                            controller=sess.controller,
+                            tx_root=sl['tx_root'][seat],
+                            planned_action_sig=sl['planned_next_sig'][seat],
+                            public_memory=sess.memory,
+                        ))
+                        req_slots.append((slot_i, seat, pkt, enc_v9, prior))
+
+                    # Execute direct non-searched rows
+                    for slot_i, seat, pkt, enc_v9, prior, rv, act_i in direct_rows:
+                        sl = slots[slot_i]
+                        _apply_exit_step(sl, slot_i, seat, pkt, enc_v9, act_i, rv, step_cmds, pending_meta)
+
+                    # Execute batched search rows
+                    if search_reqs:
+                        s_results = searcher.search_batch(search_reqs)
+                        for (slot_i, seat, pkt, enc_v9, prior), res in zip(req_slots, s_results):
+                            sl = slots[slot_i]
+                            total_failed_branches += int(res.failed_branches)
+                            if res.searched:
+                                total_searched += 1
+                                if res.flipped_top1:
+                                    total_flipped += 1
+                            if res.planned_next_action_sig is not None:
+                                sl['planned_next_sig'][seat] = res.planned_next_action_sig
+                            elif (pkt.get('decision') or {}).get('kind') == 'action':
+                                sl['planned_next_sig'][seat] = None
+                            if res.planned_choice_option_sigs:
+                                sl['planned_choice_sigs'][seat] = list(res.planned_choice_option_sigs)
+
+                            sl['buf'].append({
+                                'seat': seat,
+                                'deck_id': sl['decks'][seat],
+                                'packed_v9': pack_encoded_v9(enc_v9),
+                                'target_probs': np.asarray(res.improved_probs, dtype=np.float16),
+                                'prior_probs': np.asarray(prior, dtype=np.float16),
+                                'search_value': float(res.search_value),
+                                'searched': bool(res.searched),
+                                'flipped': bool(res.flipped_top1),
+                                'world_agreement': float(res.world_agreement),
+                                'q_margin': float(res.q_margin),
+                                'tiebreak_flip': bool(res.tiebreak_flip),
+                            })
+                            _apply_exit_step(sl, slot_i, seat, pkt, enc_v9, int(res.action_index), float(res.search_value), step_cmds, pending_meta)
+
+                if step_cmds:
+                    after_map = env.step_many(step_cmds)
+                    for slot_i, after in after_map.items():
+                        sl = slots[slot_i]
+                        meta = pending_meta[slot_i]
+                        if meta[0] == 'forced':
+                            _, seat, p_before, a_type = meta
+                            sl['recorder'].record_transition(p_before, after, seat, a_type)
+                            sl['pkt'] = after
+                            for s in sl['sessions']:
+                                s.result(after)
+                        else:
+                            _, seat, p_before, a_type, ctrl, tok, sel, tr = meta
+                            sl['recorder'].record_transition(p_before, after, seat, a_type)
+                            sl['pkt'], _ = sl['sessions'][seat].finish_step(p_before, ctrl, tok, sel, after, tr)
+                            sl['sessions'][1 - seat].result(sl['pkt'])
+                            # Update tx_root for choice replay
+                            if (sl['pkt'].get('decision') or {}).get('kind') != 'choice':
+                                sl['tx_root'][seat] = None
+                            elif sl['tx_root'][seat] is not None and (p_before.get('decision') or {}).get('kind') == 'choice':
+                                sem_s = semantic_choice_selection(p_before, sel)
+                                if sem_s is None:
+                                    sl['tx_root'][seat] = None
+                                else:
+                                    sl['tx_root'][seat]['prefixSelections'].append(sem_s)
+        finally:
+            for se in senvs:
+                se.close()
+
+        ep_ids = sorted({s.episode_id for s in exit_samples})
+        rng_sp = random.Random(seed + 888)
+        rng_sp.shuffle(ep_ids)
+        n_val = max(1, int(round(len(ep_ids) * val_ratio))) if len(ep_ids) >= 2 else 0
+        val_set = set(ep_ids[:n_val])
+        tr_exit = [s for s in exit_samples if s.episode_id not in val_set]
+        va_exit = [s for s in exit_samples if s.episode_id in val_set]
+        if not va_exit and tr_exit:
+            va_exit = tr_exit[-max(1, len(tr_exit) // 10):]
+
+        tr_val = [s for s in value_samples if s.episode_id not in val_set]
+        va_val = [s for s in value_samples if s.episode_id in val_set]
+        if not va_val and tr_val:
+            va_val = tr_val[-max(1, len(tr_val) // 10):]
+
+        return {
+            'catalog': catalog,
+            'encoderMeta': encoder_v9.metadata,
+            'tier': str(pol_meta.get('tier') or DEFAULT_TIER),
+            'train': tr_exit,
+            'val': va_exit,
+            'valueDataset': {
+                'catalog': catalog,
+                'encoderMeta': encoder_v9.metadata,
+                'train': tr_val,
+                'val': va_val,
+                'stats': {'games': completed, 'trainSamples': len(tr_val), 'valSamples': len(va_val), 'source': 'exit_v2'},
+            },
+            'stats': {
+                'games': completed,
+                'terminated': terminated_cnt,
+                'truncated': truncated_cnt,
+                'trainSamples': len(tr_exit),
+                'valSamples': len(va_exit),
+                'searched': total_searched,
+                'flipped': total_flipped,
+                'failedBranches': total_failed_branches,
+                'exportedValueSamples': len(value_samples),
+                'collectionSeconds': round(time.perf_counter() - t0, 2),
+                'seed': seed,
+            },
+        }
+
+
+def _apply_exit_step(sl, slot_i, seat, pkt, enc_v9, act_i, val_f, step_cmds, pending_meta):
+    d = pkt.get('decision') or {}
+    a_type = None
+    if d.get('kind') == 'action':
+        cands = d.get('candidates') or []
+        if act_i < len(cands):
+            a_type = cands[act_i]['action'].get('type')
+            sl['tx_root'][seat] = {
+                'visibleState': pkt['observation']['state'],
+                'knownDeckTop': pkt['observation'].get('knownDeckTop'),
+                'rootActionSig': canonical_action_signature(cands[act_i]['action']),
+                'prefixSelections': [],
+            }
+    sess = sl['sessions'][seat]
+    ctrl, tok, sel, tr = sess.begin_step(pkt, act_i, {}, val_f, capture_trace=False)
+    if sel is None:
+        sl['pkt'], _ = sess.finish_step(pkt, ctrl, tok, None, pkt, tr)
+    else:
+        step_cmds.append((slot_i, sel))
+        pending_meta[slot_i] = ('step', seat, pkt, a_type, ctrl, tok, sel, tr)
+
+
+def _is_clean_flip(s: ExItV2Sample, min_agree: float, min_q_margin: float, high_q_margin: float) -> bool:
+    if not s.searched or not s.flipped:
+        return False
+    if s.tiebreak_flip and s.world_agreement >= min_agree:
+        return True
+    if s.world_agreement >= min_agree and s.q_margin >= min_q_margin:
+        return True
+    if s.q_margin >= high_q_margin:
+        return True
+    return False
+
+
+def train_exit_v2(
+    dataset: dict,
+    *,
+    init_checkpoint: Path | str,
+    output_dir: Path | str,
+    epochs: int = 8,
+    batch_size: int = 256,
+    lr: float = 4e-5,
+    lr_end: float = 5e-6,
+    anchor_kl_coef: float = 0.10,
+    replay_kl_coef: float = 1.0,
+    flipped_weight: float = 2.5,
+    min_world_agreement: float = 0.66,
+    min_q_margin: float = 0.05,
+    high_value_q_margin: float = 0.30,
+    drop_noisy_flips: bool = True,
+    value_coef: float = 0.25,
+    mc_blend: float = 0.25,
+    max_grad_norm: float = 1.0,
+    device: str = 'auto',
+    seed: int = 202604,
+) -> dict:
+    """Distill searched v2 ExIt targets back into `EntityAttentionPolicyV2` with conservative anchor KL."""
+    dev = resolve_device(device)
+    amp_dtype = resolve_amp_dtype(dev)
+    torch.manual_seed(seed)
+    np.random.seed(seed)
+    random.seed(seed)
+
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    encoder_v9 = EncoderV9(dataset['catalog'])
+    model, init_meta = load_v2_policy_checkpoint(Path(init_checkpoint), encoder_v9, device=dev)
+    tier = str(init_meta.get('tier') or dataset.get('tier') or DEFAULT_TIER)
+    anchor_model = copy.deepcopy(model).eval().requires_grad_(False)
+
+    train_samples: list[ExItV2Sample] = dataset['train']
+    val_samples: list[ExItV2Sample] = dataset['val']
+
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
+    scaler = make_grad_scaler(amp_dtype)
+    steps_per_epoch = max(1, math.ceil(len(train_samples) / max(1, batch_size)))
+    total_steps = max(1, epochs * steps_per_epoch)
+    global_step = 0
+
+    def _eval_split(samples: list[ExItV2Sample]) -> dict:
+        model.eval()
+        kl_s_sum, kl_f_sum, kl_r_sum, v_sum = 0.0, 0.0, 0.0, 0.0
+        n_s, n_f, n_r, n_all = 0, 0, 0, 0
+        agree_f = 0
+        with torch.no_grad():
+            for start in range(0, len(samples), batch_size):
+                chunk = samples[start:start + batch_size]
+                batch = collate_v9([unpack_encoded_v9(s.packed_v9) for s in chunk], dev)
+                max_k = batch['mask'].shape[1]
+                t_probs = torch.zeros((len(chunk), max_k), dtype=torch.float32, device=dev)
+                v_t = torch.tensor([(1.0 - mc_blend) * s.search_value + mc_blend * s.outcome_z for s in chunk], dtype=torch.float32, device=dev)
+                flags = []
+                for i, s in enumerate(chunk):
+                    clean_f = _is_clean_flip(s, min_world_agreement, min_q_margin, high_value_q_margin)
+                    use_prior = (not s.searched) or (s.flipped and drop_noisy_flips and not clean_f)
+                    src = s.prior_probs if use_prior else s.target_probs
+                    t_probs[i, :len(src)] = torch.from_numpy(src.astype(np.float32)).to(dev)
+                    flags.append((not use_prior, clean_f))
+                dist, vals = model(batch)
+                kls = _legal_kl(t_probs, dist.logits, batch['mask']).cpu().tolist()
+                preds = dist.logits.argmax(dim=-1).cpu().tolist()
+                tgts = t_probs.argmax(dim=-1).cpu().tolist()
+                v_sum += float(((vals.float() - v_t) ** 2).sum().item())
+                n_all += len(chunk)
+                for (is_s, is_f), kv, pr, tg in zip(flags, kls, preds, tgts):
+                    if is_s:
+                        kl_s_sum += kv; n_s += 1
+                        if is_f:
+                            kl_f_sum += kv; n_f += 1
+                            if pr == tg:
+                                agree_f += 1
+                    else:
+                        kl_r_sum += kv; n_r += 1
+        sel_loss = (kl_s_sum / max(1, n_s)) + (kl_r_sum / max(1, n_r)) * 0.5 + (v_sum / max(1, n_all)) * 0.1
+        return {
+            'samples': n_all,
+            'searched_samples': n_s,
+            'clean_flips': n_f,
+            'searched_kl': round(kl_s_sum / max(1, n_s), 5),
+            'flipped_kl': round(kl_f_sum / max(1, n_f), 5) if n_f else 0.0,
+            'flipped_agree': round(agree_f / max(1, n_f), 5) if n_f else 0.0,
+            'replay_kl': round(kl_r_sum / max(1, n_r), 5),
+            'value_mse': round(v_sum / max(1, n_all), 5),
+            'selection_loss': round(sel_loss, 5),
+        }
+
+    epoch0_val = _eval_split(val_samples)
+    best_sel = float('inf')
+    best_val = epoch0_val
+    history = []
+
+    for ep in range(1, epochs + 1):
+        model.train()
+        order = list(range(len(train_samples)))
+        random.shuffle(order)
+        t_ep = time.perf_counter()
+        loss_sum, n_seen = 0.0, 0
+
+        for start in range(0, len(order), batch_size):
+            idxs = order[start:start + batch_size]
+            chunk = [train_samples[j] for j in idxs]
+            batch = collate_v9([unpack_encoded_v9(s.packed_v9) for s in chunk], dev)
+            max_k = batch['mask'].shape[1]
+            t_probs = torch.zeros((len(chunk), max_k), dtype=torch.float32, device=dev)
+            w_vec = torch.ones(len(chunk), dtype=torch.float32, device=dev)
+            v_t = torch.tensor([(1.0 - mc_blend) * s.search_value + mc_blend * s.outcome_z for s in chunk], dtype=torch.float32, device=dev)
+            for i, s in enumerate(chunk):
+                clean_f = _is_clean_flip(s, min_world_agreement, min_q_margin, high_value_q_margin)
+                use_prior = (not s.searched) or (s.flipped and drop_noisy_flips and not clean_f)
+                src = s.prior_probs if use_prior else s.target_probs
+                t_probs[i, :len(src)] = torch.from_numpy(src.astype(np.float32)).to(dev)
+                if clean_f:
+                    w_vec[i] = float(flipped_weight)
+                elif use_prior:
+                    w_vec[i] = float(replay_kl_coef)
+
+            global_step += 1
+            prog = min(1.0, global_step / max(1, total_steps))
+            cur_lr = lr_end + 0.5 * (lr - lr_end) * (1.0 + math.cos(math.pi * prog))
+            for pg in opt.param_groups:
+                pg['lr'] = cur_lr
+
+            with torch.no_grad():
+                ref_dist, _ = anchor_model(batch)
+                ref_p = ref_dist.probs.float()
+
+            opt.zero_grad(set_to_none=True)
+            with amp_autocast(dev, amp_dtype):
+                dist, vals = model(batch)
+                kl_vec = _legal_kl(t_probs, dist.logits, batch['mask'])
+                anc_vec = _legal_kl(ref_p, dist.logits, batch['mask'])
+                pol_loss = (kl_vec * w_vec).sum() / w_vec.sum().clamp(min=1e-6)
+                v_loss = F.mse_loss(vals.float(), v_t)
+                loss = pol_loss + anchor_kl_coef * anc_vec.mean() + value_coef * v_loss
+
+            if scaler.is_enabled():
+                scaler.scale(loss).backward()
+                scaler.unscale_(opt)
+                torch.nn.utils.clip_grad_norm_(model.parameters(), max_grad_norm)
+                scaler.step(opt)
+                scaler.update()
+            else:
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(model.parameters(), max_grad_norm)
+                opt.step()
+
+            loss_sum += float(loss.item()) * len(chunk)
+            n_seen += len(chunk)
+
+        val_m = _eval_split(val_samples)
+        row = {
+            'epoch': ep,
+            'train_loss': round(loss_sum / max(1, n_seen), 5),
+            'val': val_m,
+            'lr': round(cur_lr, 7),
+            'seconds': round(time.perf_counter() - t_ep, 1),
+        }
+        history.append(row)
+        print(json.dumps({'mode': 'b4_exit_epoch', **row}, ensure_ascii=False), flush=True)
+
+        save_v2_policy_checkpoint(out / 'latest.pt', model, encoder_v9, tier=tier, meta={'stage': 'b4_exit', 'epoch': ep, 'val': val_m})
+        if val_m['selection_loss'] < best_sel:
+            best_sel = val_m['selection_loss']
+            best_val = val_m
+            save_v2_policy_checkpoint(out / 'best.pt', model, encoder_v9, tier=tier, meta={'stage': 'b4_exit', 'epoch': ep, 'val': val_m})
+
+    summary = {
+        'mode': 'b4_exit_done',
+        'tier': tier,
+        'studentParams': count_trainable_params(model),
+        'output': str(out),
+        'bestCheckpoint': str(out / 'best.pt'),
+        'datasetStats': dataset['stats'],
+        'epoch0Val': epoch0_val,
+        'bestVal': best_val,
+        'history': history,
+    }
+    atomic_write_json(out / 'summary.json', summary)
+    print(json.dumps(summary, ensure_ascii=False), flush=True)
+    return summary
+
+
+def main():
+    ap = argparse.ArgumentParser(description='Stage B4: Both-Sides Search ExIt v2 (Encoder v9)')
+    ap.add_argument('--policy', type=str, required=True)
+    ap.add_argument('--value', type=str, required=True)
+    ap.add_argument('--output', type=str, required=True)
+    ap.add_argument('--decks', type=str, default='all11')
+    ap.add_argument('--games', type=int, default=800)
+    ap.add_argument('--envs', type=int, default=8)
+    ap.add_argument('--epochs', type=int, default=8)
+    ap.add_argument('--batch-size', type=int, default=256)
+    ap.add_argument('--lr', type=float, default=4e-5)
+    ap.add_argument('--lr-end', type=float, default=5e-6)
+    ap.add_argument('--dataset-cache', type=str, default='')
+    ap.add_argument('--export-value-dataset', type=str, default='')
+    ap.add_argument('--device', type=str, default='auto')
+    ap.add_argument('--seed', type=int, default=202604)
+    args = ap.parse_args()
+
+    cache_p = Path(args.dataset_cache) if args.dataset_cache else None
+    if cache_p and cache_p.exists():
+        dataset = torch.load(cache_p, map_location='cpu', weights_only=False)
+    else:
+        dataset = collect_exit_v2_dataset(
+            policy_checkpoint=args.policy,
+            value_checkpoint=args.value,
+            games=args.games,
+            envs=args.envs,
+            deck_spec=args.decks,
+            device=args.device,
+            seed=args.seed,
+        )
+        if cache_p:
+            cache_p.parent.mkdir(parents=True, exist_ok=True)
+            torch.save(dataset, cache_p)
+
+    if args.export_value_dataset and dataset.get('valueDataset'):
+        vp = Path(args.export_value_dataset)
+        vp.parent.mkdir(parents=True, exist_ok=True)
+        torch.save(dataset['valueDataset'], vp)
+
+    train_exit_v2(
+        dataset,
+        init_checkpoint=args.policy,
+        output_dir=args.output,
+        epochs=args.epochs,
+        batch_size=args.batch_size,
+        lr=args.lr,
+        lr_end=args.lr_end,
+        device=args.device,
+        seed=args.seed,
+    )
+
+
+if __name__ == '__main__':
+    main()
