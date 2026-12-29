@@ -19,6 +19,13 @@ VALUE_V1="${VALUE_V1:-models/stage9-value-v3.pt}"
 TIER="tier_b_224"
 DEVICE="${DEVICE:-cuda}"
 
+# Prevent PyTorch/BLAS CPU thread pools from fighting Node.js env workers on 10-16 vCPU hosts
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
+export MKL_NUM_THREADS="${MKL_NUM_THREADS:-1}"
+export OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-1}"
+export NUMEXPR_NUM_THREADS="${NUMEXPR_NUM_THREADS:-1}"
+
+CPU_CORES="$(nproc 2>/dev/null || echo 10)"
 mkdir -p "${OUT_ROOT}"
 LOG_FILE="${OUT_ROOT}/pipeline.log"
 
@@ -26,17 +33,22 @@ log() {
   echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "${LOG_FILE}"
 }
 
+# Pre-flight hardware & dependency sanity check
+command -v node >/dev/null 2>&1 || { echo "ERROR: node not found in PATH" >&2; exit 1; }
+[[ -f "${TEACHER_V1}" ]] || { echo "ERROR: missing v1 teacher ${TEACHER_V1}" >&2; exit 1; }
+log "Pre-flight: CPUs=${CPU_CORES} | node=$(node -v) | gpu=$("${PYTHON_BIN}" -c "import torch; print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'cpu')")"
+
 if [[ "${MODE}" == "calibrate" ]]; then
-  B1_GAMES=120; B1_EPOCHS=4; B1_ENVS=16
-  B2_STEPS=80000; B2_ENVS=16; B2_ROLLOUT=4096
-  B3_GAMES=150; B3_EPOCHS=6; B3_ENVS=16
-  B4_GAMES=24; B4_EPOCHS=4; B4_ENVS=4
+  B1_GAMES=120; B1_EPOCHS=4; B1_ENVS="${B1_ENVS:-12}"
+  B2_STEPS=80000; B2_ENVS="${B2_ENVS:-16}"; B2_ROLLOUT=4096
+  B3_GAMES=150; B3_EPOCHS=6; B3_ENVS="${B3_ENVS:-12}"
+  B4_GAMES=24; B4_EPOCHS=4; B4_ENVS="${B4_ENVS:-8}"
   DUEL_PAIRS=2
 elif [[ "${MODE}" == "full" ]]; then
-  B1_GAMES=1800; B1_EPOCHS=10; B1_ENVS=24
-  B2_STEPS=3000000; B2_ENVS=32; B2_ROLLOUT=4096
-  B3_GAMES=2500; B3_EPOCHS=14; B3_ENVS=24
-  B4_GAMES=1000; B4_EPOCHS=8; B4_ENVS=8
+  B1_GAMES=1800; B1_EPOCHS=10; B1_ENVS="${B1_ENVS:-12}"
+  B2_STEPS=3000000; B2_ENVS="${B2_ENVS:-16}"; B2_ROLLOUT=4096
+  B3_GAMES=2500; B3_EPOCHS=14; B3_ENVS="${B3_ENVS:-12}"
+  B4_GAMES=1000; B4_EPOCHS=8; B4_ENVS="${B4_ENVS:-8}"
   DUEL_PAIRS=10
 else
   echo "Unknown mode: ${MODE} (expected calibrate | full)" >&2
