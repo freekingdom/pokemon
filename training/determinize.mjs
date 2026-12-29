@@ -324,6 +324,7 @@ export class BeliefTracker {
     this.ownDeckList = ownDeckList ? structuredClone(ownDeckList) : null;
     this.ownPrizeExact = {}; // key -> exact known count in own.prizes (including 0!)
     this.knownOppHand = {};  // key -> known copies in opp.hand
+    this.revealedOppKeys = new Set(); // cardKeys legally seen from opp in this game (never cleared by Iono)
     this._prev = null;
     this._pendingHeavyBall = null;
     this._seenLogTail = [];
@@ -417,6 +418,7 @@ export class BeliefTracker {
       if (!key || n <= 0) return;
       addCount(this.knownOppHand, key, n);
       addCount(addedInLogs, key, n);
+      this.revealedOppKeys.add(key);
     };
 
     for (const entry of newEntries) {
@@ -607,7 +609,10 @@ export class BeliefTracker {
       else if (title.startsWith('枇琶') && Array.isArray(choice.view)) {
         const oppHand = {};
         for (const c of choice.view) {
-          if (c && !c.hidden && c.key) addCount(oppHand, c.key, 1);
+          if (c && !c.hidden && c.key) {
+            addCount(oppHand, c.key, 1);
+            this.revealedOppKeys.add(c.key);
+          }
         }
         this.knownOppHand = oppHand;
       }
@@ -653,6 +658,10 @@ export class BeliefTracker {
       }
     }
 
+    // Record all currently public opponent cards into persistent revealed archetype set (1b)
+    for (const k of Object.keys(curOppPublic)) this.revealedOppKeys.add(k);
+    for (const k of Object.keys(this.knownOppHand)) this.revealedOppKeys.add(k);
+
     this._prev = {
       handIds: curHandIds,
       ownPrizesLen: curOwnPrizesLen,
@@ -680,6 +689,7 @@ export class BeliefTracker {
       ownDeckList: this.ownDeckList,
       ownPrizeExact: this.ownPrizeExact,
       knownOppHand: this.knownOppHand,
+      revealedOppKeys: [...this.revealedOppKeys].sort(),
     });
   }
 
@@ -687,6 +697,7 @@ export class BeliefTracker {
     const t = new BeliefTracker(data.seat, data.ownDeckList);
     t.ownPrizeExact = structuredClone(data.ownPrizeExact || {});
     t.knownOppHand = structuredClone(data.knownOppHand || {});
+    t.revealedOppKeys = new Set(Array.isArray(data.revealedOppKeys) ? data.revealedOppKeys : []);
     return t;
   }
 }

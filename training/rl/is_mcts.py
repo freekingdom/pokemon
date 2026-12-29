@@ -22,12 +22,49 @@ import math
 import pathlib
 import re
 import subprocess
+import time
 import numpy as np
 import torch
 
 from .cancel_guard import GuardedSession
 from .choices import ChoiceController
 from .network import collate
+
+
+def _is_v9_encoder(encoder) -> bool:
+    return int(getattr(encoder, 'encoder_version', 8) or 8) >= 9
+
+
+def _collate_for_encoder(encoder, encoded_list, device):
+    if _is_v9_encoder(encoder):
+        from training.v2.encoding_v9 import collate_v9
+        return collate_v9(encoded_list, device)
+    return collate(encoded_list, device)
+
+
+class _MemoryBoundEncoder:
+    """Thin proxy binding an isolated per-branch `PublicMemoryTracker` to `EncoderV9`
+    so frozen `training/rl/session.py` stays 100% untouched."""
+
+    def __init__(self, encoder, memory):
+        self._encoder = encoder
+        self.memory = memory
+
+    def encode(self, packet, controller=None, history=None, *, memory=None):
+        return self._encoder.encode(
+            packet, controller, history,
+            memory=(self.memory if memory is None else memory),
+        )
+
+    def __getattr__(self, name):
+        return getattr(self._encoder, name)
+
+    def __deepcopy__(self, memo):
+        if self.memory is not None and hasattr(self.memory, 'snapshot'):
+            new_mem = self.memory.snapshot()
+        else:
+            new_mem = copy.deepcopy(self.memory, memo)
+        return _MemoryBoundEncoder(self._encoder, new_mem)
 
 
 def canonical_action_signature(action):
@@ -300,6 +337,9 @@ class SearchConfig:
     hand_discard_skip_prior_threshold: float = 0.98
     near_loss_threshold: float = -0.92
     forced_prior_mix: float = 0.35
+    step_time_budget_ms: float = 0.0
+    endgame_time_budget_ms: float = 0.0
+    time_safety_margin_ms: float = 120.0
 
     def __post_init__(self):
         if self.choice_scope not in ('all', 'board', 'board_hand', 'board_hand_deck', 'none'):
@@ -318,6 +358,9 @@ class SearchConfig:
         self.empty_search_penalty = max(0.0, float(self.empty_search_penalty))
         self.known_top_shuffle_penalty = max(0.0, float(self.known_top_shuffle_penalty))
         self.forced_prior_mix = max(0.05, min(1.0, float(self.forced_prior_mix)))
+        self.step_time_budget_ms = max(0.0, float(self.step_time_budget_ms))
+        self.endgame_time_budget_ms = max(0.0, float(self.endgame_time_budget_ms))
+        self.time_safety_margin_ms = max(0.0, float(self.time_safety_margin_ms))
 
 
 @dataclass
@@ -334,6 +377,7 @@ class SearchRequest:
     controller: object = None
     tx_root: dict = None
     planned_action_sig: str = None
+    public_memory: object = None
 
 
 @dataclass
@@ -356,6 +400,9 @@ class SearchResult:
     world_agreement: float = 1.0
     q_margin: float = 0.0
     tiebreak_flip: bool = False
+    timed_out: bool = False
+    elapsed_ms: float = 0.0
+    aborted_splits: int = 0
 
 
 def deterministic_argmax_probs(probs, mask, *, tol=1e-5):
@@ -2456,7 +2503,12 @@ class GumbelISSearcher:
     def search_batch(self, requests: list[SearchRequest]) -> list[SearchResult]:
         if not requests:
             return []
+        t_search_start = time.perf_counter()
         cfg = self.config
+        is_v9 = _is_v9_encoder(self.encoder)
+        PublicMemoryTrackerCls = None
+        if is_v9:
+            from training.v2.public_memory import PublicMemoryTracker as PublicMemoryTrackerCls
         results = [None] * len(requests)
         active_reqs = []  # (req_idx, req, kind, cand_entries, top1_idx)
         # cand_entries: for 'action': [(cand_idx, None), ...]; for 'choice': [(tok_idx, sem_sel), ...]
@@ -2552,7 +2604,62 @@ class GumbelISSearcher:
             active_reqs.append((idx, req, kind, branch_mode, promote_advance, entries, top1_idx, is_ko_promo, plan_only_force, is_num_choice))
 
         if not active_reqs:
+            elapsed_ms_all = (time.perf_counter() - t_search_start) * 1000.0
+            for res in results:
+                if res is not None:
+                    res.elapsed_ms = elapsed_ms_all
             return results
+
+        # Per-request two-stage anytime time budgets (0.0 = unlimited)
+        req_budget_ms = {}
+        req_soft_ms = {}
+        req_split_ms = {}
+        req_timed_out = {}
+        req_aborted_splits = {}
+        for req_idx, req, *_ in active_reqs:
+            r_seat = int(req.packet['player'])
+            r_players = ((req.packet.get('observation') or {}).get('state') or {}).get('players') or []
+            own_p = len(r_players[r_seat].get('prizes') or []) if r_seat < len(r_players) else 6
+            opp_p = len(r_players[1 - r_seat].get('prizes') or []) if len(r_players) >= 2 else 6
+            is_endgame = (own_p <= 2 or opp_p <= 2)
+            if is_endgame and cfg.endgame_time_budget_ms > 0.0:
+                b_ms = float(cfg.endgame_time_budget_ms)
+            elif cfg.step_time_budget_ms > 0.0:
+                b_ms = float(cfg.step_time_budget_ms)
+            else:
+                b_ms = 0.0
+            req_budget_ms[req_idx] = b_ms
+            if b_ms > 0.0:
+                margin = min(float(cfg.time_safety_margin_ms), 0.35 * b_ms)
+                req_soft_ms[req_idx] = max(0.0, b_ms - margin)
+                req_split_ms[req_idx] = max(0.0, min(req_soft_ms[req_idx], 0.75 * b_ms))
+            else:
+                req_soft_ms[req_idx] = 0.0
+                req_split_ms[req_idx] = 0.0
+            req_timed_out[req_idx] = False
+            req_aborted_splits[req_idx] = 0
+
+        def _budget_exceeded(r_idx: int) -> bool:
+            b = req_budget_ms.get(r_idx, 0.0)
+            if b <= 0.0:
+                return False
+            return ((time.perf_counter() - t_search_start) * 1000.0) >= req_soft_ms[r_idx]
+
+        def _split_budget_exceeded(r_idx: int) -> bool:
+            b = req_budget_ms.get(r_idx, 0.0)
+            if b <= 0.0:
+                return False
+            return ((time.perf_counter() - t_search_start) * 1000.0) >= req_split_ms[r_idx]
+
+        def _observe_branch_memory(bm_obj, pkt_obj):
+            if not is_v9 or pkt_obj is None:
+                return
+            ps = pkt_obj.get('player')
+            if isinstance(ps, int) and 0 <= ps < 2:
+                enc_proxy = bm_obj['sessions'][ps].encoder
+                mem = getattr(enc_proxy, 'memory', None)
+                if mem is not None:
+                    mem.observe(pkt_obj)
 
         # Group spawned slot IDs by SearchEnv worker for guaranteed cleanup
         env_slots = {}  # id(search_env) -> (search_env, [slot_id, ...])
@@ -2694,14 +2801,24 @@ class GumbelISSearcher:
                                 'rngSeed': rng_seed,
                             })
 
-                        root_sess = GuardedSession(self.encoder, self.sim_session_config)
+                        if is_v9:
+                            if req.public_memory is not None and hasattr(req.public_memory, 'snapshot'):
+                                root_mem = req.public_memory.snapshot()
+                            else:
+                                root_mem = PublicMemoryTrackerCls(root_seat, getattr(self.encoder, 'catalog', None))
+                                root_mem.observe(req.packet)
+                            opp_mem = PublicMemoryTrackerCls(1 - root_seat, getattr(self.encoder, 'catalog', None))
+                            root_sess = GuardedSession(_MemoryBoundEncoder(self.encoder, root_mem), self.sim_session_config)
+                            opp_sess = GuardedSession(_MemoryBoundEncoder(self.encoder, opp_mem), self.sim_session_config)
+                        else:
+                            root_sess = GuardedSession(self.encoder, self.sim_session_config)
+                            opp_sess = GuardedSession(self.encoder, self.sim_session_config)
                         if req.session_history is not None:
                             if hasattr(req.session_history, 'exclusions'):
                                 root_sess.history = copy.deepcopy(req.session_history)
                             else:
                                 for attr, val in req.session_history.__dict__.items():
                                     setattr(root_sess.history, attr, copy.deepcopy(val))
-                        opp_sess = GuardedSession(self.encoder, self.sim_session_config)
                         sessions = [opp_sess, opp_sess]
                         sessions[root_seat] = root_sess
                         sessions[1 - root_seat] = opp_sess
@@ -2796,6 +2913,7 @@ class GumbelISSearcher:
                         continue
                     pkt = r['transition']
                     bm['packet'] = pkt
+                    _observe_branch_memory(bm, pkt)
                     info = pkt.get('info') or {}
                     bm['root_action_id'] = info.get('engineActionId')
                     self._update_root_tx_state(bm, None, None, pkt, cards_catalog=getattr(self.encoder, 'catalog', None))
@@ -2833,6 +2951,12 @@ class GumbelISSearcher:
                 for bm in list(branch_meta.values()):
                     if bm['done']:
                         continue
+                    if _budget_exceeded(bm['req_idx']):
+                        # Two-stage anytime safety: stop rolling out and route cleanly to ValueNet leaf eval
+                        # (NEVER mark failed or terminal loss!)
+                        req_timed_out[bm['req_idx']] = True
+                        bm['done'] = True
+                        continue
                     any_active = True
                     pkt = bm['packet']
                     seat = int(pkt['player'])
@@ -2852,7 +2976,7 @@ class GumbelISSearcher:
                     break
 
                 if need_model:
-                    batch = collate([row[2] for row in need_model], self.device)
+                    batch = _collate_for_encoder(self.encoder, [row[2] for row in need_model], self.device)
                     with torch.no_grad():
                         dist, values = self.model(batch)
                         probs_np = dist.probs.detach().cpu().numpy()
@@ -2896,6 +3020,11 @@ class GumbelISSearcher:
                             and int(sim_choice.get('max', 0)) == 1
                             and world_split_counts.get(w_key, 0) < cfg.max_deep_splits_per_world + 1
                         )
+                        if (can_expand or can_expand_choice) and _split_budget_exceeded(bm['req_idx']):
+                            can_expand = False
+                            can_expand_choice = False
+                            req_timed_out[bm['req_idx']] = True
+                            req_aborted_splits[bm['req_idx']] += 1
                         if can_expand:
                             parent_depth = bm['depth']
                             skip_t = cfg.ply2_skip_prior_threshold if parent_depth == 1 else cfg.ply3_skip_prior_threshold
@@ -3183,6 +3312,7 @@ class GumbelISSearcher:
                                 p_before, ctrl2, tok2, sel2, after, tr2
                             )
                             bm_c['sessions'][1 - seat].result(bm_c['packet'])
+                            _observe_branch_memory(bm_c, bm_c['packet'])
                             last_res = (bm_c['packet'].get('info') or {}).get('lastActionResult') or {}
                             if last_res.get('status') == 'cancelled' and last_res.get('seat') == bm_c['root_seat']:
                                 cid = last_res.get('id')
@@ -3225,6 +3355,7 @@ class GumbelISSearcher:
                                 p_before, ctrl2, tok2, sel2, after, tr2
                             )
                             bm_c['sessions'][1 - seat].result(bm_c['packet'])
+                            _observe_branch_memory(bm_c, bm_c['packet'])
                             self._check_branch_terminal_or_horizon(bm_c)
 
                 if not step_by_env:
@@ -3255,6 +3386,7 @@ class GumbelISSearcher:
                             bm['packet'] = after
                             for s in bm['sessions']:
                                 s.result(after)
+                        _observe_branch_memory(bm, bm['packet'])
                         self._update_root_tx_state(bm, prev_pkt_for_tx, sel, bm['packet'], cards_catalog=getattr(self.encoder, 'catalog', None))
                         if bm.get('tx_from_slot') is not None:
                             prev_d = (prev_pkt_for_tx or {}).get('decision') or {}
@@ -3297,15 +3429,23 @@ class GumbelISSearcher:
                     continue
                 seat = int(pkt['player'])
                 sign = 1.0 if seat == bm['root_seat'] else -1.0
-                enc = self.encoder.encode(
-                    pkt,
-                    ChoiceController(pkt, allow_concede=False),
-                    bm['sessions'][seat].history,
-                )
+                if is_v9:
+                    enc = self.encoder.encode(
+                        pkt,
+                        ChoiceController(pkt, allow_concede=False),
+                        bm['sessions'][seat].history,
+                        memory=getattr(bm['sessions'][seat].encoder, 'memory', None),
+                    )
+                else:
+                    enc = self.encoder.encode(
+                        pkt,
+                        ChoiceController(pkt, allow_concede=False),
+                        bm['sessions'][seat].history,
+                    )
                 need_leaf_eval.append((bm, enc, sign))
 
             if need_leaf_eval:
-                batch = collate([row[1] for row in need_leaf_eval], self.device)
+                batch = _collate_for_encoder(self.encoder, [row[1] for row in need_leaf_eval], self.device)
                 with torch.no_grad():
                     if self.value_eval_fn is not None:
                         leaf_values = self.value_eval_fn(batch)
@@ -3584,6 +3724,8 @@ class GumbelISSearcher:
                         world_agreement=0.0,
                         q_margin=0.0,
                         tiebreak_flip=False,
+                        timed_out=bool(req_timed_out.get(req_idx, False)),
+                        aborted_splits=int(req_aborted_splits.get(req_idx, 0)),
                     )
                     continue
 
@@ -3794,6 +3936,8 @@ class GumbelISSearcher:
                     world_agreement=float(world_agree),
                     q_margin=float(q_margin),
                     tiebreak_flip=bool(is_tb_flip),
+                    timed_out=bool(req_timed_out.get(req_idx, False)),
+                    aborted_splits=int(req_aborted_splits.get(req_idx, 0)),
                 )
         finally:
             rel_pending = [(senv, senv.send_release_slots(sids)) for senv, sids in env_slots.values()]
@@ -3803,6 +3947,10 @@ class GumbelISSearcher:
                 except Exception:
                     pass
 
+        elapsed_ms_total = (time.perf_counter() - t_search_start) * 1000.0
+        for res in results:
+            if res is not None:
+                res.elapsed_ms = elapsed_ms_total
         return results
 
     @staticmethod

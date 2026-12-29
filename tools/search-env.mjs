@@ -516,7 +516,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       return {
         trackerId,
         inferredPrizes: tracker.inferredPrizes(),
+        ownPrizeExact: structuredClone(tracker.ownPrizeExact),
         knownOppHand: structuredClone(tracker.knownOppHand),
+        revealedOppKeys: [...tracker.revealedOppKeys].sort(),
       };
     }
     if (command === 'belief_observe_many') {
@@ -525,7 +527,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         const tracker = trackers.get(item.trackerId);
         if (!tracker) throw new RuleError(`Unknown trackerId: ${item.trackerId}`);
         tracker.observe(item.packet);
-        out.push({trackerId: item.trackerId});
+        out.push({
+          trackerId: item.trackerId,
+          ownPrizeExact: structuredClone(tracker.ownPrizeExact),
+          knownOppHand: structuredClone(tracker.knownOppHand),
+          revealedOppKeys: [...tracker.revealedOppKeys].sort(),
+        });
       }
       return out;
     }
