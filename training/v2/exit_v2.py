@@ -782,16 +782,20 @@ def collect_exit_v2_dataset_parallel(
 
     try:
         # Auto-resume from any intact completed shard_*.pt files in `shard_dir` (atomic `.pt.tmp -> .pt` writes)
+        used_seeds: set[int] = set()
         if work_dir is not None:
             for existing in sorted(shard_dir.glob('shard_*.pt')):
                 if existing.stat().st_size <= 0:
                     continue
                 try:
                     sh_chk = torch.load(existing, map_location='cpu', weights_only=False)
-                    g_done = int((sh_chk.get('stats') or {}).get('games', 0))
+                    st_chk = sh_chk.get('stats') or {}
+                    g_done = int(st_chk.get('games', 0))
                     if g_done > 0:
                         shard_paths.append(existing)
                         reused_games += g_done
+                        if 'seed' in st_chk:
+                            used_seeds.add(int(st_chk['seed']))
                 except Exception:
                     continue
             if reused_games > 0:
@@ -807,7 +811,7 @@ def collect_exit_v2_dataset_parallel(
             active_workers = max(1, min(n_workers, remaining_games))
             base_g = remaining_games // active_workers
             rem_g = remaining_games % active_workers
-            seed_base = seed + (500_000 + len(shard_paths) * 100_003 if reused_games > 0 else 0)
+            next_seed = (max(used_seeds) + 100_003) if used_seeds else int(seed)
             name_prefix = 'shard_r' if reused_games > 0 else 'shard_'
             for wi in range(active_workers):
                 g_i = base_g + (1 if wi < rem_g else 0)
@@ -816,6 +820,11 @@ def collect_exit_v2_dataset_parallel(
                 while s_path.exists() or s_path in shard_paths:
                     suffix += 1
                     s_path = shard_dir / f'{name_prefix}{suffix}.pt'
+                while next_seed in used_seeds:
+                    next_seed += 100_003
+                worker_seed = next_seed
+                used_seeds.add(worker_seed)
+                next_seed += 100_003
                 shard_paths.append(s_path)
                 cmd = [
                     sys.executable, '-m', 'training.v2.exit_v2',
@@ -829,7 +838,7 @@ def collect_exit_v2_dataset_parallel(
                     '--max-turns', str(max_turns),
                     '--step-time-budget-ms', str(step_time_budget_ms),
                     '--device', str(device),
-                    '--seed', str(seed_base + wi * 100003),
+                    '--seed', str(worker_seed),
                     '--shard-only',
                     '--shard-label', f'{wi + 1}/{active_workers}',
                     '--shard-out', str(s_path),
@@ -871,7 +880,7 @@ def collect_exit_v2_dataset_parallel(
             tot_searched += int(st['searched'])
             tot_flipped += int(st['flipped'])
             tot_fb += int(st['failedBranches'])
-            s_path.unlink(missing_ok=True)
+            # Keep shard files intact until merged `dataset.pt` is safely persisted on disk!
 
         tr_exit, va_exit, split_meta = split_train_val_non_overlapping(
             all_exit, val_ratio=val_ratio, seed=seed + 888
@@ -995,12 +1004,21 @@ def main():
         )
         if cache_p:
             cache_p.parent.mkdir(parents=True, exist_ok=True)
-            torch.save(dataset, cache_p)
+            tmp_cache = cache_p.with_suffix('.pt.tmp')
+            torch.save(dataset, tmp_cache)
+            tmp_cache.replace(cache_p)
+            # Only delete completed shard files AFTER `dataset.pt` is atomically persisted on disk!
+            shard_dir = Path(args.output) / '_shards'
+            if shard_dir.exists():
+                for sp in shard_dir.glob('shard_*.pt'):
+                    sp.unlink(missing_ok=True)
 
     if args.export_value_dataset and dataset.get('valueDataset'):
         vp = Path(args.export_value_dataset)
         vp.parent.mkdir(parents=True, exist_ok=True)
-        torch.save(dataset['valueDataset'], vp)
+        tmp_vp = vp.with_suffix('.pt.tmp')
+        torch.save(dataset['valueDataset'], tmp_vp)
+        tmp_vp.replace(vp)
 
     train_exit_v2(
         dataset,
