@@ -755,3 +755,20 @@ test('Stage 10 Determinize RNG consistency: 100 seeds match exact pre-change 4-s
     );
   }
 });
+
+test('Stage 9.0 Regression #5: stale knownOppHand pushing oppPublic+knownOppHand > 4 copies or > 1 ACE SPEC never fails validateDeck', () => {
+  const all19 = loadAll19Decks();
+  // Exact production crash: 4x nZoroark already public (board+discard) + 1 stale nZoroark in knownOppHand (4+1=5!)
+  // PLUS 1x ACE SPEC public (`secretbox`) + 1 stale ACE SPEC (`prime`) in knownOppHand!
+  const oppPublic = {nZoroark: 4, nZorua: 4, secretbox: 1};
+  const staleKnownOppHand = {nZoroark: 2, prime: 1, iono: 5};
+  for (let s = 1; s <= 500; s++) {
+    const {deckList} = sampleClosedOpponentDeck(oppPublic, staleKnownOppHand, 60, all19, seededRng(s * 7919), {jitterSlots: 4});
+    const res = validateDeck({name: 'sim', list: deckList});
+    assert.ok(res.valid, `Seed ${s} produced illegal deck: ${res.errors.join('; ')}`);
+    assert.ok((deckList.nZoroark || 0) <= 4, `Seed ${s}: nZoroark exceeded 4 copies (${deckList.nZoroark})`);
+    assert.ok((deckList.iono || 0) <= 4, `Seed ${s}: iono exceeded 4 copies (${deckList.iono})`);
+    assert.equal(deckList.secretbox, 1, `Seed ${s}: public ACE SPEC secretbox must be preserved`);
+    assert.equal(deckList.prime || 0, 0, `Seed ${s}: stale second ACE SPEC must be clamped out`);
+  }
+});

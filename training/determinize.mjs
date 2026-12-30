@@ -582,9 +582,12 @@ export class BeliefTracker {
       }
     }
 
-    // 3c. Soundness clamp: total pinned opponent hand cards can never exceed actual opp hand size
+    // 3c. Soundness clamp: total pinned opponent hand cards can never exceed actual opp hand size,
+    // and public + knownOppHand can never violate 4-copy / 1-ACE-SPEC deck legality (e.g. stale hand pin after unlogged discard/shuffle).
     if (curOppHandLen === 0 || sumCounts(this.knownOppHand) > curOppHandLen) {
       this.knownOppHand = {};
+    } else if (Object.keys(this.knownOppHand).length > 0) {
+      this.knownOppHand = clampKnownOppHandAgainstPublic(this.knownOppHand, curOppPublic);
     }
 
     // 4. Inspect legal choice observations when it's our decision
@@ -743,6 +746,41 @@ function printedNameCount(deckList, name) {
   return total;
 }
 
+function clampKnownOppHandAgainstPublic(knownOppHand, oppPublic) {
+  const clamped = {};
+  const usedByName = {};
+  let aceUsed = hasAceSpec(oppPublic || {});
+  for (const [k, n] of Object.entries(oppPublic || {})) {
+    const d = CARDS[k];
+    if (!d || n <= 0 || (d.kind === 'energy' && d.basic)) continue;
+    usedByName[d.name] = (usedByName[d.name] || 0) + n;
+  }
+  for (const [k, n] of Object.entries(knownOppHand || {})) {
+    const d = CARDS[k];
+    if (!d || n <= 0) continue;
+    if (d.kind === 'energy' && d.basic) {
+      clamped[k] = n;
+      continue;
+    }
+    if (d.ace) {
+      if (!aceUsed) {
+        clamped[k] = 1;
+        usedByName[d.name] = (usedByName[d.name] || 0) + 1;
+        aceUsed = true;
+      }
+      continue;
+    }
+    const limit = maxCopiesAllowed(k);
+    const rem = Math.max(0, limit - (usedByName[d.name] || 0));
+    const keep = Math.min(n, rem);
+    if (keep > 0) {
+      clamped[k] = keep;
+      usedByName[d.name] = (usedByName[d.name] || 0) + keep;
+    }
+  }
+  return clamped;
+}
+
 function basicPokemonCount(deckList) {
   let total = 0;
   for (const [k, n] of Object.entries(deckList)) {
@@ -790,9 +828,10 @@ export function sampleClosedOpponentDeck(oppPublic, knownOppHand, totalCards, ar
   jitterSlots = 4,
   posteriorTemp = 1.0,
 } = {}) {
+  const safeKnownOppHand = clampKnownOppHandAgainstPublic(knownOppHand, oppPublic);
   const required = {};
   for (const [k, n] of Object.entries(oppPublic || {})) addCount(required, k, n);
-  for (const [k, n] of Object.entries(knownOppHand || {})) addCount(required, k, n);
+  for (const [k, n] of Object.entries(safeKnownOppHand)) addCount(required, k, n);
   const catalog = (archetypeCatalog && archetypeCatalog.length) ? archetypeCatalog : DECKS;
 
   // Step A: Bayesian archetype log-likelihood over observed public + known hand cards
@@ -884,7 +923,8 @@ export function sampleClosedOpponentDeck(oppPublic, knownOppHand, totalCards, ar
   }
 
   // Enforce printed card name <= 4 across alternate printings (e.g. two versions of 愿增猿)
-  enforcePrintedNameLimits(deckList, required);
+  // Floor at oppPublic (ground-truth public board+discard), never stale knownOppHand!
+  enforcePrintedNameLimits(deckList, oppPublic || {});
 
   const canRemoveOne = k => {
     const def = CARDS[k];

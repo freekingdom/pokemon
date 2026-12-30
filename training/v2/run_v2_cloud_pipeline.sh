@@ -75,91 +75,115 @@ if not ok:
 log "=== PTCG AI v2 Pipeline (${MODE}) | tier=${TIER} | out=${OUT_ROOT} ==="
 
 log "=== Stage B1: Dual-Encoding Warm-Start Distillation (v8 R2 -> v9 ${TIER}) ==="
-"${PYTHON_BIN}" -m training.v2.distill_v2 \
-  --teacher "${TEACHER_V1}" \
-  --output "${OUT_ROOT}/b1-distill" \
-  --tier "${TIER}" \
-  --decks all19 \
-  --games "${B1_GAMES}" \
-  --envs "${B1_ENVS}" \
-  --epochs "${B1_EPOCHS}" \
-  --dataset-cache "${OUT_ROOT}/b1-distill/dataset.pt" \
-  --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
+if [[ -f "${OUT_ROOT}/b1-distill/best.pt" && -f "${OUT_ROOT}/b1-distill/summary.json" ]]; then
+  log "[RESUME] Skipping Stage B1 (found ${OUT_ROOT}/b1-distill/best.pt + summary.json)"
+else
+  "${PYTHON_BIN}" -m training.v2.distill_v2 \
+    --teacher "${TEACHER_V1}" \
+    --output "${OUT_ROOT}/b1-distill" \
+    --tier "${TIER}" \
+    --decks all19 \
+    --games "${B1_GAMES}" \
+    --envs "${B1_ENVS}" \
+    --epochs "${B1_EPOCHS}" \
+    --dataset-cache "${OUT_ROOT}/b1-distill/dataset.pt" \
+    --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
+fi
 check_gate "B1 val_kl reduced & independent val eps" "${OUT_ROOT}/b1-distill/summary.json" \
   "d['bestVal']['kl'] < d['epoch0Val']['kl'] and d['datasetStats'].get('valIndependentEpisodes', 0) >= 1"
 
 log "=== Gate B1: Raw Policy Duel (v2 B1 vs v1 R2 across all19: preset11 + custom8) ==="
-"${PYTHON_BIN}" -m training.v2.eval_v2 \
-  --cand-policy "${OUT_ROOT}/b1-distill/best.pt" \
-  --cand-version v2 \
-  --opp-policy "${TEACHER_V1}" \
-  --opp-version v1 \
-  --decks all19 \
-  --pairs-per-deck "${RAW_DUEL_PAIRS}" \
-  --workers "${DUEL_WORKERS}" \
-  --out "${OUT_ROOT}/gate_b1_duel.json" \
-  --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
+if [[ -f "${OUT_ROOT}/gate_b1_duel.json" ]]; then
+  log "[RESUME] Skipping Gate B1 (found ${OUT_ROOT}/gate_b1_duel.json)"
+else
+  "${PYTHON_BIN}" -m training.v2.eval_v2 \
+    --cand-policy "${OUT_ROOT}/b1-distill/best.pt" \
+    --cand-version v2 \
+    --opp-policy "${TEACHER_V1}" \
+    --opp-version v1 \
+    --decks all19 \
+    --pairs-per-deck "${RAW_DUEL_PAIRS}" \
+    --workers "${DUEL_WORKERS}" \
+    --out "${OUT_ROOT}/gate_b1_duel.json" \
+    --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
+fi
 if [[ "${MODE}" == "full" ]]; then
   check_gate "B1 Duel stop-loss (truncRate <= 0.25 & winRate >= 0.35)" "${OUT_ROOT}/gate_b1_duel.json" \
     "d['truncationRate'] <= 0.25 and (d['decisiveWinRate'] or 0.0) >= 0.35"
 fi
 
 log "=== Stage B2: Pure Self-Play PPO v2 (Dual-Seat Self-Play + League + Frozen B1 Anchor KL) ==="
-"${PYTHON_BIN}" -m training.v2.ppo_v2 \
-  --init-checkpoint "${OUT_ROOT}/b1-distill/best.pt" \
-  --output "${OUT_ROOT}/b2-ppo" \
-  --tier "${TIER}" \
-  --v1-anchor "${TEACHER_V1}" \
-  --decks all19 \
-  --envs "${B2_ENVS}" \
-  --total-steps "${B2_STEPS}" \
-  --rollout-steps "${B2_ROLLOUT}" \
-  --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
+if [[ -f "${OUT_ROOT}/b2-ppo/best.pt" && -f "${OUT_ROOT}/b2-ppo/summary.json" ]]; then
+  log "[RESUME] Skipping Stage B2 (found ${OUT_ROOT}/b2-ppo/best.pt + summary.json)"
+else
+  "${PYTHON_BIN}" -m training.v2.ppo_v2 \
+    --init-checkpoint "${OUT_ROOT}/b1-distill/best.pt" \
+    --output "${OUT_ROOT}/b2-ppo" \
+    --tier "${TIER}" \
+    --v1-anchor "${TEACHER_V1}" \
+    --decks all19 \
+    --envs "${B2_ENVS}" \
+    --total-steps "${B2_STEPS}" \
+    --rollout-steps "${B2_ROLLOUT}" \
+    --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
+fi
 
 log "=== Gate B2: Independent Raw Policy Duel (v2 B2 vs v1 R2 across all19) ==="
-"${PYTHON_BIN}" -m training.v2.eval_v2 \
-  --cand-policy "${OUT_ROOT}/b2-ppo/best.pt" \
-  --cand-version v2 \
-  --opp-policy "${TEACHER_V1}" \
-  --opp-version v1 \
-  --decks all19 \
-  --pairs-per-deck "${RAW_DUEL_PAIRS}" \
-  --workers "${DUEL_WORKERS}" \
-  --out "${OUT_ROOT}/gate_b2_duel.json" \
-  --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
+if [[ -f "${OUT_ROOT}/gate_b2_duel.json" ]]; then
+  log "[RESUME] Skipping Gate B2 (found ${OUT_ROOT}/gate_b2_duel.json)"
+else
+  "${PYTHON_BIN}" -m training.v2.eval_v2 \
+    --cand-policy "${OUT_ROOT}/b2-ppo/best.pt" \
+    --cand-version v2 \
+    --opp-policy "${TEACHER_V1}" \
+    --opp-version v1 \
+    --decks all19 \
+    --pairs-per-deck "${RAW_DUEL_PAIRS}" \
+    --workers "${DUEL_WORKERS}" \
+    --out "${OUT_ROOT}/gate_b2_duel.json" \
+    --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
+fi
 if [[ "${MODE}" == "full" ]]; then
   check_gate "B2 Duel stop-loss (truncRate <= 0.20 & winRate >= 0.45)" "${OUT_ROOT}/gate_b2_duel.json" \
     "d['truncationRate'] <= 0.20 and (d['decisiveWinRate'] or 0.0) >= 0.45"
 fi
 
 log "=== Stage B3: 100% From-Scratch Standalone ValueNet v2 (10-dim Prize-Map Aux) ==="
-"${PYTHON_BIN}" -m training.v2.value_v2 \
-  --policy "${OUT_ROOT}/b2-ppo/best.pt" \
-  --output "${OUT_ROOT}/b3-value" \
-  --tier "${TIER}" \
-  --v1-opponent "${TEACHER_V1}" \
-  --decks all19 \
-  --games "${B3_GAMES}" \
-  --envs "${B3_ENVS}" \
-  --epochs "${B3_EPOCHS}" \
-  --dataset-cache "${OUT_ROOT}/b3-value/dataset.pt" \
-  --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
+if [[ -f "${OUT_ROOT}/b3-value/best.pt" && -f "${OUT_ROOT}/b3-value/summary.json" ]]; then
+  log "[RESUME] Skipping Stage B3 (found ${OUT_ROOT}/b3-value/best.pt + summary.json)"
+else
+  "${PYTHON_BIN}" -m training.v2.value_v2 \
+    --policy "${OUT_ROOT}/b2-ppo/best.pt" \
+    --output "${OUT_ROOT}/b3-value" \
+    --tier "${TIER}" \
+    --v1-opponent "${TEACHER_V1}" \
+    --decks all19 \
+    --games "${B3_GAMES}" \
+    --envs "${B3_ENVS}" \
+    --epochs "${B3_EPOCHS}" \
+    --dataset-cache "${OUT_ROOT}/b3-value/dataset.pt" \
+    --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
+fi
 check_gate "B3 ValueNet independent val & finite BCE" "${OUT_ROOT}/b3-value/summary.json" \
   "d['datasetStats'].get('valIndependentEpisodes', 0) >= 1 and d['bestVal']['overall']['bce'] < 0.72"
 
 log "=== Stage B4: Both-Sides Search ExIt v2 (${B4_WORKERS} workers x ${B4_ENVS} envs + Strong-Search Value Export) ==="
-"${PYTHON_BIN}" -m training.v2.exit_v2 \
-  --policy "${OUT_ROOT}/b2-ppo/best.pt" \
-  --value "${OUT_ROOT}/b3-value/best.pt" \
-  --output "${OUT_ROOT}/b4-exit" \
-  --decks all11 \
-  --games "${B4_GAMES}" \
-  --workers "${B4_WORKERS}" \
-  --envs "${B4_ENVS}" \
-  --epochs "${B4_EPOCHS}" \
-  --dataset-cache "${OUT_ROOT}/b4-exit/dataset.pt" \
-  --export-value-dataset "${OUT_ROOT}/b4-exit/value_dataset.pt" \
-  --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
+if [[ -f "${OUT_ROOT}/b4-exit/best.pt" && -f "${OUT_ROOT}/b4-exit/summary.json" ]]; then
+  log "[RESUME] Skipping Stage B4 (found ${OUT_ROOT}/b4-exit/best.pt + summary.json)"
+else
+  "${PYTHON_BIN}" -m training.v2.exit_v2 \
+    --policy "${OUT_ROOT}/b2-ppo/best.pt" \
+    --value "${OUT_ROOT}/b3-value/best.pt" \
+    --output "${OUT_ROOT}/b4-exit" \
+    --decks all11 \
+    --games "${B4_GAMES}" \
+    --workers "${B4_WORKERS}" \
+    --envs "${B4_ENVS}" \
+    --epochs "${B4_EPOCHS}" \
+    --dataset-cache "${OUT_ROOT}/b4-exit/dataset.pt" \
+    --export-value-dataset "${OUT_ROOT}/b4-exit/value_dataset.pt" \
+    --device "${DEVICE}" 2>&1 | tee -a "${LOG_FILE}"
+fi
 
 log "=== Stage B4.5: Strong-Search ValueNet v2 Refinement (Non-Regression Guarded) ==="
 "${PYTHON_BIN}" -m training.v2.value_v2 \

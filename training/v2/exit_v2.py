@@ -770,48 +770,79 @@ def collect_exit_v2_dataset_parallel(
         )
 
     t0 = time.perf_counter()
-    base_g = games // n_workers
-    rem_g = games % n_workers
     tmp_ctx = tempfile.TemporaryDirectory(prefix='exit_v2_shards_') if work_dir is None else None
     shard_dir = Path(tmp_ctx.name) if tmp_ctx is not None else (Path(work_dir) / '_shards')
     shard_dir.mkdir(parents=True, exist_ok=True)
     procs = []
     shard_paths = []
+    reused_games = 0
     env_vars = dict(os.environ)
     env_vars.setdefault('OMP_NUM_THREADS', '1')
     env_vars.setdefault('MKL_NUM_THREADS', '1')
 
     try:
-        for wi in range(n_workers):
-            g_i = base_g + (1 if wi < rem_g else 0)
-            s_path = shard_dir / f'shard_{wi}.pt'
-            shard_paths.append(s_path)
-            cmd = [
-                sys.executable, '-m', 'training.v2.exit_v2',
-                '--policy', str(policy_checkpoint),
-                '--value', str(value_checkpoint),
-                '--output', str(shard_dir),
-                '--decks', str(deck_spec),
-                '--games', str(g_i),
-                '--envs', str(envs_per_worker),
-                '--max-steps', str(max_steps),
-                '--max-turns', str(max_turns),
-                '--step-time-budget-ms', str(step_time_budget_ms),
-                '--device', str(device),
-                '--seed', str(seed + wi * 100003),
-                '--shard-only',
-                '--shard-label', f'{wi + 1}/{n_workers}',
-                '--shard-out', str(s_path),
-            ]
-            procs.append((wi, subprocess.Popen(cmd, env=env_vars)))
+        # Auto-resume from any intact completed shard_*.pt files in `shard_dir` (atomic `.pt.tmp -> .pt` writes)
+        if work_dir is not None:
+            for existing in sorted(shard_dir.glob('shard_*.pt')):
+                if existing.stat().st_size <= 0:
+                    continue
+                try:
+                    sh_chk = torch.load(existing, map_location='cpu', weights_only=False)
+                    g_done = int((sh_chk.get('stats') or {}).get('games', 0))
+                    if g_done > 0:
+                        shard_paths.append(existing)
+                        reused_games += g_done
+                except Exception:
+                    continue
+            if reused_games > 0:
+                print(json.dumps({
+                    'mode': 'b4_exit_resume_shards',
+                    'reusedShards': [p.name for p in shard_paths],
+                    'reusedGames': reused_games,
+                    'remainingGames': max(0, int(games) - reused_games),
+                }, ensure_ascii=False), flush=True)
 
-        for wi, p in procs:
-            rc = p.wait()
-            if rc != 0:
-                for _, op in procs:
-                    if op.poll() is None:
-                        op.terminate()
-                raise RuntimeError(f'ExIt v2 shard worker {wi + 1}/{n_workers} failed with exit code {rc}')
+        remaining_games = max(0, int(games) - reused_games)
+        if remaining_games > 0:
+            active_workers = max(1, min(n_workers, remaining_games))
+            base_g = remaining_games // active_workers
+            rem_g = remaining_games % active_workers
+            seed_base = seed + (500_000 + len(shard_paths) * 100_003 if reused_games > 0 else 0)
+            name_prefix = 'shard_r' if reused_games > 0 else 'shard_'
+            for wi in range(active_workers):
+                g_i = base_g + (1 if wi < rem_g else 0)
+                suffix = wi
+                s_path = shard_dir / f'{name_prefix}{suffix}.pt'
+                while s_path.exists() or s_path in shard_paths:
+                    suffix += 1
+                    s_path = shard_dir / f'{name_prefix}{suffix}.pt'
+                shard_paths.append(s_path)
+                cmd = [
+                    sys.executable, '-m', 'training.v2.exit_v2',
+                    '--policy', str(policy_checkpoint),
+                    '--value', str(value_checkpoint),
+                    '--output', str(shard_dir),
+                    '--decks', str(deck_spec),
+                    '--games', str(g_i),
+                    '--envs', str(envs_per_worker),
+                    '--max-steps', str(max_steps),
+                    '--max-turns', str(max_turns),
+                    '--step-time-budget-ms', str(step_time_budget_ms),
+                    '--device', str(device),
+                    '--seed', str(seed_base + wi * 100003),
+                    '--shard-only',
+                    '--shard-label', f'{wi + 1}/{active_workers}',
+                    '--shard-out', str(s_path),
+                ]
+                procs.append((wi, subprocess.Popen(cmd, env=env_vars)))
+
+            for wi, p in procs:
+                rc = p.wait()
+                if rc != 0:
+                    for _, op in procs:
+                        if op.poll() is None:
+                            op.terminate()
+                    raise RuntimeError(f'ExIt v2 shard worker {wi + 1}/{active_workers} failed with exit code {rc}')
 
         # Merge shards with globally unique episode_ids for strict zero-leak episode train/val split
         all_exit = []
