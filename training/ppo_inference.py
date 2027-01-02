@@ -342,10 +342,13 @@ class PPOInferenceService:
             )
             from .v2.common import SIM_SESSION_DEFAULTS
             from .v2.encoding_v9 import EncoderV9
+            from .v2.fast_infer_v2 import FastEncoderV9, enable_fast_v2_inference
 
-            encoder = EncoderV9(catalog)
-            model, ckpt = load_v2_policy_checkpoint(self.checkpoint_path, encoder, device=self.device)
+            raw_encoder = EncoderV9(catalog)
+            model, ckpt = load_v2_policy_checkpoint(self.checkpoint_path, raw_encoder, device=self.device)
             model.eval()
+            enable_fast_v2_inference(policy_model=model)
+            encoder = FastEncoderV9(raw_encoder)
             tier = str(ckpt.get('tier') or 'tier_b_224')
             meta_blob = dict(ckpt.get('meta') or {})
             cfg = {
@@ -384,7 +387,8 @@ class PPOInferenceService:
                         break
             if val_path is not None and val_path.is_file():
                 try:
-                    val_net, _ = load_v2_value_checkpoint(val_path, encoder, device=self.device)
+                    val_net, _ = load_v2_value_checkpoint(val_path, raw_encoder, device=self.device)
+                    enable_fast_v2_inference(value_model=val_net)
                     self.value_eval_fn = lambda b, _vn=val_net: _vn.predict_value(
                         b, beta_normal=0.03, beta_behind=0.18
                     )
@@ -504,22 +508,28 @@ class PPOInferenceService:
             return collate_v9(samples, self.device)
         return collate(samples, self.device)
 
-    @torch.no_grad()
-    def _analyze(self, samples, *, deterministic=False, top_k=5):
+    @torch.inference_mode()
+    def _analyze(self, samples, *, deterministic=False, top_k=5, return_probs=False):
         if not self.is_v2:
-            return self.model.analyze(samples, self.device, deterministic=deterministic, top_k=top_k)
+            res = self.model.analyze(samples, self.device, deterministic=deterministic, top_k=top_k)
+            if not return_probs:
+                return res
+            batch = self._collate(samples)
+            dist, _ = self.model(batch)
+            return (*res, dist.probs.detach().cpu().numpy())
         batch = self._collate(samples)
         distribution, value = self.model(batch)
         if self.value_eval_fn is not None:
             value = self.value_eval_fn(batch)
+        probs_cpu = distribution.probs.cpu()
         action = (
-            distribution.probs.argmax(-1)
+            probs_cpu.argmax(-1).to(self.device)
             if deterministic
-            else torch.multinomial(distribution.probs.cpu(), 1).squeeze(-1).to(self.device)
+            else torch.multinomial(probs_cpu, 1).squeeze(-1).to(self.device)
         )
         actions = action.cpu().tolist()
         details = []
-        probabilities = distribution.probs.cpu() if top_k >= 0 else None
+        probabilities = probs_cpu if top_k >= 0 else None
         entropies = distribution.entropy().cpu() if top_k >= 0 else None
         for i, sample in enumerate(samples if top_k >= 0 else []):
             valid = np.flatnonzero(sample.mask).tolist()
@@ -533,9 +543,12 @@ class PPOInferenceService:
                 'concedeProbability': concede,
                 'topCandidates': [{'index': j, 'probability': float(probabilities[i, j])} for j in ordered],
             })
-        return actions, distribution.log_prob(action).cpu().tolist(), value.cpu().tolist(), details
+        out = (actions, distribution.log_prob(action).cpu().tolist(), value.cpu().tolist(), details)
+        if return_probs:
+            return (*out, probs_cpu.numpy())
+        return out
 
-    @torch.no_grad()
+    @torch.inference_mode()
     def _values(self, samples):
         if not self.is_v2:
             return self.model.values(samples, self.device)
@@ -793,7 +806,7 @@ class PPOInferenceService:
             entry.tx_root = None
         return senv, searcher
 
-    @torch.no_grad()
+    @torch.inference_mode()
     def decide(self, room_id, packet, deterministic=None, search=False):
         self._require_ready()
         started = time.perf_counter()
@@ -872,8 +885,8 @@ class PPOInferenceService:
                         'steps': steps,
                         'elapsedMs': round((time.perf_counter() - started) * 1000, 2),
                     }
-                actions, _logps, values, details = self._analyze(
-                    [encoded], deterministic=det, top_k=3
+                actions, _logps, values, details, probs_batch_np = self._analyze(
+                    [encoded], deterministic=det, top_k=3, return_probs=True
                 )
                 action_idx = int(actions[0])
                 value = float(values[0])
@@ -894,13 +907,8 @@ class PPOInferenceService:
                 if (not used_planned_choice
                         and use_stage9_search and senv is not None and searcher is not None
                         and ((packet.get('observation') or {}).get('state') or {}).get('phase') == 'play'):
-                    batch = self._collate([encoded])
-                    dist_s, val_s = self.model(batch)
-                    prior_probs = dist_s.probs[0].detach().cpu().numpy()
-                    if self.value_eval_fn is not None:
-                        root_val = float(self.value_eval_fn(batch)[0].item())
-                    else:
-                        root_val = float(val_s[0].item())
+                    prior_probs = probs_batch_np[0]
+                    root_val = float(value)
                     d_kind = (packet.get('decision') or {}).get('kind')
                     req_seed = int((abs(hash(str(room_id))) + entry.step_counter * 4099 + len(steps) * 131 + 17) & 0xffffffff)
                     sres = searcher.search_one(SearchRequest(
@@ -1050,7 +1058,7 @@ class PPOInferenceService:
             return self.encoder.encode(pkt, controller=controller, history=history, memory=mem_snap)
         return self.encoder.encode(pkt, controller=controller, history=history)
 
-    @torch.no_grad()
+    @torch.inference_mode()
     def value_batch(self, packets, room_id=None):
         """Stateless batched critic evaluation; never mutates room state."""
         self._require_ready()
@@ -1076,7 +1084,7 @@ class PPOInferenceService:
             'elapsedMs': round((time.perf_counter() - started) * 1000, 2),
         }
 
-    @torch.no_grad()
+    @torch.inference_mode()
     def score_batch(self, packets, room_id=None, deterministic=None, top_k=0, resolve=False):
         """Stateless batched policy+value scoring (and optional multi-step choice resolution).
 

@@ -162,7 +162,7 @@ export class SearchSlot {
       });
   }
 
-  observe(observer = null) {
+  observe(observer = null, {lean = false} = {}) {
     const g = this.#game;
     const s = g.s;
     const terminated = s.phase === 'finished';
@@ -170,6 +170,7 @@ export class SearchSlot {
     const seat = observer ?? this.#actor();
     const state = visibleBattleState({...s, logs: s.logs.slice(-12)}, seat);
     const rewards = terminated ? [0, 1].map(i => s.winner === 'tie' ? 0 : s.winner === i ? 1 : -1) : [0, 0];
+    const cloneIfNeeded = v => (lean ? v : structuredClone(v));
     const base = {
       episode: this.#episode,
       steps: this.#steps,
@@ -187,10 +188,10 @@ export class SearchSlot {
         first: s.first,
         reason: done ? (this.#reason || s.reason) : '',
         winner: terminated ? s.winner : null,
-        ...(this.#lastResult ? {lastActionResult: structuredClone(this.#lastResult)} : {}),
+        ...(this.#lastResult ? {lastActionResult: cloneIfNeeded(this.#lastResult)} : {}),
         ...(this.#context ? {engineActionId: `${this.#episode}:${this.#context.decisionIndex}`} : {}),
         ...(this.#interrupted ? {interruptedAction: true} : {}),
-        ...(this.#context?.seat === seat ? {actionContext: structuredClone(this.#context)} : {}),
+        ...(this.#context?.seat === seat ? {actionContext: cloneIfNeeded(this.#context)} : {}),
       },
     };
     if (done) {
@@ -215,10 +216,11 @@ export class SearchSlot {
           if (facts.kind === 'recovery') return f.recoveryId === o.id;
           return f.evolutionCardKey && f.evolutionCardKey === o.card?.key;
         });
+        const numVal = numericChoiceValue(o);
         return {
-          ...structuredClone(o),
+          ...(lean ? o : structuredClone(o)),
           id: `o${i}`,
-          ...(numericChoiceValue(o) !== null ? {value: numericChoiceValue(o)} : {}),
+          ...(numVal !== null ? {value: numVal} : {}),
           ...(projections?.length ? {ruleFacts: {kind: facts.kind, options: projections}} : {}),
         };
       });
@@ -228,7 +230,7 @@ export class SearchSlot {
         min: spec.min,
         max: spec.max,
         ...(spec.energyCost !== undefined ? {energyCost: spec.energyCost} : {}),
-        ...(spec.view ? {view: structuredClone(spec.view)} : {}),
+        ...(spec.view ? {view: cloneIfNeeded(spec.view)} : {}),
         options,
       };
       this.#decision = {id, kind: 'choice', ordered, spec};
@@ -256,13 +258,55 @@ export class SearchSlot {
           const key = a.type === 'play' ? `play:${features.cardKey}` : JSON.stringify(a);
           if (!cache.has(key)) cache.set(key, trainingActionFacts(g, seat, a));
           const facts = cache.get(key);
-          return {id: `a${i}`, action: structuredClone(a), features: {...features, ...(facts ? {ruleFacts: facts} : {})}};
+          return {id: `a${i}`, action: cloneIfNeeded(a), features: {...features, ...(facts ? {ruleFacts: facts} : {})}};
         }),
       },
     };
   }
 
-  async step(selection) {
+  prepareDecisionOnly() {
+    const g = this.#game;
+    const s = g.s;
+    if (s.phase === 'finished' || this.#truncated) {
+      this.#decision = null;
+      return {decision: null};
+    }
+    const seat = this.#actor();
+    const id = `${this.#episode}:${this.#index}`;
+    if (this.#pending) {
+      const spec = this.#pending.spec;
+      const ordered = [...spec.options];
+      if (!spec.view && !spec.hidden && ordered.every(o => o.card?.key && !o.mon)) {
+        ordered.sort((a, b) => a.card.key.localeCompare(b.card.key) || a.id.localeCompare(b.id));
+      }
+      this.#decision = {id, kind: 'choice', ordered, spec};
+      const options = ordered.map((o, i) => {
+        if (spec.hidden) return {id: `o${i}`, card: {hidden: true}};
+        const numVal = numericChoiceValue(o);
+        return {...o, id: `o${i}`, ...(numVal !== null ? {value: numVal} : {})};
+      });
+      return {
+        decision: {
+          id,
+          kind: 'choice',
+          choice: {title: spec.title, options},
+          allowedOperations: ['select', ...(spec.canCancel ? ['cancel'] : []), ...(spec.backLabel ? ['back'] : [])],
+        },
+      };
+    }
+    const actions = legalBattleActions(g, seat);
+    if (!actions.length) throw new RuleError('Search slot has no legal decision');
+    this.#decision = {id, kind: 'action', actions};
+    return {
+      decision: {
+        id,
+        kind: 'action',
+        candidates: actions.map((a, i) => ({id: `a${i}`, action: a})),
+      },
+    };
+  }
+
+  async step(selection, {lean = false, skipObserve = false} = {}) {
     if (this.#locked) throw new RuleError('Slot operation already in progress');
     this.#locked = true;
     try {
@@ -332,7 +376,8 @@ export class SearchSlot {
         this.#ending = false;
         this.#truncated = true;
       }
-      return this.observe();
+      if (skipObserve) return null;
+      return this.observe(null, {lean});
     } finally {
       this.#locked = false;
     }
@@ -483,7 +528,8 @@ export class SearchSlot {
           g.beginTurn();
         }
       }
-      return this.observe();
+      if (skipObserve) return null;
+      return this.observe(null, {lean});
     } finally {
       this.#locked = false;
     }
@@ -520,7 +566,8 @@ export class SearchSlot {
       this.#index++;
       this.#steps++;
       this.#decision = null;
-      return this.observe();
+      if (skipObserve) return null;
+      return this.observe(null, {lean});
     } finally {
       this.#locked = false;
     }
@@ -774,7 +821,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         });
         const slot = new SearchSlot(det.game, item.seed ?? 1, defaultLimits);
         slots.set(item.slotId, slot);
-        out.push({slotId: item.slotId, packet: slot.observe(), meta: det.meta});
+        out.push({slotId: item.slotId, packet: item.skipObserve ? null : slot.observe(null, {lean: true}), meta: det.meta});
       }
       return out;
     }
@@ -785,7 +832,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       if (old) await old.close();
       const copy = src.clone(req.rngSeed ?? null);
       slots.set(req.toSlotId, copy);
-      return {slotId: req.toSlotId, packet: copy.observe()};
+      return {slotId: req.toSlotId, packet: copy.observe(null, {lean: true})};
     }
     if (command === 'clone_and_step_many') {
       const out = [];
@@ -800,19 +847,19 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         try {
           const copy = src.clone(item.rngSeed ?? null);
           slots.set(item.toSlotId, copy);
-          const initPkt = copy.observe();
           if (item.actionSignature !== undefined) {
-            const cand = (initPkt.decision?.candidates || []).find(
+            const initLite = copy.prepareDecisionOnly();
+            const cand = (initLite.decision?.candidates || []).find(
               c => canonicalActionSig(c.action) === item.actionSignature
             );
             if (!cand) {
               out.push({slotId: item.toSlotId, error: {message: 'Candidate action not legal in cloned world'}});
               continue;
             }
-            const after = await copy.step({decisionId: initPkt.decision.id, actionId: cand.id});
+            const after = await copy.step({decisionId: initLite.decision.id, actionId: cand.id}, {lean: true});
             out.push({slotId: item.toSlotId, transition: after});
           } else {
-            out.push({slotId: item.toSlotId, transition: initPkt});
+            out.push({slotId: item.toSlotId, transition: copy.observe(null, {lean: true})});
           }
         } catch (error) {
           out.push({slotId: item.toSlotId, error: {message: error.message}});
@@ -833,9 +880,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         try {
           const copy = src.clone(item.rngSeed ?? null);
           slots.set(item.toSlotId, copy);
-          let curPkt = copy.observe();
-          // 1. Replay initiating root action
-          const cand = (curPkt.decision?.candidates || []).find(
+          let curLite = copy.prepareDecisionOnly();
+          // 1. Replay initiating root action without wasted pre-step observe()
+          const cand = (curLite.decision?.candidates || []).find(
             c => canonicalActionSig(c.action) === item.rootActionSignature
           );
           if (!cand) {
@@ -843,30 +890,32 @@ if (import.meta.url === `file://${process.argv[1]}`) {
             continue;
           }
           const finishReplay = copy.replayFlips(item.revealedFlips ?? [], item.revealedConfusionFlips ?? []);
-          curPkt = await copy.step({decisionId: curPkt.decision.id, actionId: cand.id});
-          // 2. Replay prior choice prefix within the same transaction
+          await copy.step({decisionId: curLite.decision.id, actionId: cand.id}, {skipObserve: true});
+          curLite = copy.prepareDecisionOnly();
+          // 2. Replay prior choice prefix within the same transaction without intermediate observe()
           let replayOk = true;
           for (const pref of item.prefixSelections || []) {
-            const sel = resolveSemanticChoiceSelection(curPkt, pref);
+            const sel = resolveSemanticChoiceSelection(curLite, pref);
             if (!sel) {
               replayOk = false;
               break;
             }
-            curPkt = await copy.step(sel);
+            await copy.step(sel, {skipObserve: true});
+            curLite = copy.prepareDecisionOnly();
           }
           finishReplay();
-          if (!replayOk || curPkt.decision?.kind !== 'choice'
-              || (item.currentChoiceTitle && curPkt.decision.choice?.title !== item.currentChoiceTitle)) {
+          if (!replayOk || curLite.decision?.kind !== 'choice'
+              || (item.currentChoiceTitle && curLite.decision.choice?.title !== item.currentChoiceTitle)) {
             out.push({slotId: item.toSlotId, error: {message: 'Choice replay diverged from expected menu'}});
             continue;
           }
-          // 3. Execute this candidate branch's choice selection!
-          const branchSel = resolveSemanticChoiceSelection(curPkt, item.branchSelection);
+          // 3. Execute this candidate branch's choice selection and observe final state once!
+          const branchSel = resolveSemanticChoiceSelection(curLite, item.branchSelection);
           if (!branchSel) {
             out.push({slotId: item.toSlotId, error: {message: 'Candidate choice option unavailable in determinized world'}});
             continue;
           }
-          const after = await copy.step(branchSel);
+          const after = await copy.step(branchSel, {lean: true});
           out.push({slotId: item.toSlotId, transition: after});
         } catch (error) {
           out.push({slotId: item.toSlotId, error: {message: error.message}});
@@ -921,7 +970,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         const slot = slots.get(slotId);
         if (!slot) return {slotId, error: {message: `Unknown slotId: ${slotId}`}};
         try {
-          return {slotId, transition: await slot.step(selection)};
+          return {slotId, transition: await slot.step(selection, {lean: true})};
         } catch (error) {
           return {slotId, error: {message: error.message}};
         }

@@ -13,7 +13,7 @@ Design invariants:
    benchmark) AND Gumbel-improved policy/value targets `(improved_probs, search_value)`
    ready for Stage 9.2 Expert Iteration distillation.
 """
-from collections import Counter
+from collections import Counter, OrderedDict, deque
 from dataclasses import dataclass, field
 import copy
 import itertools
@@ -26,7 +26,8 @@ import time
 import numpy as np
 import torch
 
-from .cancel_guard import GuardedSession
+from .behavior import Behavior
+from .cancel_guard import CancelHistory, GuardedSession
 from .choices import ChoiceController
 from .network import collate
 
@@ -40,6 +41,71 @@ def _collate_for_encoder(encoder, encoded_list, device):
         from training.v2.encoding_v9 import collate_v9
         return collate_v9(encoded_list, device)
     return collate(encoded_list, device)
+
+
+def _fast_clone_history(hist):
+    """Allocation-lean clone of `PolicyHistory` / `CancelHistory` (100% semantically identical to deepcopy)."""
+    cls = hist.__class__
+    out = cls.__new__(cls)
+    out.review = hist.review
+    out.stop = hist.stop
+    out.penalty = hist.penalty
+    out.penalty_cap = hist.penalty_cap
+    out.events = deque((dict(e) for e in hist.events), maxlen=hist.events.maxlen)
+    out.visits = OrderedDict(hist.visits)
+    out.actions = {k: list(v) for k, v in hist.actions.items()}
+    out.transactions = dict(hist.transactions)
+    out.results = set(hist.results)
+    out.scope = hist.scope
+    out.serial = hist.serial
+    out.cached = hist.cached
+    out.facts = dict(hist.facts)
+    out.last_new = hist.last_new
+    out.total_penalty = hist.total_penalty
+    out.cancellations = hist.cancellations
+    out.backs = hist.backs
+    out.max_repeat = hist.max_repeat
+    out.last_cancel = hist.last_cancel
+    out.last_action = hist.last_action
+    out.last_eligible = hist.last_eligible
+    out.cancel_origin = hist.cancel_origin
+    out.cancel_streak = hist.cancel_streak
+    out.repeat_cancellations = hist.repeat_cancellations
+    out.cancel_feedback = dict(hist.cancel_feedback)
+    if isinstance(hist, CancelHistory) or hasattr(hist, 'cancelled_here'):
+        out.cancelled_here = Counter(hist.cancelled_here)
+        out.guard_counts = Counter(hist.guard_counts)
+    return out
+
+
+def _fast_clone_guarded_session(sess):
+    """Fast branch clone of `GuardedSession` avoiding recursive deepcopy of 32 history snapshots."""
+    cls = sess.__class__
+    out = cls.__new__(cls)
+    if isinstance(sess.encoder, _MemoryBoundEncoder):
+        mem = sess.encoder.memory
+        new_mem = mem.snapshot() if (mem is not None and hasattr(mem, 'snapshot')) else copy.deepcopy(mem)
+        out.encoder = _MemoryBoundEncoder(sess.encoder._encoder, new_mem)
+    else:
+        out.encoder = sess.encoder
+    out.config = sess.config
+    out.history = _fast_clone_history(sess.history)
+    out.controller = copy.deepcopy(sess.controller) if sess.controller is not None else None
+    out.before_transactions = dict(sess.before_transactions)
+    beh = Behavior()
+    beh.pending = sess.behavior.pending
+    beh.payment = sess.behavior.payment
+    beh.automatic = sess.behavior.automatic
+    out.behavior = beh
+    out.allow_concede = sess.allow_concede
+    out.merge_zero_cost = sess.merge_zero_cost
+    out.retreat = Counter(sess.retreat)
+    out.pending_retreat = sess.pending_retreat
+    return out
+
+
+def _fast_clone_sessions_pair(sessions):
+    return [_fast_clone_guarded_session(sessions[0]), _fast_clone_guarded_session(sessions[1])]
 
 
 class _MemoryBoundEncoder:
@@ -3957,6 +4023,7 @@ class GumbelISSearcher:
                         'seed': int((req.seed + w * 9973) & 0xffffffff),
                         'jitterSlots': int(cfg.jitter_slots),
                         'posteriorTemp': float(cfg.posterior_temp),
+                        'skipObserve': True,
                     }
                     if min_own_deck_counts:
                         item['minOwnDeckCounts'] = min_own_deck_counts
@@ -4079,7 +4146,7 @@ class GumbelISSearcher:
                             opp_sess = GuardedSession(self.encoder, self.sim_session_config)
                         if req.session_history is not None:
                             if hasattr(req.session_history, 'exclusions'):
-                                root_sess.history = copy.deepcopy(req.session_history)
+                                root_sess.history = _fast_clone_history(req.session_history)
                             else:
                                 for attr, val in req.session_history.__dict__.items():
                                     setattr(root_sess.history, attr, copy.deepcopy(val))
@@ -4323,11 +4390,52 @@ class GumbelISSearcher:
                     break
 
                 if need_model:
-                    batch = _collate_for_encoder(self.encoder, [row[2] for row in need_model], self.device)
-                    with torch.no_grad():
-                        dist, values = self.model(batch)
-                        probs_np = dist.probs.detach().cpu().numpy()
-                        vals = values.detach().cpu().tolist()
+                    dedup_key_fn = None
+                    if is_v9:
+                        from training.v2.fast_infer_v2 import encoded_v9_dedup_key as dedup_key_fn
+                    probs_rows = [None] * len(need_model)
+                    vals = [0.0] * len(need_model)
+                    unique_encs = []
+                    unique_groups = []
+                    dedup_index = {}
+                    for idx_m, (_bm_m, _seat_m, enc_m) in enumerate(need_model):
+                        n_legal = int(np.count_nonzero(enc_m.mask))
+                        if n_legal == 1:
+                            only_i = int(np.flatnonzero(enc_m.mask)[0])
+                            one_hot = np.zeros(len(enc_m.mask), dtype=np.float32)
+                            one_hot[only_i] = 1.0
+                            probs_rows[idx_m] = one_hot
+                            continue
+                        if dedup_key_fn is not None and len(need_model) > 1:
+                            dk = dedup_key_fn(enc_m)
+                            u_i = dedup_index.get(dk)
+                            if u_i is not None:
+                                unique_groups[u_i].append(idx_m)
+                                continue
+                            dedup_index[dk] = len(unique_encs)
+                        unique_encs.append(enc_m)
+                        unique_groups.append([idx_m])
+
+                    if unique_encs:
+                        batch = _collate_for_encoder(self.encoder, unique_encs, self.device)
+                        with torch.inference_mode():
+                            fwd_pv = getattr(self.model, 'forward_probs_and_value', None)
+                            if fwd_pv is not None:
+                                probs_t, values_t = fwd_pv(batch)
+                            else:
+                                dist, values_t = self.model(batch)
+                                probs_t = dist.probs
+                            u_probs_np = probs_t.detach().cpu().numpy()
+                            u_vals = values_t.detach().cpu().tolist()
+                        for u_i, grp in enumerate(unique_groups):
+                            p_vec = u_probs_np[u_i]
+                            v_val = float(u_vals[u_i])
+                            for dst_i in grp:
+                                k_len = len(need_model[dst_i][2].mask)
+                                probs_rows[dst_i] = p_vec[:k_len]
+                                vals[dst_i] = v_val
+
+                    probs_np = probs_rows
                     for row_i, ((bm, seat, enc_sim), val_f) in enumerate(zip(need_model, vals)):
                         pkt = bm['packet']
                         d_kind = (pkt.get('decision') or {}).get('kind')
@@ -4466,7 +4574,7 @@ class GumbelISSearcher:
                                 # Spawn sibling clones BEFORE mutating parent `bm` via Child 0!
                                 for c_next in deep_cands[1:]:
                                     c_int = int(c_next)
-                                    child_sessions = copy.deepcopy(bm['sessions'])
+                                    child_sessions = _fast_clone_sessions_pair(bm['sessions'])
                                     ctrl2, tok2, sel2, tr2 = child_sessions[seat].begin_step(
                                         pkt, c_int, {}, float(val_f), capture_trace=False
                                     )
@@ -4648,7 +4756,7 @@ class GumbelISSearcher:
                                 )
                                 for c_tok, c_sem in c_entries[1:]:
                                     c_int = int(c_tok)
-                                    child_sessions = copy.deepcopy(bm['sessions'])
+                                    child_sessions = _fast_clone_sessions_pair(bm['sessions'])
                                     ctrl2, tok2, sel2, tr2 = child_sessions[seat].begin_step(
                                         pkt, c_int, {}, float(val_f), capture_trace=False
                                     )
@@ -4935,19 +5043,44 @@ class GumbelISSearcher:
                 need_leaf_eval.append((bm, enc, sign))
 
             if need_leaf_eval:
-                batch = _collate_for_encoder(self.encoder, [row[1] for row in need_leaf_eval], self.device)
-                with torch.no_grad():
+                leaf_encs = [row[1] for row in need_leaf_eval]
+                unique_leaf_encs = []
+                unique_leaf_groups = []
+                if is_v9 and len(leaf_encs) > 1:
+                    from training.v2.fast_infer_v2 import encoded_v9_dedup_key
+                    leaf_dedup = {}
+                    for li, l_enc in enumerate(leaf_encs):
+                        dk = encoded_v9_dedup_key(l_enc)
+                        ui = leaf_dedup.get(dk)
+                        if ui is not None:
+                            unique_leaf_groups[ui].append(li)
+                        else:
+                            leaf_dedup[dk] = len(unique_leaf_encs)
+                            unique_leaf_encs.append(l_enc)
+                            unique_leaf_groups.append([li])
+                else:
+                    unique_leaf_encs = leaf_encs
+                    unique_leaf_groups = [[li] for li in range(len(leaf_encs))]
+
+                batch = _collate_for_encoder(self.encoder, unique_leaf_encs, self.device)
+                with torch.inference_mode():
                     w_online = float(getattr(cfg, 'blend_online_critic_weight', 0.0) or 0.0)
+                    fwd_vo = getattr(self.model, 'forward_value_only', None)
                     if self.value_eval_fn is not None:
                         v_ext = self.value_eval_fn(batch)
                         if w_online > 0.0:
-                            _, v_on = self.model(batch)
-                            leaf_values = (1.0 - w_online) * v_ext + w_online * v_on
+                            v_on = fwd_vo(batch) if fwd_vo is not None else self.model(batch)[1]
+                            u_leaf_values = (1.0 - w_online) * v_ext + w_online * v_on
                         else:
-                            leaf_values = v_ext
+                            u_leaf_values = v_ext
                     else:
-                        _, leaf_values = self.model(batch)
-                    leaf_vals = leaf_values.detach().cpu().tolist()
+                        u_leaf_values = fwd_vo(batch) if fwd_vo is not None else self.model(batch)[1]
+                    u_leaf_vals = u_leaf_values.detach().cpu().tolist()
+                leaf_vals = [0.0] * len(need_leaf_eval)
+                for ui, grp in enumerate(unique_leaf_groups):
+                    vv = float(u_leaf_vals[ui])
+                    for li in grp:
+                        leaf_vals[li] = vv
                 for (bm, _, sign), v in zip(need_leaf_eval, leaf_vals):
                     pen = min(0.85, cfg.cancel_penalty * bm['learner_cancels']) if bm['learner_cancels'] > 0 else 0.0
                     if bm.get('empty_root_search') and cfg.empty_search_penalty > 0.0:
