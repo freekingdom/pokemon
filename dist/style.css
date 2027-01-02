@@ -57,16 +57,16 @@
  .stats button{font-size:12px;padding:2px 7px}
  .table{flex:1 1 auto;min-height:0;justify-content:space-evenly;gap:4px;padding:6px 16px;border-radius:16px;border-color:#a8ecc638;background:radial-gradient(ellipse at 50% 50%,#2f565652 0%,#1a313e88 55%,#12232ecc 100%);box-shadow:inset 0 1px 0 #ffffff14,0 10px 30px #00000038}
  .table:before{width:440px;height:440px;border-color:#a8ecc618;box-shadow:0 0 0 75px #a8ecc606}
- .bench{grid-template-columns:repeat(5,minmax(0,112px));justify-content:center;min-height:clamp(72px,10.5dvh,116px);gap:11px}
- .bench.expanded{grid-template-columns:repeat(8,minmax(0,88px));justify-content:center;gap:6px;row-gap:4px}
- .slot{min-height:clamp(72px,10.5dvh,116px);width:100%;border-radius:10px;border-color:#a8ecc624;background:#0d1e2955;font-size:11px;letter-spacing:1px}
- .bench .card{width:clamp(56px,7.8dvh,84px);height:clamp(72px,10.5dvh,116px);margin:0 auto;padding:4px}
- .bench .card.scan{width:clamp(56px,7.8dvh,84px);height:clamp(72px,10.5dvh,116px)}
- .bench .card-art{height:clamp(28px,4.5dvh,50px)}
- .active-line{min-height:clamp(98px,14.6dvh,154px);gap:18px;padding:0}
- .active-unit,.slot.active-slot{width:clamp(76px,11dvh,116px)}
- .slot.active-slot{height:clamp(96px,14.4dvh,152px);border-radius:11px;border-color:#a8ecc638;background:#0f253066}
- .active-unit .card{width:clamp(76px,11dvh,116px);height:clamp(96px,14.4dvh,152px)}
+ .bench{grid-template-columns:repeat(5,minmax(0,116px));justify-content:center;min-height:clamp(78px,11.6dvh,122px);gap:12px}
+ .bench.expanded{grid-template-columns:repeat(8,minmax(0,90px));justify-content:center;gap:6px;row-gap:4px}
+ .slot{min-height:clamp(78px,11.6dvh,122px);width:100%;border-radius:10px;border-color:#a8ecc624;background:#0d1e2955;font-size:11px;letter-spacing:1px}
+ .bench .card{width:clamp(60px,8.5dvh,88px);height:clamp(78px,11.6dvh,122px);margin:0 auto;padding:4px}
+ .bench .card.scan{width:clamp(60px,8.5dvh,88px);height:clamp(78px,11.6dvh,122px)}
+ .bench .card-art{height:clamp(30px,4.8dvh,52px)}
+ .active-line{min-height:clamp(106px,15.8dvh,162px);gap:18px;padding:0}
+ .active-unit,.slot.active-slot{width:clamp(80px,11.8dvh,120px)}
+ .slot.active-slot{height:clamp(104px,15.6dvh,160px);border-radius:11px;border-color:#a8ecc638;background:#0f253066}
+ .active-unit .card{width:clamp(80px,11.8dvh,120px);height:clamp(104px,15.6dvh,160px)}
  .active-unit .card.scan .scan-image{filter:drop-shadow(0 6px 12px #00000080)}
  .field-note{width:190px;padding:7px 11px;border-radius:11px;border:1px solid #ffffff12;background:#0c1a2466;font-size:12px;line-height:1.5}
  .field-note:first-child{text-align:right}
@@ -78,9 +78,9 @@
  .hand-header{margin-bottom:3px;font-size:12.5px}
  .hand-header strong{font-size:13.5px;color:#e6f4f0}
  .hand-header button{padding:3px 9px;font-size:12px}
- .hand{gap:9px;padding:2px 4px 4px;min-height:clamp(104px,15dvh,150px);justify-content:safe center}
- .hand .card{width:clamp(74px,10.7dvh,108px);height:clamp(100px,14.6dvh,146px);padding:4px}
- .hand .card-art{height:clamp(46px,6.8dvh,74px)}
+ .hand{gap:9px;padding:2px 4px 4px;min-height:clamp(112px,16.4dvh,158px);justify-content:safe center}
+ .hand .card{width:clamp(80px,11.6dvh,112px);height:clamp(108px,15.8dvh,154px);padding:4px}
+ .hand .card-art{height:clamp(50px,7.2dvh,78px)}
  .dialog{max-width:min(960px,92vw);padding:18px 22px}
  .dialog h2{font-size:20px;margin-bottom:6px}
  .dialog .dialog-desc{font-size:13px;line-height:1.55;margin-bottom:12px}
