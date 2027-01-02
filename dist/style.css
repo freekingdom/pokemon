@@ -13,3 +13,67 @@
 @media(max-width:680px){.ai-model-card{padding:18px;gap:12px;flex-wrap:wrap}.ai-emblem{width:48px;height:48px;border-radius:13px}.ai-model-card>div:nth-child(2){flex:1;min-width:160px}.ai-model-card>button{margin-left:60px}.ai-deck-seats .room-seat{padding:22px}.ai-deck-seats .room-seat h2{font-size:23px}.ai-deck-seats select{font-size:16px}.ai-page .start-box .primary{margin-top:14px}}
 
 .room-status.ai-paused{flex-wrap:wrap}.ai-loop-notice{flex-basis:100%;display:flex;align-items:center;gap:20px;padding:18px 20px;border:1px solid #ffb27a66;border-radius:12px;background:#ffb27a0b}.ai-loop-notice strong{display:block;color:#ffc79e;font-size:16px}.ai-loop-notice p{margin:6px 0 0;color:var(--muted);font-size:14px;line-height:1.7}.ai-loop-notice button{flex-shrink:0;white-space:nowrap}@media(max-width:680px){.ai-loop-notice{align-items:stretch;flex-direction:column;gap:12px}.ai-loop-notice button{align-self:flex-start}}
+
+/* Desktop compact one-screen battle layout: keep opponent bench, active zone, own bench, and full hand visible together without vertical scrolling */
+@media(min-width:901px){
+ header.battle-header{height:52px;padding:0 20px}
+ header.battle-header .brand strong{font-size:18px}
+ header.battle-header .brand small{display:none}
+ header.battle-header .ball{width:26px;height:26px}
+ header.battle-header .ball:after{width:7px;height:7px;left:6px;top:6px}
+ body .room-status{padding:6px 20px;font-size:13px}
+ .game-shell{min-height:calc(100dvh - 52px);align-items:start}
+ .side{padding:12px 14px;position:sticky;top:0;max-height:100dvh;overflow-y:auto}
+ .side h2{font-size:13px;margin-bottom:10px}
+ .turn-info{padding:10px 12px;margin-bottom:10px}
+ .turn-info .turn-number{font-size:24px}
+ .turn-info p{font-size:13px;margin-top:3px}
+ .rule-flags{gap:6px;font-size:13px;margin:12px 0}
+ .side button{padding:7px 12px;margin-bottom:6px;font-size:13px}
+ .side .divider{margin:10px 0}
+ .tips{font-size:12px;line-height:1.6}
+ .inspector{padding:12px 14px;position:sticky;top:0;max-height:100dvh;overflow-y:auto}
+ .inspector h2{margin-bottom:10px}
+ .inspect-placeholder{padding:10px 4px;font-size:13px;line-height:1.6}
+ .inspect-placeholder .ball{margin:10px auto}
+ .inspect-card{margin-bottom:10px}
+ .inspect-card .card{width:142px;height:186px}
+ .inspector .inspect-card .card.scan{width:142px;height:199px}
+ .inspect-card .card-art{height:102px}
+ .inspect-title{font-size:18px}
+ .inspect-sub{margin-bottom:10px}
+ .log-preview{margin-top:12px;padding-top:10px}
+ .board-main{padding:8px 16px 6px}
+ .status-banner{padding:5px 12px;margin-bottom:4px;font-size:13px;line-height:1.45}
+ .playerbar{padding:3px 2px;font-size:13px}
+ .playerbar strong{font-size:14px}
+ .stats button{font-size:12px;padding:3px 7px}
+ .table{gap:5px;padding:7px 14px;border-radius:13px}
+ .bench{min-height:clamp(70px,10.2dvh,106px);gap:6px}
+ .bench.expanded{grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;row-gap:5px}
+ .slot{min-height:clamp(70px,10.2dvh,106px);font-size:11px}
+ .bench .card{height:clamp(70px,10.2dvh,106px);padding:4px}
+ .bench .card-art{height:clamp(28px,4.5dvh,46px)}
+ .active-line{min-height:clamp(102px,14.6dvh,148px);gap:14px}
+ .active-unit,.slot.active-slot{width:clamp(84px,11.2dvh,126px)}
+ .slot.active-slot{height:clamp(100px,14.4dvh,146px)}
+ .active-unit .card{width:clamp(84px,11.2dvh,126px);height:clamp(100px,14.4dvh,146px)}
+ .field-note{width:118px;font-size:12px;line-height:1.5}
+ .field-note b{font-size:13px}
+ .battle-divider{height:22px;margin:-1px 0}
+ .stadium-btn{font-size:11px;padding:3px 10px}
+ .hand-area{padding:6px 0 4px}
+ .hand-header{margin-bottom:4px;font-size:13px}
+ .hand-header strong{font-size:14px}
+ .hand{gap:7px;padding:2px 2px 6px;min-height:clamp(112px,16dvh,150px)}
+ .hand .card{width:clamp(78px,11dvh,104px);height:clamp(108px,15.2dvh,144px);padding:5px}
+ .hand .card-art{height:clamp(48px,7.2dvh,74px)}
+ .dialog{max-width:min(960px,92vw);padding:18px 22px}
+ .dialog h2{font-size:20px;margin-bottom:6px}
+ .dialog .dialog-desc{font-size:13px;line-height:1.55;margin-bottom:12px}
+ .choice-grid{gap:8px;max-height:60dvh;padding:4px 2px}
+ .choice-grid .card{width:94px;height:132px;padding:5px}
+ .choice-grid .card-art{height:64px}
+ .choice-label{font-size:12px;max-width:96px;margin-top:4px}
+ .dialog-footer{margin-top:14px;padding-top:12px;bottom:-18px}
+}
