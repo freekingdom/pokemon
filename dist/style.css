@@ -77,3 +77,40 @@
  .choice-label{font-size:12px;max-width:96px;margin-top:4px}
  .dialog-footer{margin-top:14px;padding-top:12px;bottom:-18px}
 }
+
+/* Compact right-panel inspector hero & 1-click top-priority attack buttons */
+.inspect-head-btns{display:flex;align-items:center;gap:4px}
+.inspect-head-btns button{padding:4px 8px;font-size:12px}
+.inspect-hero{display:flex;align-items:flex-start;gap:10px;margin:8px 0 10px}
+.inspect-hero .inspect-card{margin:0;flex-shrink:0;cursor:pointer}
+.inspector .inspect-hero .inspect-card .card{width:76px;height:106px}
+.inspector .inspect-hero .inspect-card .card.scan{width:76px;height:106px}
+.inspector .inspect-hero .inspect-card .card-art{height:52px}
+.inspector .inspect-hero .inspect-card .card-name{font-size:11px}
+.inspect-hero-info{flex:1;min-width:0}
+.inspect-hero-info .inspect-title{font-size:16px;margin:0 0 2px;line-height:1.3}
+.inspect-hero-info .inspect-sub{font-size:11px;margin:0 0 5px}
+.inspect-hero-info .inspect-meta{margin:4px 0 6px;gap:8px;font-size:11px;flex-wrap:wrap}
+.inspect-hero-info .attached-energy{margin:4px 0 0;padding:6px 8px;font-size:12px;line-height:1.45}
+.inspect-hero-info .attached-energy span{font-size:11px;margin-top:2px}
+.inspect-hero-info .attached-energy-list{margin-top:4px;gap:4px}
+.inspect-hero-info .attached-energy .energy-chip{padding:2px 6px;font-size:11px}
+.inspect-actions{margin-bottom:8px}
+.inspect-actions button{margin:0 0 6px;padding:8px 12px;font-size:14px}
+.inspect-actions .rule-result{margin-top:0;padding:6px 8px;font-size:12px}
+.attack-row{padding:8px 10px;margin-bottom:8px;background:#ffffff04}
+.attack-row.attack-ready{border-color:#ff945c66;background:#ff945c0c}
+.attack-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.attack-head .attack-name{display:flex;align-items:baseline;gap:6px;font-size:14px;font-weight:700;min-width:0}
+.attack-head .attack-name strong{color:var(--orange);font-size:15px}
+.attack-head .attack-cost{margin:0;flex-shrink:0}
+.attack-row .attack-btn{margin-top:0;padding:8px 10px;font-size:13px;font-weight:700}
+.attack-row .attack-rule{margin-top:6px;padding:5px 8px;font-size:11px;line-height:1.45}
+.attack-row p{font-size:12px;line-height:1.55;margin:6px 0 0}
+.damage-fold{margin-top:6px;border:1px solid #a8ecc630;border-radius:8px;background:#a8ecc608;padding:5px 8px}
+.damage-fold summary{display:flex;align-items:center;justify-content:space-between;gap:6px;cursor:pointer;list-style:none;font-size:12px;color:#cde7dc}
+.damage-fold summary::-webkit-details-marker{display:none}
+.damage-fold summary b{color:var(--orange);font-size:13px}
+.damage-fold summary small{color:var(--mint);flex-shrink:0;font-size:11px}
+.damage-fold .damage-preview{margin-top:8px;padding:8px;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent}
+.damage-fold .damage-target-title>strong{font-size:22px}
