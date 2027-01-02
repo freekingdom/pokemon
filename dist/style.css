@@ -43,31 +43,37 @@
  .inspect-title{font-size:18px}
  .inspect-sub{margin-bottom:10px}
  .log-preview{margin-top:12px;padding-top:10px}
- .board-main{padding:8px 16px 6px}
+ .board-main{padding:8px 18px 6px;display:flex;flex-direction:column;align-items:center}
+ .board-main>*{width:100%;max-width:920px}
  .status-banner{padding:5px 12px;margin-bottom:4px;font-size:13px;line-height:1.45}
- .playerbar{padding:3px 2px;font-size:13px}
+ .playerbar{padding:3px 4px;font-size:13px}
  .playerbar strong{font-size:14px}
- .stats button{font-size:12px;padding:3px 7px}
- .table{gap:5px;padding:7px 14px;border-radius:13px}
- .bench{min-height:clamp(70px,10.2dvh,106px);gap:6px}
- .bench.expanded{grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;row-gap:5px}
- .slot{min-height:clamp(70px,10.2dvh,106px);font-size:11px}
- .bench .card{height:clamp(70px,10.2dvh,106px);padding:4px}
- .bench .card-art{height:clamp(28px,4.5dvh,46px)}
- .active-line{min-height:clamp(102px,14.6dvh,148px);gap:14px}
- .active-unit,.slot.active-slot{width:clamp(84px,11.2dvh,126px)}
- .slot.active-slot{height:clamp(100px,14.4dvh,146px)}
- .active-unit .card{width:clamp(84px,11.2dvh,126px);height:clamp(100px,14.4dvh,146px)}
- .field-note{width:118px;font-size:12px;line-height:1.5}
- .field-note b{font-size:13px}
- .battle-divider{height:22px;margin:-1px 0}
- .stadium-btn{font-size:11px;padding:3px 10px}
- .hand-area{padding:6px 0 4px}
- .hand-header{margin-bottom:4px;font-size:13px}
- .hand-header strong{font-size:14px}
- .hand{gap:7px;padding:2px 2px 6px;min-height:clamp(112px,16dvh,150px)}
- .hand .card{width:clamp(78px,11dvh,104px);height:clamp(108px,15.2dvh,144px);padding:5px}
- .hand .card-art{height:clamp(48px,7.2dvh,74px)}
+ .stats button{font-size:12px;padding:3px 8px}
+ .table{gap:6px;padding:9px 18px;border-radius:16px;border-color:#a8ecc638;background:radial-gradient(ellipse at 50% 50%,#2f565652 0%,#1a313e88 55%,#12232ecc 100%);box-shadow:inset 0 1px 0 #ffffff14,0 10px 30px #00000038}
+ .table:before{width:460px;height:460px;border-color:#a8ecc618;box-shadow:0 0 0 80px #a8ecc606}
+ .bench{grid-template-columns:repeat(5,minmax(0,116px));justify-content:center;min-height:clamp(86px,12.2dvh,120px);gap:12px}
+ .bench.expanded{grid-template-columns:repeat(8,minmax(0,92px));justify-content:center;gap:7px;row-gap:6px}
+ .slot{min-height:clamp(86px,12.2dvh,120px);width:100%;border-radius:10px;border-color:#a8ecc624;background:#0d1e2955;font-size:11px;letter-spacing:1px}
+ .bench .card{width:clamp(66px,9.1dvh,88px);height:clamp(86px,12.2dvh,120px);margin:0 auto;padding:4px}
+ .bench .card.scan{width:clamp(66px,9.1dvh,88px);height:clamp(86px,12.2dvh,120px)}
+ .bench .card-art{height:clamp(34px,5.2dvh,54px)}
+ .active-line{min-height:clamp(116px,16.5dvh,162px);gap:18px;padding:2px 0}
+ .active-unit,.slot.active-slot{width:clamp(88px,12.4dvh,122px)}
+ .slot.active-slot{height:clamp(114px,16.2dvh,160px);border-radius:11px;border-color:#a8ecc638;background:#0f253066}
+ .active-unit .card{width:clamp(88px,12.4dvh,122px);height:clamp(114px,16.2dvh,160px)}
+ .active-unit .card.scan .scan-image{filter:drop-shadow(0 6px 12px #00000080)}
+ .field-note{width:190px;padding:8px 12px;border-radius:11px;border:1px solid #ffffff12;background:#0c1a2466;font-size:12px;line-height:1.55}
+ .field-note:first-child{text-align:right}
+ .field-note b{font-size:14px;display:inline-block;margin-bottom:2px}
+ .battle-divider{height:22px;margin:0}
+ .battle-divider:before,.battle-divider:after{background:linear-gradient(90deg,transparent,#a8ecc630,transparent)}
+ .stadium-btn{font-size:12px;padding:3px 14px;border-radius:999px;border-color:#a8ecc644;background:#163834}
+ .hand-area{margin-top:6px;padding:6px 14px 6px;border-radius:14px;border:1px solid #ffffff14;background:linear-gradient(180deg,#13232f99,#0d1923cc)}
+ .hand-header{margin-bottom:5px;font-size:13px}
+ .hand-header strong{font-size:14px;color:#e6f4f0}
+ .hand{gap:10px;padding:3px 4px 5px;min-height:clamp(120px,16.8dvh,162px);justify-content:safe center}
+ .hand .card{width:clamp(84px,11.9dvh,114px);height:clamp(116px,16.4dvh,158px);padding:5px}
+ .hand .card-art{height:clamp(54px,7.8dvh,82px)}
  .dialog{max-width:min(960px,92vw);padding:18px 22px}
  .dialog h2{font-size:20px;margin-bottom:6px}
  .dialog .dialog-desc{font-size:13px;line-height:1.55;margin-bottom:12px}
@@ -76,6 +82,9 @@
  .choice-grid .card-art{height:64px}
  .choice-label{font-size:12px;max-width:96px;margin-top:4px}
  .dialog-footer{margin-top:14px;padding-top:12px;bottom:-18px}
+}
+@media(min-width:1360px){
+ .game-shell{grid-template-columns:224px minmax(0,1fr) 332px}
 }
 
 /* Compact right-panel inspector hero & 1-click top-priority attack buttons */
