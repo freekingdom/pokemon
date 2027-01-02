@@ -21,8 +21,12 @@ from collections import Counter
 from dataclasses import dataclass
 import json
 import math
+import os
 from pathlib import Path
 import random
+import subprocess
+import sys
+import tempfile
 import time
 
 import numpy as np
@@ -55,6 +59,7 @@ from training.v2.common import (
     load_deck_pool,
     load_v1_teacher,
     make_grad_scaler,
+    parse_deck_weights,
     resolve_amp_dtype,
     resolve_device,
     sample_deck_pair,
@@ -345,9 +350,13 @@ def collect_value_v2_dataset(
     games: int = 2000,
     envs: int = 16,
     deck_spec: str = 'all19',
+    deck_weights: str | dict | None = None,
+    mirror_prob: float = 0.25,
     custom_deck_file: Path | str | None = DEFAULT_CUSTOM_DECK_FILE,
     v1_opponent_path: Path | str | None = DEFAULT_V1_TEACHER,
     v1_mix_ratio: float = 0.25,
+    alt_v2_opponent_path: Path | str | None = None,
+    alt_v2_mix_ratio: float = 0.0,
     explore_ratio: float = 0.40,
     explore_temp: float = 0.55,
     main_temp: float = 0.12,
@@ -357,12 +366,15 @@ def collect_value_v2_dataset(
     val_ratio: float = 0.10,
     device: str = 'auto',
     seed: int = 202603,
+    shard_label: str = '',
+    raw_return: bool = False,
 ) -> dict:
     """Collect 10-dim Prize-Map labeled ValueNet v2 dataset via diverse engine self-play."""
     dev = resolve_device(device)
     amp_dtype = resolve_amp_dtype(dev)
     n_envs = max(1, min(int(envs), int(games)))
     deck_ids, deck_specs = load_deck_pool(deck_spec, custom_deck_file=custom_deck_file)
+    parsed_weights = parse_deck_weights(deck_weights, deck_ids)
     rng_py = random.Random(seed)
     rng_np = np.random.default_rng(seed + 23)
 
@@ -378,6 +390,9 @@ def collect_value_v2_dataset(
         catalog = env.catalog()
         encoder_v9 = EncoderV9(catalog)
         pol_v2, _ = load_v2_policy_checkpoint(Path(policy_checkpoint), encoder_v9, device=dev)
+        alt_v2 = None
+        if alt_v2_opponent_path and Path(alt_v2_opponent_path).exists() and alt_v2_mix_ratio > 0.0:
+            alt_v2, _ = load_v2_policy_checkpoint(Path(alt_v2_opponent_path), encoder_v9, device=dev)
         v1_net, v8_enc = None, None
         if v1_opponent_path and Path(v1_opponent_path).exists() and v1_mix_ratio > 0.0:
             v1_net, v8_enc, _ = load_v1_teacher(v1_opponent_path, catalog, dev)
@@ -392,7 +407,7 @@ def collect_value_v2_dataset(
             ep_id = next_ep_id
             next_ep_id += 1
             started_games += 1
-            d0, d1 = sample_deck_pair(rng_py, deck_ids, mirror_prob=0.25)
+            d0, d1 = sample_deck_pair(rng_py, deck_ids, mirror_prob=mirror_prob, deck_weights=parsed_weights)
             ep_seed = int((seed * 997 + ep_id * 7919 + 41) & 0x7fffffff)
             pkt = env.reset(seed=ep_seed, decks=[deck_specs[d0], deck_specs[d1]], first=rng_py.randrange(2), env_id=slot_i)
             dl0 = pkt['observation']['state']['players'][0].get('deckList')
@@ -401,7 +416,15 @@ def collect_value_v2_dataset(
                 V2Session(encoder_v9, 0, SIM_SESSION_DEFAULTS, own_deck_list=dl0),
                 V2Session(encoder_v9, 1, SIM_SESSION_DEFAULTS, own_deck_list=dl1),
             ]
-            use_v1_seat = rng_py.randrange(2) if (v1_net is not None and rng_py.random() < v1_mix_ratio) else -1
+            use_v1_seat = -1
+            use_alt_v2_seat = -1
+            r_opp = rng_py.random()
+            v1_p = v1_mix_ratio if v1_net is not None else 0.0
+            alt_p = alt_v2_mix_ratio if alt_v2 is not None else 0.0
+            if r_opp < v1_p:
+                use_v1_seat = rng_py.randrange(2)
+            elif r_opp < v1_p + alt_p:
+                use_alt_v2_seat = rng_py.randrange(2)
             temp = explore_temp if rng_py.random() < explore_ratio else main_temp
             slots[slot_i] = {
                 'ep_id': ep_id,
@@ -409,6 +432,7 @@ def collect_value_v2_dataset(
                 'pkt': pkt,
                 'sessions': sessions,
                 'v1_seat': use_v1_seat,
+                'alt_v2_seat': use_alt_v2_seat,
                 'temp': temp,
                 'recorder': EpisodePrizeMapRecorder(),
             }
@@ -420,6 +444,7 @@ def collect_value_v2_dataset(
             step_cmds = []
             pending_meta = {}
             need_v2 = []
+            need_alt_v2 = []
             need_v1 = []
 
             for i, sl in enumerate(slots):
@@ -439,13 +464,16 @@ def collect_value_v2_dataset(
                     completed += 1
                     if completed % max(1, min(100, games // 10 or 1)) == 0 or completed == games:
                         el = time.perf_counter() - t0
-                        print(json.dumps({
+                        prog_msg = {
                             'mode': 'b3_value_collect_progress',
                             'completed': completed,
                             'total': games,
                             'samples': len(samples),
                             'elapsedSeconds': round(el, 1),
-                        }, ensure_ascii=False), flush=True)
+                        }
+                        if shard_label:
+                            prog_msg['shard'] = shard_label
+                        print(json.dumps(prog_msg, ensure_ascii=False), flush=True)
                     _start_slot(i)
                     continue
 
@@ -469,17 +497,21 @@ def collect_value_v2_dataset(
                 if seat == sl['v1_seat'] and v1_net is not None:
                     enc_v8 = v8_enc.encode(pkt, sess.controller, sess.history)
                     need_v1.append((i, seat, pkt, enc_v8))
+                elif seat == sl['alt_v2_seat'] and alt_v2 is not None:
+                    need_alt_v2.append((i, seat, pkt, enc_v9))
                 else:
                     need_v2.append((i, seat, pkt, enc_v9))
 
-            if need_v2:
-                b2 = collate_v9([r[3] for r in need_v2], dev)
+            for pol_obj, rows in ((pol_v2, need_v2), (alt_v2, need_alt_v2)):
+                if not rows or pol_obj is None:
+                    continue
+                b2 = collate_v9([r[3] for r in rows], dev)
                 with torch.no_grad():
                     with amp_autocast(dev, amp_dtype):
-                        dist2, v2 = pol_v2(b2)
+                        dist2, v2 = pol_obj(b2)
                     p2_np = dist2.probs.float().cpu().numpy()
                     v2_l = v2.float().cpu().tolist()
-                for row_i, (slot_i, seat, pkt, enc_v9) in enumerate(need_v2):
+                for row_i, (slot_i, seat, pkt, enc_v9) in enumerate(rows):
                     sl = slots[slot_i]
                     act_i = _sample_action(p2_np[row_i], enc_v9.mask, rng_np, sl['temp'])
                     a_type = None
@@ -535,11 +567,25 @@ def collect_value_v2_dataset(
                         sl['pkt'], _ = sl['sessions'][seat].finish_step(p_before, ctrl, tok, sel, after, tr)
                         sl['sessions'][1 - seat].result(sl['pkt'])
 
+        phase_counts = dict(Counter(s.phase for s in samples))
+        if raw_return:
+            return {
+                'catalog': catalog,
+                'encoderMeta': encoder_v9.metadata,
+                'samples': samples,
+                'stats': {
+                    'games': completed,
+                    'terminated': terminated_cnt,
+                    'truncated': truncated_cnt,
+                    'phaseCounts': phase_counts,
+                    'collectionSeconds': round(time.perf_counter() - t0, 2),
+                    'seed': seed,
+                },
+            }
+
         train_samples, val_samples, split_meta = split_train_val_non_overlapping(
             samples, val_ratio=val_ratio, seed=seed + 777
         )
-
-        phase_counts = dict(Counter(s.phase for s in samples))
         return {
             'catalog': catalog,
             'encoderMeta': encoder_v9.metadata,
@@ -559,6 +605,196 @@ def collect_value_v2_dataset(
                 'seed': seed,
             },
         }
+
+
+def collect_value_v2_dataset_parallel(
+    *,
+    policy_checkpoint: Path | str,
+    games: int = 2000,
+    workers: int = 1,
+    envs_per_worker: int = 12,
+    deck_spec: str = 'all19',
+    deck_weights: str | dict | None = None,
+    mirror_prob: float = 0.25,
+    v1_opponent_path: Path | str | None = DEFAULT_V1_TEACHER,
+    v1_mix_ratio: float = 0.25,
+    alt_v2_opponent_path: Path | str | None = None,
+    alt_v2_mix_ratio: float = 0.0,
+    explore_ratio: float = 0.40,
+    explore_temp: float = 0.55,
+    main_temp: float = 0.12,
+    max_per_phase: int = 8,
+    max_steps: int = 550,
+    max_turns: int = 100,
+    val_ratio: float = 0.10,
+    device: str = 'auto',
+    seed: int = 202603,
+    work_dir: Path | str | None = None,
+) -> dict:
+    """Parallel shard collector for ValueNet v2 (breaks single-core Python GIL encode bottleneck!)."""
+    n_workers = max(1, min(int(workers), int(games)))
+    if n_workers <= 1:
+        return collect_value_v2_dataset(
+            policy_checkpoint=policy_checkpoint,
+            games=games,
+            envs=envs_per_worker,
+            deck_spec=deck_spec,
+            deck_weights=deck_weights,
+            mirror_prob=mirror_prob,
+            v1_opponent_path=v1_opponent_path,
+            v1_mix_ratio=v1_mix_ratio,
+            alt_v2_opponent_path=alt_v2_opponent_path,
+            alt_v2_mix_ratio=alt_v2_mix_ratio,
+            explore_ratio=explore_ratio,
+            explore_temp=explore_temp,
+            main_temp=main_temp,
+            max_per_phase=max_per_phase,
+            max_steps=max_steps,
+            max_turns=max_turns,
+            val_ratio=val_ratio,
+            device=device,
+            seed=seed,
+        )
+
+    t0 = time.perf_counter()
+    tmp_ctx = tempfile.TemporaryDirectory(prefix='value_v2_shards_') if work_dir is None else None
+    shard_dir = Path(tmp_ctx.name) if tmp_ctx is not None else (Path(work_dir) / '_val_shards')
+    shard_dir.mkdir(parents=True, exist_ok=True)
+    procs = []
+    shard_paths = []
+    reused_games = 0
+    used_seeds: set[int] = set()
+    env_vars = dict(os.environ)
+    env_vars.setdefault('OMP_NUM_THREADS', '1')
+    env_vars.setdefault('MKL_NUM_THREADS', '1')
+
+    try:
+        if work_dir is not None:
+            for existing in sorted(shard_dir.glob('vshard_*.pt')):
+                if existing.stat().st_size <= 0:
+                    continue
+                try:
+                    sh_chk = torch.load(existing, map_location='cpu', weights_only=False)
+                    st_chk = sh_chk.get('stats') or {}
+                    g_done = int(st_chk.get('games', 0))
+                    if g_done > 0:
+                        shard_paths.append(existing)
+                        reused_games += g_done
+                        if 'seed' in st_chk:
+                            used_seeds.add(int(st_chk['seed']))
+                except Exception:
+                    continue
+            if reused_games > 0:
+                print(json.dumps({
+                    'mode': 'b3_value_resume_shards',
+                    'reusedShards': [p.name for p in shard_paths],
+                    'reusedGames': reused_games,
+                    'remainingGames': max(0, int(games) - reused_games),
+                }, ensure_ascii=False), flush=True)
+
+        remaining_games = max(0, int(games) - reused_games)
+        if remaining_games > 0:
+            active_workers = max(1, min(n_workers, remaining_games))
+            base_g = remaining_games // active_workers
+            rem_g = remaining_games % active_workers
+            next_seed = (max(used_seeds) + 100_003) if used_seeds else int(seed)
+            name_prefix = 'vshard_r' if reused_games > 0 else 'vshard_'
+            dw_arg = json.dumps(deck_weights, ensure_ascii=False) if isinstance(deck_weights, dict) else (str(deck_weights) if deck_weights else '')
+            for wi in range(active_workers):
+                g_i = base_g + (1 if wi < rem_g else 0)
+                suffix = wi
+                s_path = shard_dir / f'{name_prefix}{suffix}.pt'
+                while s_path.exists() or s_path in shard_paths:
+                    suffix += 1
+                    s_path = shard_dir / f'{name_prefix}{suffix}.pt'
+                while next_seed in used_seeds:
+                    next_seed += 100_003
+                worker_seed = next_seed
+                used_seeds.add(worker_seed)
+                next_seed += 100_003
+                shard_paths.append(s_path)
+                cmd = [
+                    sys.executable, '-m', 'training.v2.value_v2',
+                    '--policy', str(policy_checkpoint),
+                    '--output', str(shard_dir),
+                    '--decks', str(deck_spec),
+                    '--mirror-prob', str(mirror_prob),
+                    '--games', str(g_i),
+                    '--envs', str(envs_per_worker),
+                    '--v1-opponent', str(v1_opponent_path or ''),
+                    '--v1-mix-ratio', str(v1_mix_ratio),
+                    '--alt-v2-opponent', str(alt_v2_opponent_path or ''),
+                    '--alt-v2-mix-ratio', str(alt_v2_mix_ratio),
+                    '--explore-ratio', str(explore_ratio),
+                    '--explore-temp', str(explore_temp),
+                    '--main-temp', str(main_temp),
+                    '--max-per-phase', str(max_per_phase),
+                    '--max-steps', str(max_steps),
+                    '--max-turns', str(max_turns),
+                    '--device', str(device),
+                    '--seed', str(worker_seed),
+                    '--shard-only',
+                    '--shard-label', f'{wi + 1}/{active_workers}',
+                    '--shard-out', str(s_path),
+                ]
+                if dw_arg:
+                    cmd.extend(['--deck-weights', dw_arg])
+                procs.append((wi, subprocess.Popen(cmd, env=env_vars)))
+
+            for wi, p in procs:
+                rc = p.wait()
+                if rc != 0:
+                    for _, op in procs:
+                        if op.poll() is None:
+                            op.terminate()
+                    raise RuntimeError(f'ValueNet v2 shard worker {wi + 1}/{active_workers} failed with exit code {rc}')
+
+        all_samples: list[ValueV2Sample] = []
+        catalog = None
+        encoder_meta = None
+        tot_games = tot_term = tot_trunc = 0
+        for wi, s_path in enumerate(shard_paths):
+            sh = torch.load(s_path, map_location='cpu', weights_only=False)
+            if catalog is None:
+                catalog = sh['catalog']
+                encoder_meta = sh['encoderMeta']
+            ep_offset = wi * 100_000
+            for s in sh['samples']:
+                s.episode_id += ep_offset
+                all_samples.append(s)
+            st = sh['stats']
+            tot_games += int(st['games'])
+            tot_term += int(st['terminated'])
+            tot_trunc += int(st['truncated'])
+
+        tr_samples, va_samples, split_meta = split_train_val_non_overlapping(
+            all_samples, val_ratio=val_ratio, seed=seed + 777
+        )
+        phase_counts = dict(Counter(s.phase for s in all_samples))
+        return {
+            'catalog': catalog,
+            'encoderMeta': encoder_meta,
+            'auxTargetNames': list(AUX_V2_TARGET_NAMES),
+            'train': tr_samples,
+            'val': va_samples,
+            'stats': {
+                'games': tot_games,
+                'terminated': tot_term,
+                'truncated': tot_trunc,
+                'trainSamples': len(tr_samples),
+                'valSamples': len(va_samples),
+                **split_meta,
+                'phaseCounts': phase_counts,
+                'decksCovered': len({s.deck_id for s in all_samples}),
+                'workers': n_workers,
+                'envsPerWorker': int(envs_per_worker),
+                'collectionSeconds': round(time.perf_counter() - t0, 2),
+                'seed': seed,
+            },
+        }
+    finally:
+        if tmp_ctx is not None:
+            tmp_ctx.cleanup()
 
 
 def _evaluate_value_v2(model, samples: list[ValueV2Sample], batch_size: int, device: str, amp_dtype, aux_coef: float) -> dict:
@@ -611,6 +847,7 @@ def train_value_v2(
     label_smoothing: float = 0.03,
     aux_coef: float = 0.35,
     max_grad_norm: float = 1.0,
+    early_stop_patience: int = 0,
     device: str = 'auto',
     seed: int = 202603,
 ) -> dict:
@@ -644,6 +881,7 @@ def train_value_v2(
     best_val = None
     epoch0_val = None
     promoted = False
+    no_improve_epochs = 0
     history = []
 
     if init_checkpoint:
@@ -708,11 +946,13 @@ def train_value_v2(
 
         val_res = _evaluate_value_v2(model, val_samples, batch_size, dev, amp_dtype, aux_coef)
         ov = val_res['overall']
+        mid_v = (val_res.get('byPhase') or {}).get('mid') or {}
         row = {
             'epoch': ep,
             'train_win_loss': round(tr_win_sum / max(1, tr_n), 5),
             'train_aux_loss': round(tr_aux_sum / max(1, tr_n), 5),
             'val': ov,
+            'val_mid': mid_v,
             'lr': round(cur_lr, 7),
             'seconds': round(time.perf_counter() - t_ep, 1),
         }
@@ -727,10 +967,16 @@ def train_value_v2(
             best_bce = ov['bce']
             best_val = val_res
             promoted = True
+            no_improve_epochs = 0
             save_v2_value_checkpoint(
                 out / 'best.pt', model, encoder_v9, tier=tier,
                 meta={'stage': 'b3_value_refine' if init_checkpoint else 'b3_value', 'epoch': ep, 'val': val_res, 'promoted': True},
             )
+        else:
+            no_improve_epochs += 1
+            if early_stop_patience > 0 and no_improve_epochs >= int(early_stop_patience):
+                print(json.dumps({'mode': 'b3_value_early_stop', 'epoch': ep, 'bestBce': best_bce}, ensure_ascii=False), flush=True)
+                break
 
     summary = {
         'mode': 'b3_value_done',
@@ -816,40 +1062,122 @@ def main():
     ap.add_argument('--output', type=str, required=True)
     ap.add_argument('--tier', type=str, default=DEFAULT_TIER)
     ap.add_argument('--v1-opponent', type=str, default=str(DEFAULT_V1_TEACHER))
+    ap.add_argument('--v1-mix-ratio', type=float, default=0.25)
+    ap.add_argument('--alt-v2-opponent', type=str, default='', help='Optional secondary v2 opponent checkpoint (e.g. B2 best.pt) for skill diversity')
+    ap.add_argument('--alt-v2-mix-ratio', type=float, default=0.0)
     ap.add_argument('--decks', type=str, default='all19')
+    ap.add_argument('--deck-weights', type=str, default='', help='Optional deck sampling weights (e.g. preset-gholdengo=2.0,preset-froslass=2.0)')
+    ap.add_argument('--mirror-prob', type=float, default=0.25)
     ap.add_argument('--games', type=int, default=2000)
+    ap.add_argument('--workers', type=int, default=1)
     ap.add_argument('--envs', type=int, default=16)
+    ap.add_argument('--explore-ratio', type=float, default=0.40)
+    ap.add_argument('--explore-temp', type=float, default=0.55)
+    ap.add_argument('--main-temp', type=float, default=0.12)
+    ap.add_argument('--max-per-phase', type=int, default=8)
+    ap.add_argument('--max-steps', type=int, default=550)
+    ap.add_argument('--max-turns', type=int, default=100)
     ap.add_argument('--epochs', type=int, default=12)
     ap.add_argument('--batch-size', type=int, default=256)
     ap.add_argument('--lr', type=float, default=3e-4)
     ap.add_argument('--lr-end', type=float, default=3e-5)
+    ap.add_argument('--weight-decay', type=float, default=1e-3)
+    ap.add_argument('--dropout', type=float, default=0.15)
+    ap.add_argument('--label-smoothing', type=float, default=0.03)
+    ap.add_argument('--early-stop-patience', type=int, default=0)
     ap.add_argument('--aux-coef', type=float, default=0.35)
     ap.add_argument('--dataset-cache', type=str, default='')
+    ap.add_argument('--force-collect', action='store_true', help='Ignore existing --dataset-cache and collect fresh data')
+    ap.add_argument('--collect-only', action='store_true', help='Only collect & save --dataset-cache, skip training')
     ap.add_argument('--extra-dataset', type=str, default='', help='Optional extra ValueV2 dataset (e.g. b4-exit/value_dataset.pt) to mix in for refinement')
     ap.add_argument('--extra-weight', type=float, default=2.0, help='Sample weight multiplier for --extra-dataset training samples')
     ap.add_argument('--init-checkpoint', type=str, default='')
     ap.add_argument('--device', type=str, default='auto')
     ap.add_argument('--seed', type=int, default=202603)
+    ap.add_argument('--shard-only', action='store_true')
+    ap.add_argument('--shard-label', type=str, default='')
+    ap.add_argument('--shard-out', type=str, default='')
     args = ap.parse_args()
 
-    cache_p = Path(args.dataset_cache) if args.dataset_cache else None
-    if cache_p and cache_p.exists():
-        dataset = torch.load(cache_p, map_location='cpu', weights_only=False)
-    else:
-        if not args.policy:
-            raise SystemExit('ERROR: --policy is required when --dataset-cache does not exist')
-        dataset = collect_value_v2_dataset(
+    if args.shard_only:
+        sh = collect_value_v2_dataset(
             policy_checkpoint=args.policy,
             games=args.games,
             envs=args.envs,
             deck_spec=args.decks,
+            deck_weights=(args.deck_weights or None),
+            mirror_prob=args.mirror_prob,
             v1_opponent_path=(args.v1_opponent or None),
+            v1_mix_ratio=args.v1_mix_ratio,
+            alt_v2_opponent_path=(args.alt_v2_opponent or None),
+            alt_v2_mix_ratio=args.alt_v2_mix_ratio,
+            explore_ratio=args.explore_ratio,
+            explore_temp=args.explore_temp,
+            main_temp=args.main_temp,
+            max_per_phase=args.max_per_phase,
+            max_steps=args.max_steps,
+            max_turns=args.max_turns,
             device=args.device,
             seed=args.seed,
+            shard_label=args.shard_label,
+            raw_return=True,
+        )
+        out_p = Path(args.shard_out)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        tmp_p = out_p.with_suffix('.pt.tmp')
+        torch.save(sh, tmp_p)
+        tmp_p.replace(out_p)
+        return
+
+    cache_p = Path(args.dataset_cache) if args.dataset_cache else None
+    dataset = None
+    if cache_p and cache_p.exists() and not args.force_collect:
+        loaded_ds = torch.load(cache_p, map_location='cpu', weights_only=False)
+        cached_g = int((loaded_ds.get('stats') or {}).get('games', 0))
+        if cached_g >= int(args.games) or not args.policy:
+            dataset = loaded_ds
+            print(json.dumps({'mode': 'b3_value_cache_hit', 'cache': str(cache_p), 'cachedGames': cached_g}, ensure_ascii=False), flush=True)
+        else:
+            print(json.dumps({'mode': 'b3_value_cache_too_small', 'cache': str(cache_p), 'cachedGames': cached_g, 'requestedGames': int(args.games)}, ensure_ascii=False), flush=True)
+
+    if dataset is None:
+        if not args.policy:
+            raise SystemExit('ERROR: --policy is required when --dataset-cache does not exist or is too small')
+        dataset = collect_value_v2_dataset_parallel(
+            policy_checkpoint=args.policy,
+            games=args.games,
+            workers=args.workers,
+            envs_per_worker=args.envs,
+            deck_spec=args.decks,
+            deck_weights=(args.deck_weights or None),
+            mirror_prob=args.mirror_prob,
+            v1_opponent_path=(args.v1_opponent or None),
+            v1_mix_ratio=args.v1_mix_ratio,
+            alt_v2_opponent_path=(args.alt_v2_opponent or None),
+            alt_v2_mix_ratio=args.alt_v2_mix_ratio,
+            explore_ratio=args.explore_ratio,
+            explore_temp=args.explore_temp,
+            main_temp=args.main_temp,
+            max_per_phase=args.max_per_phase,
+            max_steps=args.max_steps,
+            max_turns=args.max_turns,
+            device=args.device,
+            seed=args.seed,
+            work_dir=args.output,
         )
         if cache_p:
             cache_p.parent.mkdir(parents=True, exist_ok=True)
-            torch.save(dataset, cache_p)
+            tmp_cache = cache_p.with_suffix('.pt.tmp')
+            torch.save(dataset, tmp_cache)
+            tmp_cache.replace(cache_p)
+            shard_dir = Path(args.output) / '_val_shards'
+            if shard_dir.exists():
+                for sp in shard_dir.glob('vshard_*.pt'):
+                    sp.unlink(missing_ok=True)
+
+    if args.collect_only:
+        print(json.dumps({'mode': 'b3_value_collect_only_done', 'cache': str(cache_p) if cache_p else '', 'stats': dataset['stats']}, ensure_ascii=False), flush=True)
+        return
 
     if args.extra_dataset:
         extra_p = Path(args.extra_dataset)
@@ -866,7 +1194,11 @@ def main():
         batch_size=args.batch_size,
         lr=args.lr,
         lr_end=args.lr_end,
+        weight_decay=args.weight_decay,
+        dropout=args.dropout,
+        label_smoothing=args.label_smoothing,
         aux_coef=args.aux_coef,
+        early_stop_patience=args.early_stop_patience,
         device=args.device,
         seed=args.seed,
     )

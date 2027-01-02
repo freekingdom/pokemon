@@ -30,5 +30,23 @@ pokemon-data/
 !models/ppo-stage6-all11-u1300-best.pt
 !models/ppo-stage7-latest.pt
 !models/stage9-value-v3.pt
+!models/v2-full-r2/value-selected/best.pt
+!models/v2-full-r3/ppo-v23/selected_best.pt
 *.pth
 /training.zip
+*.tar.gz
+
+# Local video production, PDF documents, and offline scratch artifacts
+output/
+tmp/
+tools/build_ep*_video.py
+*.pdf
+*.mp4
+*.mp3
+*.csv
+*.log
+真实对战数据/
+battles-training-*.jsonl
+models/*._old*
+models/*.pt.json
+models/v2-full-r1/

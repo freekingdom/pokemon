@@ -71,6 +71,24 @@ from training.rl.is_mcts import (
 from training.rl.network import collate
 from training.rl.stage8 import load_checkpoint_network
 from training.stage9_value_net import load_value_network
+from training.v2.architectures_v2 import load_v2_policy_checkpoint, load_v2_value_checkpoint
+from training.v2.encoding_v9 import EncodedV9, EncoderV9, collate_v9
+
+
+def _collate_auto(encoder, items, device: str):
+    if isinstance(encoder, EncoderV9):
+        return collate_v9(items, device)
+    return collate(items, device)
+
+
+def _is_v2_checkpoint(ckpt_path: Path) -> bool:
+    raw = torch.load(ckpt_path, map_location='cpu', weights_only=False)
+    if not isinstance(raw, dict):
+        return False
+    if raw.get('kind') in ('policy_v2', 'value_v2') or raw.get('formatVersion'):
+        return True
+    enc_m = raw.get('encoder') or {}
+    return int(enc_m.get('encoderVersion', 0) or 0) >= 9
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -94,9 +112,10 @@ def _advance_setup(env: PokemonEnv, decks: list[str], seed: int, first: int = 0)
     return pkt
 
 
-def _infer_prior(model, encoded, device: str):
+def _infer_prior(model, encoded, device: str, encoder=None):
     with torch.no_grad():
-        dist, val = model(collate([encoded], device))
+        batch = collate_v9([encoded], device) if isinstance(encoded, EncodedV9) or isinstance(encoder, EncoderV9) else collate([encoded], device)
+        dist, val = model(batch)
         probs = dist.probs[0].detach().cpu().numpy()
         rv = float(val[0].item())
     return probs, rv
@@ -971,12 +990,22 @@ def run_tactical_probes(
     probes = {}
     with PokemonEnv(max_steps=cfg['max_steps'], max_turns=cfg['max_turns']) as env:
         catalog = env.catalog()
-        encoder = Encoder(catalog)
-        model, _ = load_checkpoint_network(checkpoint, encoder, device)
-        model.eval()
-        val_fn, val_kind = None, 'policy_critic'
-        if value_checkpoint is not None and Path(value_checkpoint).exists():
-            val_fn, _, val_kind = load_value_network(value_checkpoint, encoder, device)
+        if _is_v2_checkpoint(checkpoint):
+            encoder = EncoderV9(catalog)
+            model, _ = load_v2_policy_checkpoint(checkpoint, encoder, device=device)
+            model.eval()
+            val_fn, val_kind = None, 'policy_critic_v2'
+            if value_checkpoint is not None and Path(value_checkpoint).exists():
+                val_net, _ = load_v2_value_checkpoint(value_checkpoint, encoder, device=device)
+                val_fn = lambda b: val_net.predict_value(b, beta_normal=0.03, beta_behind=0.18)
+                val_kind = 'standalone_value_v2'
+        else:
+            encoder = Encoder(catalog)
+            model, _ = load_checkpoint_network(checkpoint, encoder, device)
+            model.eval()
+            val_fn, val_kind = None, 'policy_critic'
+            if value_checkpoint is not None and Path(value_checkpoint).exists():
+                val_fn, _, val_kind = load_value_network(value_checkpoint, encoder, device)
 
         searcher = GumbelISSearcher(encoder, model, device, scfg, value_eval_fn=val_fn)
         pkt_eevee = _advance_setup(env, ['preset-eevee-box', 'preset-eevee-box'], seed=940001, first=0)
@@ -1726,7 +1755,7 @@ def run_tactical_probes(
                 p_seat = int(pkt_x.get('player', 0))
                 enc_x = encoder.encode(pkt_x, ChoiceController(pkt_x, allow_concede=False) if (pkt_x.get('decision') or {}).get('kind') == 'choice' else None, None)
                 if val_fn is not None:
-                    v_p = float(val_fn(collate([enc_x], device))[0].item())
+                    v_p = float(val_fn(_collate_auto(encoder, [enc_x], device))[0].item())
                 else:
                     _, v_p = _infer_prior(model, enc_x, device)
                 return v_p if p_seat == 0 else -v_p

@@ -17,9 +17,48 @@ import {Game, RuleError, ActionCancelled, CHOICE_BACK, energyPaymentValid} from 
 import {DECKS} from '../dist/data.js';
 import {visibleBattleState, legalBattleActions} from '../dist/battle-records.js';
 import {numericChoiceValue} from '../server/ai-policy.mjs';
+import {trainingCatalog} from '../training/env.mjs';
 import {trainingFieldFacts} from '../training/features.mjs';
 import {trainingActionFacts, trainingChoiceFacts, trainingResourceFacts} from '../training/decision-facts.mjs';
-import {BeliefTracker, determinizeState, seededRng} from '../training/determinize.mjs';
+import {BeliefTracker, determinizeState} from '../training/determinize.mjs';
+
+export function makeTrackableRng(seed = 1, initialState = null) {
+  let state = (initialState !== null && initialState !== undefined) ? (Number(initialState) >>> 0) : (Number(seed) >>> 0);
+  const fn = () => {
+    state = (state + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  fn.getState = () => state >>> 0;
+  return fn;
+}
+
+class MeasuredSearchGame extends Game {
+  damage(attacker, target, base, bench = false) {
+    const before = Math.max(0, this.maxHP(target) - target.damage);
+    const damage = super.damage(attacker, target, base, bench);
+    if (this.attackResult && this.owner(attacker) !== this.owner(target)) {
+      const after = Math.max(0, this.maxHP(target) - target.damage);
+      this.attackResult.hpLoss += before - after;
+      if (before > 0 && !after) {
+        this.attackResult.knockOuts++;
+        if (!bench) this.attackResult.activeKO = true;
+      }
+    }
+    return damage;
+  }
+  async phantomCounters(choose, total = 6, name = '幻影潜袭') {
+    const opp = this.opp();
+    const before = new Set(opp.bench.filter(m => m.damage < this.maxHP(m)).map(m => m.id));
+    await super.phantomCounters(choose, total, name);
+    if (this.attackResult) {
+      for (const m of opp.bench) {
+        if (before.has(m.id) && m.damage >= this.maxHP(m)) this.attackResult.counterKOs++;
+      }
+    }
+  }
+}
 
 const actionFeature = (g, seat, a) => {
   const c = g.p(seat).hand.find(c => c.id === a.id);
@@ -299,16 +338,41 @@ export class SearchSlot {
     }
   }
 
+  async truncate(reason = 'truncated') {
+    if (this.#game.s.phase !== 'finished' && !this.#truncated) {
+      this.#reason = String(reason || 'truncated');
+      this.#interrupted = !!this.#pending;
+      this.#ending = true;
+      await this.#interrupt();
+      this.#ending = false;
+      this.#truncated = true;
+    }
+    return this.observe();
+  }
+
   // Public coin outcomes are locked only until the observed choice is reached.
   // Game.random commits the action. Preserve that side effect and advance the
   // simulation RNG normally, without using the live game's random state.
-  replayFlips(flips) {
+  // Confusion checks in Game.attack call `this.rng()` directly before any other
+  // attack RNG, so `confusionFlips` locks those initial `game.rng` draws cleanly.
+  replayFlips(flips, confusionFlips = []) {
     if (!Array.isArray(flips) || flips.some(x => typeof x !== 'boolean')) {
       throw new RuleError('Invalid public coin results');
     }
+    if (!Array.isArray(confusionFlips) || confusionFlips.some(x => typeof x !== 'boolean')) {
+      throw new RuleError('Invalid confusion coin results');
+    }
     const game = this.#game;
     const random = game.random;
+    const origRng = game.rng;
     let used = 0;
+    let confUsed = 0;
+    if (confusionFlips.length) {
+      game.rng = function () {
+        const draw = origRng();
+        return confUsed < confusionFlips.length ? (confusionFlips[confUsed++] ? 0.25 : 0.75) : draw;
+      };
+    }
     if (flips.length) {
       game.random = function () {
         const draw = random.call(this);
@@ -317,7 +381,9 @@ export class SearchSlot {
     }
     return () => {
       if (flips.length) delete game.random;
+      if (confusionFlips.length) game.rng = origRng;
       if (used !== flips.length) throw new RuleError('Public coin results did not match choice replay');
+      if (confUsed !== confusionFlips.length) throw new RuleError('Confusion coin results did not match choice replay');
     };
   }
 
@@ -327,7 +393,7 @@ export class SearchSlot {
     }
     const nextSeed = (rngSeed ?? (this.#seed + 104729)) >>> 0;
     const clonedState = structuredClone(this.#game.s);
-    const clonedGame = new Game(clonedState, seededRng(nextSeed));
+    const clonedGame = new MeasuredSearchGame(clonedState, makeTrackableRng(nextSeed));
     clonedGame.deckKnowledge.seats = structuredClone(this.#game.deckKnowledge.seats);
     const copy = new SearchSlot(clonedGame, nextSeed, this.#limits);
     copy.#episode = this.#episode;
@@ -336,6 +402,45 @@ export class SearchSlot {
     copy.#truncated = this.#truncated;
     copy.#reason = this.#reason;
     return copy;
+  }
+
+  exportSnapshot() {
+    if (this.hasPending()) {
+      throw new RuleError('Cannot export SearchSlot mid-choice; export only at clean action boundaries');
+    }
+    return {
+      gameState: structuredClone(this.#game.s),
+      deckKnowledgeSeats: structuredClone(this.#game.deckKnowledge.seats),
+      seed: this.#seed >>> 0,
+      rngState: typeof this.#game.rng?.getState === 'function' ? this.#game.rng.getState() : null,
+      episode: this.#episode,
+      index: this.#index,
+      steps: this.#steps,
+      lastResult: this.#lastResult ? structuredClone(this.#lastResult) : null,
+      context: this.#context ? structuredClone(this.#context) : null,
+    };
+  }
+
+  static fromSnapshot(snapshot, rngSeed = null, limits = {maxSteps: 400, maxTurns: 100}) {
+    if (!snapshot || typeof snapshot !== 'object' || !snapshot.gameState) {
+      throw new RuleError('Invalid SearchSlot snapshot');
+    }
+    const useExplicitSeed = (rngSeed !== null && rngSeed !== undefined);
+    const baseSeed = (useExplicitSeed ? Number(rngSeed) : Number(snapshot.seed ?? 1)) >>> 0;
+    const rng = useExplicitSeed
+      ? makeTrackableRng(baseSeed)
+      : makeTrackableRng(baseSeed, snapshot.rngState);
+    const game = new MeasuredSearchGame(structuredClone(snapshot.gameState), rng);
+    if (snapshot.deckKnowledgeSeats) {
+      game.deckKnowledge.seats = structuredClone(snapshot.deckKnowledgeSeats);
+    }
+    const slot = new SearchSlot(game, baseSeed, limits);
+    slot.#episode = Number.isInteger(snapshot.episode) ? snapshot.episode : 1;
+    slot.#index = Number.isInteger(snapshot.index) ? snapshot.index : 0;
+    slot.#steps = Number.isInteger(snapshot.steps) ? snapshot.steps : 0;
+    slot.#lastResult = snapshot.lastResult ? structuredClone(snapshot.lastResult) : null;
+    slot.#context = snapshot.context ? structuredClone(snapshot.context) : null;
+    return slot;
   }
 
   async promoteAndAdvance(seat, monId, advanceMode = 'none') {
@@ -504,14 +609,101 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       return {archetypes: archetypeCatalog.length, ...defaultLimits};
     }
     if (command === 'belief_create') {
-      const {trackerId, seat, ownDeckList = null} = req;
-      trackers.set(trackerId, new BeliefTracker(seat, ownDeckList));
+      const {trackerId, seat, ownDeckList = null, initialBelief = null} = req;
+      const tracker = new BeliefTracker(seat, ownDeckList);
+      if (initialBelief && typeof initialBelief === 'object') {
+        if (initialBelief.ownPrizeExact && typeof initialBelief.ownPrizeExact === 'object') {
+          tracker.ownPrizeExact = structuredClone(initialBelief.ownPrizeExact);
+        }
+        if (initialBelief.knownOppHand && typeof initialBelief.knownOppHand === 'object') {
+          tracker.knownOppHand = structuredClone(initialBelief.knownOppHand);
+        }
+        if (Array.isArray(initialBelief.revealedOppKeys)) {
+          for (const k of initialBelief.revealedOppKeys) {
+            if (k) tracker.revealedOppKeys.add(String(k));
+          }
+        }
+        if (typeof initialBelief.lastOppRecoveryToHand === 'boolean') {
+          tracker._lastOppRecoveryToHand = initialBelief.lastOppRecoveryToHand;
+        }
+        if (initialBelief.prev && typeof initialBelief.prev === 'object') {
+          const p = structuredClone(initialBelief.prev);
+          p.handIds = new Set(Array.isArray(p.handIds) ? p.handIds : []);
+          tracker._prev = p;
+        }
+        if (Array.isArray(initialBelief.seenLogTail)) {
+          tracker._seenLogTail = initialBelief.seenLogTail.map(String).slice(-24);
+        } else {
+          tracker._needsInitialLogSync = true;
+        }
+      }
+      trackers.set(trackerId, tracker);
       return {trackerId, seat};
+    }
+    if (command === 'reset_slot') {
+      const {slotId, seed = 1, decks = [DECKS[0].id, DECKS[1].id], first = 0} = req;
+      if (!slotId) throw new RuleError('reset_slot requires slotId');
+      if (!Array.isArray(decks) || decks.length !== 2) throw new RuleError('reset_slot requires 2 decks');
+      const resolveDeck = val => {
+        const d = typeof val === 'string'
+          ? (archetypeCatalog.find(x => x.id === val) || DECKS.find(x => x.id === val))
+          : val;
+        if (!d || !d.list) throw new RuleError(`Unknown deck: ${val}`);
+        return structuredClone(d);
+      };
+      const old = slots.get(slotId);
+      if (old) await old.close();
+      const s = Number(seed) >>> 0;
+      const g = new MeasuredSearchGame(null, makeTrackableRng(s));
+      g.newGame(Number(first) ? 1 : 0, decks.map(resolveDeck));
+      const slot = new SearchSlot(g, s, defaultLimits);
+      slots.set(slotId, slot);
+      return {slotId, packet: slot.observe()};
+    }
+    if (command === 'export_slot') {
+      const src = slots.get(req.slotId);
+      if (!src) throw new RuleError(`Unknown slotId: ${req.slotId}`);
+      return {slotId: req.slotId, snapshot: src.exportSnapshot()};
+    }
+    if (command === 'load_slot') {
+      const {slotId, snapshot, rngSeed = null} = req;
+      if (!slotId) throw new RuleError('load_slot requires slotId');
+      const old = slots.get(slotId);
+      if (old) await old.close();
+      const slot = SearchSlot.fromSnapshot(snapshot, rngSeed, defaultLimits);
+      slots.set(slotId, slot);
+      return {slotId, packet: slot.observe()};
+    }
+    if (command === 'belief_export') {
+      const {trackerId} = req;
+      const tracker = trackers.get(trackerId);
+      if (!tracker) throw new RuleError(`Unknown trackerId: ${trackerId}`);
+      let prevExport = null;
+      if (tracker._prev && typeof tracker._prev === 'object') {
+        const {handIds, ...rest} = tracker._prev;
+        prevExport = {...structuredClone(rest), handIds: [...(handIds || [])]};
+      }
+      return {
+        trackerId,
+        ownPrizeExact: structuredClone(tracker.ownPrizeExact),
+        knownOppHand: structuredClone(tracker.knownOppHand),
+        revealedOppKeys: [...tracker.revealedOppKeys].sort(),
+        seenLogTail: [...tracker._seenLogTail],
+        lastOppRecoveryToHand: Boolean(tracker._lastOppRecoveryToHand),
+        prev: prevExport,
+      };
     }
     if (command === 'belief_observe') {
       const {trackerId, packet} = req;
       const tracker = trackers.get(trackerId);
       if (!tracker) throw new RuleError(`Unknown trackerId: ${trackerId}`);
+      if (tracker._needsInitialLogSync) {
+        const logs = packet?.observation?.state?.logs;
+        if (Array.isArray(logs)) {
+          tracker._seenLogTail = logs.map(e => `${e?.turn ?? ''}|${typeof e === 'string' ? e : (e?.text ?? '')}`).slice(-24);
+        }
+        tracker._needsInitialLogSync = false;
+      }
       tracker.observe(packet);
       return {
         trackerId,
@@ -519,6 +711,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         ownPrizeExact: structuredClone(tracker.ownPrizeExact),
         knownOppHand: structuredClone(tracker.knownOppHand),
         revealedOppKeys: [...tracker.revealedOppKeys].sort(),
+        seenLogTail: [...tracker._seenLogTail],
+        lastOppRecoveryToHand: Boolean(tracker._lastOppRecoveryToHand),
       };
     }
     if (command === 'belief_observe_many') {
@@ -526,12 +720,21 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       for (const item of req.items || []) {
         const tracker = trackers.get(item.trackerId);
         if (!tracker) throw new RuleError(`Unknown trackerId: ${item.trackerId}`);
+        if (tracker._needsInitialLogSync) {
+          const logs = item.packet?.observation?.state?.logs;
+          if (Array.isArray(logs)) {
+            tracker._seenLogTail = logs.map(e => `${e?.turn ?? ''}|${typeof e === 'string' ? e : (e?.text ?? '')}`).slice(-24);
+          }
+          tracker._needsInitialLogSync = false;
+        }
         tracker.observe(item.packet);
         out.push({
           trackerId: item.trackerId,
           ownPrizeExact: structuredClone(tracker.ownPrizeExact),
           knownOppHand: structuredClone(tracker.knownOppHand),
           revealedOppKeys: [...tracker.revealedOppKeys].sort(),
+          seenLogTail: [...tracker._seenLogTail],
+          lastOppRecoveryToHand: Boolean(tracker._lastOppRecoveryToHand),
         });
       }
       return out;
@@ -639,7 +842,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
             out.push({slotId: item.toSlotId, error: {message: 'Root action not legal during choice replay'}});
             continue;
           }
-          const finishReplay = copy.replayFlips(item.revealedFlips ?? []);
+          const finishReplay = copy.replayFlips(item.revealedFlips ?? [], item.revealedConfusionFlips ?? []);
           curPkt = await copy.step({decisionId: curPkt.decision.id, actionId: cand.id});
           // 2. Replay prior choice prefix within the same transaction
           let replayOk = true;
@@ -723,6 +926,20 @@ if (import.meta.url === `file://${process.argv[1]}`) {
           return {slotId, error: {message: error.message}};
         }
       }));
+    }
+    if (command === 'catalog') {
+      return trainingCatalog();
+    }
+    if (command === 'final_view') {
+      const src = slots.get(req.slotId);
+      if (!src) throw new RuleError(`Unknown slotId: ${req.slotId}`);
+      return {slotId: req.slotId, packet: src.observe(Number(req.seat))};
+    }
+    if (command === 'truncate_slot') {
+      const src = slots.get(req.slotId);
+      if (!src) throw new RuleError(`Unknown slotId: ${req.slotId}`);
+      const pkt = await src.truncate(req.reason || 'truncated');
+      return {slotId: req.slotId, packet: pkt};
     }
     if (command === 'release_slots') {
       for (const id of req.slotIds || []) {

@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import sys
 import time
+import numpy as np
 import torch
 from .rl.checkpoint import load_checkpoint
 from .rl.choices import ChoiceController
@@ -26,6 +27,7 @@ from .rl.is_mcts import (
     SearchRequest,
     canonical_action_signature,
     deterministic_argmax_probs,
+    make_v24_halving_search_config,
     match_planned_choice_token,
     semantic_choice_selection,
 )
@@ -34,13 +36,98 @@ from .stage9_value_net import load_value_network
 
 MAX_SUBSTEPS = 64
 MAX_ROOMS = 128
+DEFAULT_V22_VALUE_REFINED_CHECKPOINT = Path(__file__).resolve().parents[1] / 'models' / 'v2-full-r2' / 'value-refined' / 'best.pt'
+DEFAULT_V22_VALUE_SELECTED_CHECKPOINT = Path(__file__).resolve().parents[1] / 'models' / 'v2-full-r2' / 'value-selected' / 'best.pt'
+DEFAULT_V2_VALUE_REFINED_CHECKPOINT = Path(__file__).resolve().parents[1] / 'models' / 'v2-full-r1' / 'b4-value-refined' / 'best.pt'
+DEFAULT_V2_VALUE_CHECKPOINT = Path(__file__).resolve().parents[1] / 'models' / 'v2-full-r1' / 'b3-value' / 'best.pt'
 DEFAULT_STAGE9_VALUE_V3_CHECKPOINT = Path(__file__).resolve().parents[1] / 'models' / 'stage9-value-v3.pt'
 DEFAULT_STAGE9_VALUE_V2_CHECKPOINT = Path(__file__).resolve().parents[1] / 'models' / 'stage9-value-v2.pt'
 DEFAULT_STAGE9_VALUE_CHECKPOINT = Path(__file__).resolve().parents[1] / 'models' / 'stage9-value-v1.pt'
+DEFAULT_CUSTOM_DECK_FILE = Path(__file__).resolve().parents[1] / 'training' / 'configs' / 'stage7-decks-phase3.json'
 
 
 class GuardedRootSession(CancelGuard, RootResourceSession):
     pass
+
+
+class GuardedV2Session(GuardedSession):
+    """GuardedSession bound to EncoderV9 + cheat-free PublicMemoryTracker with snapshot/restore."""
+
+    def __init__(self, encoder, seat, config, *, own_deck_list=None):
+        from .v2.common import _SessionMemoryEncoderProxy
+        from .v2.public_memory import PublicMemoryTracker
+
+        self.v9_encoder = encoder
+        self._seat_bound = seat is not None
+        self._init_own_deck_list = dict(own_deck_list) if isinstance(own_deck_list, dict) else None
+        self.memory = PublicMemoryTracker(
+            int(seat) if seat is not None else 0,
+            encoder.catalog,
+            own_deck_list=self._init_own_deck_list,
+        )
+        self._mem_proxy = _SessionMemoryEncoderProxy(encoder, self.memory)
+        super().__init__(self._mem_proxy, config)
+
+    def bind_memory(self, memory, *, seat_bound=True):
+        self.memory = memory
+        self._mem_proxy.memory = memory
+        self._seat_bound = bool(seat_bound)
+
+    def observe_packet(self, packet):
+        if not isinstance(packet, dict):
+            return
+        if not self._seat_bound and packet.get('player') is not None:
+            from .v2.public_memory import PublicMemoryTracker
+
+            seat = int(packet['player'])
+            own_deck = self._init_own_deck_list
+            if own_deck is None:
+                players = ((packet.get('observation') or {}).get('state') or {}).get('players') or []
+                if 0 <= seat < len(players) and isinstance((players[seat] or {}).get('deckList'), dict):
+                    own_deck = {str(k): int(v) for k, v in players[seat]['deckList'].items() if int(v) > 0}
+            self.bind_memory(
+                PublicMemoryTracker(seat, self.v9_encoder.catalog, own_deck_list=own_deck),
+                seat_bound=True,
+            )
+        self.memory.observe(packet)
+
+    def forced_request(self, packet):
+        self.observe_packet(packet)
+        return super().forced_request(packet)
+
+    def prepare(self, packet):
+        self.observe_packet(packet)
+        return super().prepare(packet)
+
+    def finish_step(self, packet, controller, token, selection, after, trace):
+        out = super().finish_step(packet, controller, token, selection, after, trace)
+        self.observe_packet(after)
+        return out
+
+    def result(self, packet):
+        super().result(packet)
+        self.observe_packet(packet)
+
+
+def _is_v2_policy_checkpoint(peek):
+    if not isinstance(peek, dict):
+        return False
+    enc = peek.get('encoder') or {}
+    return bool(peek.get('kind') == 'entity_attention_v2' or int(enc.get('encoderVersion') or 0) >= 9)
+
+
+def _is_v2_value_checkpoint(peek):
+    if not isinstance(peek, dict):
+        return False
+    enc = peek.get('encoder') or {}
+    return bool(peek.get('kind') == 'v2_standalone_value_net' or int(enc.get('encoderVersion') or 0) >= 9)
+
+
+def _peek_checkpoint(path):
+    try:
+        return torch.load(path, map_location='cpu', weights_only=False)
+    except Exception:
+        return None
 
 
 def _checkpoint_label(path):
@@ -62,13 +149,17 @@ def _build_encoder(catalog, raw_encoder_meta):
 
 
 def _snapshot_session(session):
-    return {
+    snap = {
         'history': session.history.snapshot(),
         'behavior': copy.deepcopy(session.behavior),
         'retreat': copy.deepcopy(session.retreat),
         'pending_retreat': copy.deepcopy(session.pending_retreat),
         'before_transactions': copy.deepcopy(session.before_transactions),
     }
+    if hasattr(session, 'memory') and hasattr(session.memory, 'snapshot'):
+        snap['memory'] = session.memory.snapshot()
+        snap['seat_bound'] = bool(getattr(session, '_seat_bound', True))
+    return snap
 
 
 def _restore_session(session, snapshot):
@@ -77,6 +168,8 @@ def _restore_session(session, snapshot):
     session.retreat = copy.deepcopy(snapshot['retreat'])
     session.pending_retreat = copy.deepcopy(snapshot['pending_retreat'])
     session.before_transactions = copy.deepcopy(snapshot['before_transactions'])
+    if 'memory' in snapshot and hasattr(session, 'bind_memory'):
+        session.bind_memory(snapshot['memory'].snapshot(), seat_bound=snapshot.get('seat_bound', True))
     session.controller = None
 
 
@@ -104,6 +197,9 @@ class PPOInferenceService:
         self.node_bin = str(node_bin or os.environ.get('PPO_NODE_BIN') or 'node')
         self.encoder = None
         self.use_root_resources = False
+        self.is_v2 = False
+        self.v2_tier = None
+        self.v2_params = 0
         self.model = None
         self.config = None
         self.progress = {}
@@ -143,44 +239,67 @@ class PPOInferenceService:
             for entry in self.rooms.values():
                 entry.tracker_id = None
                 entry.tx_root = None
-        self._search_env = SearchEnv(max_steps=320, max_turns=80, node=self.node_bin)
-        search_cfg = SearchConfig(
-            worlds=3,
-            top_k=3,
-            turn_horizon=2,
-            max_sim_steps=64,
-            skip_prior_threshold=0.85,
-            always_include_attack_and_end=True,
-            always_include_retreat=False,
-            search_choices=True,
-            choice_scope='board_hand_deck',
-            choice_top_k=3,
-            choice_skip_prior_threshold=0.85,
-            deck_search_choice_top_k=3,
-            deck_search_skip_prior_threshold=0.85,
-            search_depth=3,
-            ply2_top_k=2,
-            ply2_skip_prior_threshold=0.70,
-            ply3_skip_prior_threshold=0.65,
-            ply2_include_attack=True,
-            ply2_on_choices=True,
-            deep_q_scale=1.0,
-            max_deep_splits_per_world=4,
-            search_opponent_turn_promotions=True,
-            q_scale=3.0,
-            jitter_slots=4,
-            posterior_temp=1.0,
-            cancel_penalty=0.15,
-            terminal_progress_tiebreak=0.12,
-            cvar_alpha=0.20,
-            endgame_cvar_alpha=0.35,
-            empty_search_penalty=0.12,
-            known_top_shuffle_penalty=0.10,
-            supporter_skip_prior_threshold=0.92,
-            ko_promotion_skip_prior_threshold=0.995,
-            hand_discard_skip_prior_threshold=0.98,
-            near_loss_threshold=-0.92,
+        custom_deck_env = os.environ.get('PPO_CUSTOM_DECK_FILE', '').strip()
+        custom_deck_path = Path(custom_deck_env) if custom_deck_env else DEFAULT_CUSTOM_DECK_FILE
+        self._search_env = SearchEnv(
+            custom_deck_file=(custom_deck_path if custom_deck_path.is_file() else None),
+            max_steps=320,
+            max_turns=80,
+            node=self.node_bin,
         )
+        search_mode = str(os.environ.get('PPO_SEARCH_MODE', 'v24_halving' if self.is_v2 else 'legacy')).strip().lower()
+        default_blend_w = '0.25' if (self.is_v2 and search_mode == 'v24_halving') else '0.0'
+        blend_critic_w = float(os.environ.get('PPO_BLEND_ONLINE_CRITIC', default_blend_w))
+        if search_mode == 'v24_halving':
+            default_step_ms = '3200.0'
+            default_end_ms = '4800.0'
+            search_cfg = make_v24_halving_search_config(
+                step_time_budget_ms=float(os.environ.get('PPO_STEP_BUDGET_MS', default_step_ms)),
+                endgame_time_budget_ms=float(os.environ.get('PPO_ENDGAME_BUDGET_MS', default_end_ms)),
+                blend_online_critic_weight=blend_critic_w,
+            )
+        else:
+            search_cfg = SearchConfig(
+                worlds=3,
+                top_k=3,
+                turn_horizon=2,
+                max_sim_steps=64,
+                skip_prior_threshold=0.85,
+                always_include_attack_and_end=True,
+                always_include_retreat=False,
+                search_choices=True,
+                choice_scope='board_hand_deck',
+                choice_top_k=3,
+                choice_skip_prior_threshold=0.85,
+                deck_search_choice_top_k=3,
+                deck_search_skip_prior_threshold=0.85,
+                search_depth=3,
+                ply2_top_k=2,
+                ply2_skip_prior_threshold=0.70,
+                ply3_skip_prior_threshold=0.65,
+                ply2_include_attack=True,
+                ply2_on_choices=True,
+                deep_q_scale=1.0,
+                max_deep_splits_per_world=4,
+                search_opponent_turn_promotions=True,
+                q_scale=3.0,
+                jitter_slots=4,
+                posterior_temp=1.0,
+                cancel_penalty=0.15,
+                terminal_progress_tiebreak=0.12,
+                cvar_alpha=0.20,
+                endgame_cvar_alpha=0.35,
+                empty_search_penalty=0.12,
+                known_top_shuffle_penalty=0.10,
+                supporter_skip_prior_threshold=0.92,
+                ko_promotion_skip_prior_threshold=0.995,
+                hand_discard_skip_prior_threshold=0.98,
+                near_loss_threshold=-0.92,
+                step_time_budget_ms=float(os.environ.get('PPO_STEP_BUDGET_MS', '0.0')),
+                endgame_time_budget_ms=float(os.environ.get('PPO_ENDGAME_BUDGET_MS', '0.0')),
+                time_safety_margin_ms=120.0,
+                blend_online_critic_weight=blend_critic_w,
+            )
         sim_cfg = {
             **self.config,
             'allow_concede': False,
@@ -207,27 +326,124 @@ class PPOInferenceService:
             self.deterministic = bool(deterministic)
         if not self.checkpoint_path.is_file():
             raise FileNotFoundError(f'PPO checkpoint not found: {self.checkpoint_path.name}')
-        # Peek encoder metadata read-only to pick the matching Encoder class.
-        peek = torch.load(self.checkpoint_path, map_location='cpu', weights_only=True)
+        # Peek encoder metadata read-only to pick v2 (EncoderV9) vs legacy v1 (Encoder v8).
+        peek = torch.load(self.checkpoint_path, map_location='cpu', weights_only=False)
+        torch.set_num_threads(self.threads)
+        self.close()
+        self.rooms.clear()
+        self.value_eval_fn = None
+        self.value_net_name = None
+
+        if _is_v2_policy_checkpoint(peek):
+            from .v2.architectures_v2 import (
+                ARCHITECTURE_V2_NAME,
+                load_v2_policy_checkpoint,
+                load_v2_value_checkpoint,
+            )
+            from .v2.common import SIM_SESSION_DEFAULTS
+            from .v2.encoding_v9 import EncoderV9
+
+            encoder = EncoderV9(catalog)
+            model, ckpt = load_v2_policy_checkpoint(self.checkpoint_path, encoder, device=self.device)
+            model.eval()
+            tier = str(ckpt.get('tier') or 'tier_b_224')
+            meta_blob = dict(ckpt.get('meta') or {})
+            cfg = {
+                **SIM_SESSION_DEFAULTS,
+                'architecture': f'{ARCHITECTURE_V2_NAME}:{tier}',
+                'multi_deck': True,
+            }
+            self.encoder = encoder
+            self.use_root_resources = False
+            self.is_v2 = True
+            self.v2_tier = tier
+            self.v2_params = int(ckpt.get('trainableParams', 0) or 0)
+            self.model = model
+            self.config = cfg
+            self.progress = {
+                'steps': int(meta_blob.get('steps', meta_blob.get('totalSteps', 0)) or 0),
+                'updates': int(meta_blob.get('updates', meta_blob.get('update', 0)) or 0),
+            }
+
+            # Resolve v2 StandaloneValueNet (explicit v2 path, or auto-fallback to refined B4.5 / B3)
+            val_path = self.value_checkpoint_path
+            if val_path is not None and val_path.is_file():
+                if not _is_v2_value_checkpoint(_peek_checkpoint(val_path)):
+                    val_path = None
+            elif val_path is not None:
+                val_path = None
+            if val_path is None:
+                for cand_val in (
+                    DEFAULT_V22_VALUE_REFINED_CHECKPOINT,
+                    DEFAULT_V22_VALUE_SELECTED_CHECKPOINT,
+                    DEFAULT_V2_VALUE_REFINED_CHECKPOINT,
+                    DEFAULT_V2_VALUE_CHECKPOINT,
+                ):
+                    if cand_val.is_file():
+                        val_path = cand_val
+                        break
+            if val_path is not None and val_path.is_file():
+                try:
+                    val_net, _ = load_v2_value_checkpoint(val_path, encoder, device=self.device)
+                    self.value_eval_fn = lambda b, _vn=val_net: _vn.predict_value(
+                        b, beta_normal=0.03, beta_behind=0.18
+                    )
+                    self.value_net_name = _checkpoint_label(val_path)
+                except Exception as exc:
+                    sys.stderr.write(f'[ppo_inference] Failed loading v2 ValueNet {val_path}: {exc}\n')
+                    sys.stderr.flush()
+                    self.value_eval_fn = None
+                    self.value_net_name = None
+
+            supports_expanded = bool(set((catalog or {}).get('cards') or ()).issubset(set(encoder.keys)))
+            self.meta = {
+                'available': True,
+                'modelVersion': 'v2',
+                'encoderVersion': int(encoder.encoder_version),
+                'tier': self.v2_tier,
+                'trainableParams': self.v2_params,
+                'model': f'ppo-v2:{_checkpoint_label(self.checkpoint_path)}',
+                'checkpointName': _checkpoint_label(self.checkpoint_path),
+                'architecture': cfg['architecture'],
+                'multiDeck': True,
+                'allowAllDecks': True,
+                'supportsExpandedCards': supports_expanded,
+                'cardVocabulary': max(0, len(encoder.keys) - 1),
+                'formatVersion': ckpt.get('formatVersion'),
+                'steps': int(self.progress.get('steps', 0) or 0),
+                'update': int(self.progress.get('updates', 0) or 0),
+                'allowConcede': False,
+                'mergeZeroCostRetreat': bool(cfg.get('merge_zero_cost_retreat', True)),
+                'deterministic': self.deterministic,
+                'rulesFingerprint': encoder.metadata.get('rulesFingerprint'),
+                'layoutFingerprint': encoder.metadata.get('layoutFingerprint'),
+                'rootResourceArm': None,
+                'stage9SearchAvailable': True,
+                'stage9ValueNetLoaded': bool(self.value_eval_fn is not None),
+                'stage9ValueNetName': self.value_net_name,
+            }
+            return self.status()
+
         encoder, use_rr = _build_encoder(catalog, peek.get('encoder'))
         loaded = load_checkpoint(self.checkpoint_path, encoder, evaluation_only=True)
         cfg = dict(loaded.get('config') or {})
-        torch.set_num_threads(self.threads)
         model = build_policy_network(encoder, cfg).to(self.device)
         model.load_state_dict(loaded['model'], strict=True)
         model.eval()
-        self.close()
         self.encoder = encoder
         self.use_root_resources = use_rr
+        self.is_v2 = False
+        self.v2_tier = None
+        self.v2_params = 0
         self.model = model
         self.config = cfg
         self.progress = dict(loaded.get('progress') or {})
-        self.rooms.clear()
 
         # Optional decoupled Stage 9 ValueNet (gracefully falls back to policy critic if absent)
-        self.value_eval_fn = None
-        self.value_net_name = None
         val_path = self.value_checkpoint_path
+        if val_path is not None and val_path.is_file() and _is_v2_value_checkpoint(_peek_checkpoint(val_path)):
+            # Do not pass a v2 ValueNet into a legacy v1 policy; fall back to v1 defaults.
+            val_path = None
         if val_path is None:
             if DEFAULT_STAGE9_VALUE_V3_CHECKPOINT.is_file():
                 val_path = DEFAULT_STAGE9_VALUE_V3_CHECKPOINT
@@ -247,6 +463,8 @@ class PPOInferenceService:
         supports_expanded = bool(set((catalog or {}).get('cards') or ()).issubset(set(encoder.keys)))
         self.meta = {
             'available': True,
+            'modelVersion': 'v1',
+            'encoderVersion': int(encoder.metadata.get('encoderVersion') or 8),
             'model': f'ppo:{_checkpoint_label(self.checkpoint_path)}',
             'checkpointName': _checkpoint_label(self.checkpoint_path),
             'architecture': cfg.get('architecture', 'mlp'),
@@ -273,10 +491,58 @@ class PPOInferenceService:
         if self.model is None or self.encoder is None or self.config is None:
             raise RuntimeError('Inference worker has not been initialized')
 
-    def _make_session(self):
+    def _make_session(self, *, seat=None, own_deck_list=None):
+        if self.is_v2:
+            return GuardedV2Session(self.encoder, seat, self.config, own_deck_list=own_deck_list)
         if self.use_root_resources:
             return GuardedRootSession(self.encoder, self.config)
         return GuardedSession(self.encoder, self.config)
+
+    def _collate(self, samples):
+        if self.is_v2:
+            from .v2.encoding_v9 import collate_v9
+            return collate_v9(samples, self.device)
+        return collate(samples, self.device)
+
+    @torch.no_grad()
+    def _analyze(self, samples, *, deterministic=False, top_k=5):
+        if not self.is_v2:
+            return self.model.analyze(samples, self.device, deterministic=deterministic, top_k=top_k)
+        batch = self._collate(samples)
+        distribution, value = self.model(batch)
+        if self.value_eval_fn is not None:
+            value = self.value_eval_fn(batch)
+        action = (
+            distribution.probs.argmax(-1)
+            if deterministic
+            else torch.multinomial(distribution.probs.cpu(), 1).squeeze(-1).to(self.device)
+        )
+        actions = action.cpu().tolist()
+        details = []
+        probabilities = distribution.probs.cpu() if top_k >= 0 else None
+        entropies = distribution.entropy().cpu() if top_k >= 0 else None
+        for i, sample in enumerate(samples if top_k >= 0 else []):
+            valid = np.flatnonzero(sample.mask).tolist()
+            ordered = sorted(valid, key=lambda j: float(probabilities[i, j]), reverse=True)
+            if top_k:
+                ordered = ordered[:top_k]
+            concede = sum(float(probabilities[i, j]) for j in valid if sample.candidates[j, 8] > 0.5)
+            details.append({
+                'chosenProbability': float(probabilities[i, actions[i]]),
+                'entropy': float(entropies[i]),
+                'concedeProbability': concede,
+                'topCandidates': [{'index': j, 'probability': float(probabilities[i, j])} for j in ordered],
+            })
+        return actions, distribution.log_prob(action).cpu().tolist(), value.cpu().tolist(), details
+
+    @torch.no_grad()
+    def _values(self, samples):
+        if not self.is_v2:
+            return self.model.values(samples, self.device)
+        batch = self._collate(samples)
+        if self.value_eval_fn is not None:
+            return self.value_eval_fn(batch).cpu().tolist()
+        return self.model(batch)[1].cpu().tolist()
 
     def _get_room(self, room_id):
         key = str(room_id)
@@ -311,7 +577,7 @@ class PPOInferenceService:
             oldest = next(iter(self.rooms))
             self._release_room_tracker(self.rooms.pop(oldest, None))
         self.rooms[key] = _RoomEntry(
-            self._make_session(),
+            self._make_session(seat=seat, own_deck_list=own_deck_list),
             search=bool(search),
             seat=seat,
             own_deck_list=own_deck_list,
@@ -606,8 +872,8 @@ class PPOInferenceService:
                         'steps': steps,
                         'elapsedMs': round((time.perf_counter() - started) * 1000, 2),
                     }
-                actions, _logps, values, details = self.model.analyze(
-                    [encoded], self.device, deterministic=det, top_k=3
+                actions, _logps, values, details = self._analyze(
+                    [encoded], deterministic=det, top_k=3
                 )
                 action_idx = int(actions[0])
                 value = float(values[0])
@@ -624,11 +890,11 @@ class PPOInferenceService:
                     else:
                         planned_choice_sigs = None
 
-                # Stage 9.1 closed-decklist cross-turn Gumbel search (0 hardcoded rules!)
+                # Stage 9.1 / v2 closed-decklist cross-turn Gumbel search (0 hardcoded rules!)
                 if (not used_planned_choice
                         and use_stage9_search and senv is not None and searcher is not None
                         and ((packet.get('observation') or {}).get('state') or {}).get('phase') == 'play'):
-                    batch = collate([encoded], self.device)
+                    batch = self._collate([encoded])
                     dist_s, val_s = self.model(batch)
                     prior_probs = dist_s.probs[0].detach().cpu().numpy()
                     if self.value_eval_fn is not None:
@@ -650,6 +916,7 @@ class PPOInferenceService:
                         controller=session.controller if d_kind == 'choice' else None,
                         tx_root=entry.tx_root if d_kind == 'choice' else None,
                         planned_action_sig=active_plan_sig if d_kind == 'action' else None,
+                        public_memory=(session.memory if self.is_v2 else None),
                     ))
                     if sres.searched:
                         action_idx = int(sres.action_index)
@@ -662,9 +929,13 @@ class PPOInferenceService:
                         stage9_meta = {
                             'searched': True,
                             'flippedTop1': bool(sres.flipped_top1),
+                            'timedOut': bool(getattr(sres, 'timed_out', False)),
                             'decisionKind': sres.decision_kind,
                             'koPromotion': bool(getattr(sres, 'ko_promotion', False)),
                             'ply2Splits': int(getattr(sres, 'ply2_splits', 0)),
+                            'halvingRounds': int(getattr(sres, 'halving_rounds', 1)),
+                            'phase1Candidates': int(getattr(sres, 'phase1_candidates', 0)),
+                            'phase2Candidates': int(getattr(sres, 'phase2_candidates', 0)),
                             'searchValue': round(float(sres.search_value), 4),
                             'rootValue': round(float(sres.root_value), 4),
                             'simSteps': int(sres.sim_steps),
@@ -679,6 +950,7 @@ class PPOInferenceService:
                             stage9_meta = {
                                 'searched': False,
                                 'flippedTop1': False,
+                                'timedOut': bool(getattr(sres, 'timed_out', False)),
                                 'decisionKind': sres.decision_kind,
                                 'koPromotion': bool(getattr(sres, 'ko_promotion', False)),
                                 'searchValue': round(float(root_val), 4),
@@ -757,6 +1029,27 @@ class PPOInferenceService:
             return entry.pending['snapshot']['history'].snapshot()
         return entry.session.history.snapshot()
 
+    def _readonly_memory(self, room_id):
+        if not self.is_v2 or room_id is None:
+            return None
+        entry = self.rooms.get(str(room_id))
+        if entry is None:
+            return None
+        if entry.pending is not None and entry.pending.get('snapshot') is not None:
+            snap_mem = entry.pending['snapshot'].get('memory')
+            if snap_mem is not None:
+                return snap_mem.snapshot()
+        mem = getattr(entry.session, 'memory', None)
+        return mem.snapshot() if mem is not None else None
+
+    def _encode_readonly(self, pkt, *, controller=None, history=None, memory=None):
+        if self.is_v2:
+            mem_snap = memory.snapshot() if memory is not None else None
+            if mem_snap is not None:
+                mem_snap.observe(pkt)
+            return self.encoder.encode(pkt, controller=controller, history=history, memory=mem_snap)
+        return self.encoder.encode(pkt, controller=controller, history=history)
+
     @torch.no_grad()
     def value_batch(self, packets, room_id=None):
         """Stateless batched critic evaluation; never mutates room state."""
@@ -767,15 +1060,17 @@ class PPOInferenceService:
         if not packets:
             return {'values': [], 'elapsedMs': 0.0}
         base_history = self._readonly_history(room_id)
+        base_memory = self._readonly_memory(room_id)
         encoded = [
-            self.encoder.encode(
+            self._encode_readonly(
                 pkt,
                 controller=None,
                 history=base_history.snapshot() if base_history is not None else None,
+                memory=base_memory,
             )
             for pkt in packets
         ]
-        vals = [float(v) for v in self.model.values(encoded, self.device)]
+        vals = [float(v) for v in self._values(encoded)]
         return {
             'values': vals,
             'elapsedMs': round((time.perf_counter() - started) * 1000, 2),
@@ -797,6 +1092,7 @@ class PPOInferenceService:
         det = self.deterministic if deterministic is None else bool(deterministic)
         allow_concede = bool(self.config.get('allow_concede', True))
         base_history = self._readonly_history(room_id)
+        base_memory = self._readonly_memory(room_id)
         plan_resources = not self.encoder.legacy
 
         def _describe_token(packet, controller, token):
@@ -833,14 +1129,15 @@ class PPOInferenceService:
         value_only_indices = [i for i, pkt in enumerate(packets) if pkt.get('decision') is None]
         if value_only_indices:
             enc_v = [
-                self.encoder.encode(
+                self._encode_readonly(
                     packets[i],
                     controller=None,
                     history=base_history.snapshot() if base_history is not None else None,
+                    memory=base_memory,
                 )
                 for i in value_only_indices
             ]
-            vals = self.model.values(enc_v, self.device)
+            vals = self._values(enc_v)
             for i, v in zip(value_only_indices, vals):
                 results[i] = {'value': float(v), 'selection': None, 'candidates': []}
 
@@ -849,7 +1146,7 @@ class PPOInferenceService:
         while pending and substep < MAX_SUBSTEPS:
             substep += 1
             encoded = [
-                self.encoder.encode(packets[i], controllers[i], histories[i])
+                self._encode_readonly(packets[i], controller=controllers[i], history=histories[i], memory=base_memory)
                 for i in pending
             ]
             for i, sample in zip(pending, encoded):
@@ -857,8 +1154,8 @@ class PPOInferenceService:
                     blocked = histories[i].exclusions(packets[i], sample.mask)
                     if blocked:
                         sample.mask[blocked] = False
-            actions, _logps, values, details = self.model.analyze(
-                encoded, self.device, deterministic=det, top_k=int(top_k)
+            actions, _logps, values, details = self._analyze(
+                encoded, deterministic=det, top_k=int(top_k)
             )
             next_pending = []
             for i, action_idx, val, diag in zip(pending, actions, values, details):

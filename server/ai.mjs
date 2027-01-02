@@ -102,8 +102,10 @@ export class AIPlayers{
   ]);
   const ppoSearchMsg=ppo.available
    ?(ppo.stage9ValueNetLoaded
-    ?`PPO + 暗表搜索已就绪（${ppo.checkpointName||ppo.model} + ${ppo.stage9ValueNetName}，跨回合闭表前瞻，零单卡规则）。`
-    :`PPO + 暗表搜索已就绪（${ppo.checkpointName||ppo.model}，跨回合闭表前瞻，零单卡规则；未检测到 models/stage9-value-v1.pt，当前使用策略内置价值头）。`)
+    ?(ppo.modelVersion==='v2'
+     ?`PPO + 暗表搜索已就绪（v2 ${ppo.checkpointName||ppo.model} + ${ppo.stage9ValueNetName}，56实体注意力 · V2.4逐次减半双估值前瞻 3.2s/4.8s）。`
+     :`PPO + 暗表搜索已就绪（${ppo.checkpointName||ppo.model} + ${ppo.stage9ValueNetName}，跨回合闭表前瞻，零单卡规则）。`)
+    :`PPO + 暗表搜索已就绪（${ppo.checkpointName||ppo.model}，跨回合闭表前瞻，零单卡规则；未检测到独立价值网络，当前使用策略内置价值头）。`)
    :ppo.message;
   return {
    ...qwen,
@@ -265,8 +267,8 @@ export class AIPlayers{
   }
   let metrics,proposalId=null;
   try{
-   if(useStage9Search&&!e.ppoRoomOpened&&typeof this.ppoClient?.openRoom==='function'){
-    await this.ppoClient.openRoom(e.r.code,{search:true,seat:e.seat,ownDeckList:e.r.decks[e.seat]?.list||null});
+   if(!e.ppoRoomOpened&&typeof this.ppoClient?.openRoom==='function'){
+    await this.ppoClient.openRoom(e.r.code,{search:useStage9Search,seat:e.seat,ownDeckList:e.r.decks[e.seat]?.list||null});
     e.ppoRoomOpened=true;
    }
    const result=await this.ppoClient.decide(e.r.code,packet,e.controller.signal,{onMetrics:m=>{metrics=m;},search:useStage9Search});
@@ -310,7 +312,7 @@ export class AIPlayers{
    const stats=[];
    if(typeof m.chosenProbability==='number')stats.push(`概率${(m.chosenProbability*100).toFixed(1)}%`);
    if(typeof m.value==='number')stats.push(`估值${m.value>=0?'+':''}${m.value.toFixed(2)}`);
-   if(m.stage9Search?.searched)stats.push(`推演${m.stage9Search.simSteps}步`);
+   if(m.stage9Search?.searched)stats.push(`推演${m.stage9Search.simSteps}步${m.stage9Search.timedOut?'·限时收束':''}`);
    if(m.modelSteps)stats.push(`分步${m.modelSteps}`);
    const detail=stats.length?`；${stats.join(' ')}`:'';
    const timing=m.callId?`；调用${m.callId}${m.elapsedMs===undefined?'':` 耗时${m.elapsedMs}ms`}`:'';

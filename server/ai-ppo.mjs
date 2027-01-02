@@ -1,5 +1,6 @@
 import {spawn} from 'node:child_process';
 import {existsSync} from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {DECKS} from '../dist/data.js';
@@ -13,16 +14,41 @@ import {AIModelError,failureDiagnostics} from './ai-errors.mjs';
 export {isStage6Deck} from '../dist/ppo-card-pool.js';
 
 const repoRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-export const DEFAULT_PPO_CHECKPOINT=path.resolve(repoRoot,'models/ppo-stage7-latest.pt');
+export const DEFAULT_V23_PPO_CHECKPOINT=path.resolve(repoRoot,'models/v2-full-r3/ppo-v23/selected_best.pt');
+export const DEFAULT_V22_PPO_CHECKPOINT=path.resolve(repoRoot,'models/v2-full-r2/exit-iter2/best.pt');
+export const DEFAULT_V22_VALUE_REFINED_CHECKPOINT=path.resolve(repoRoot,'models/v2-full-r2/value-refined/best.pt');
+export const DEFAULT_V22_VALUE_SELECTED_CHECKPOINT=path.resolve(repoRoot,'models/v2-full-r2/value-selected/best.pt');
+export const DEFAULT_V2_B2_PPO_CHECKPOINT=path.resolve(repoRoot,'models/v2-full-r1/b2-ppo/best.pt');
+export const DEFAULT_V2_PPO_CHECKPOINT=path.resolve(repoRoot,'models/v2-full-r1/b4-exit/best.pt');
+export const DEFAULT_V2_VALUE_REFINED_CHECKPOINT=path.resolve(repoRoot,'models/v2-full-r1/b4-value-refined/best.pt');
+export const DEFAULT_V2_VALUE_CHECKPOINT=path.resolve(repoRoot,'models/v2-full-r1/b3-value/best.pt');
+export const LEGACY_STAGE7_PPO_CHECKPOINT=path.resolve(repoRoot,'models/ppo-stage7-latest.pt');
+export const DEFAULT_PPO_CHECKPOINT=existsSync(DEFAULT_V23_PPO_CHECKPOINT)
+ ?DEFAULT_V23_PPO_CHECKPOINT
+ :(existsSync(DEFAULT_V2_B2_PPO_CHECKPOINT)
+  ?DEFAULT_V2_B2_PPO_CHECKPOINT
+  :(existsSync(DEFAULT_V2_PPO_CHECKPOINT)
+   ?DEFAULT_V2_PPO_CHECKPOINT
+   :LEGACY_STAGE7_PPO_CHECKPOINT));
 export const DEFAULT_STAGE9_VALUE_V3_CHECKPOINT=path.resolve(repoRoot,'models/stage9-value-v3.pt');
 export const DEFAULT_STAGE9_VALUE_V2_CHECKPOINT=path.resolve(repoRoot,'models/stage9-value-v2.pt');
 export const DEFAULT_STAGE9_VALUE_V1_CHECKPOINT=path.resolve(repoRoot,'models/stage9-value-v1.pt');
-export const DEFAULT_STAGE9_VALUE_CHECKPOINT=existsSync(DEFAULT_STAGE9_VALUE_V3_CHECKPOINT)
- ?DEFAULT_STAGE9_VALUE_V3_CHECKPOINT
- :(existsSync(DEFAULT_STAGE9_VALUE_V2_CHECKPOINT)?DEFAULT_STAGE9_VALUE_V2_CHECKPOINT:DEFAULT_STAGE9_VALUE_V1_CHECKPOINT);
+const HAS_V2_PPO=existsSync(DEFAULT_V23_PPO_CHECKPOINT)||existsSync(DEFAULT_V2_B2_PPO_CHECKPOINT)||existsSync(DEFAULT_V2_PPO_CHECKPOINT);
+export const DEFAULT_STAGE9_VALUE_CHECKPOINT=HAS_V2_PPO&&existsSync(DEFAULT_V22_VALUE_REFINED_CHECKPOINT)
+ ?DEFAULT_V22_VALUE_REFINED_CHECKPOINT
+ :(HAS_V2_PPO&&existsSync(DEFAULT_V22_VALUE_SELECTED_CHECKPOINT)
+  ?DEFAULT_V22_VALUE_SELECTED_CHECKPOINT
+  :(HAS_V2_PPO&&existsSync(DEFAULT_V2_VALUE_REFINED_CHECKPOINT)
+   ?DEFAULT_V2_VALUE_REFINED_CHECKPOINT
+   :(HAS_V2_PPO&&existsSync(DEFAULT_V2_VALUE_CHECKPOINT)
+    ?DEFAULT_V2_VALUE_CHECKPOINT
+    :(existsSync(DEFAULT_STAGE9_VALUE_V3_CHECKPOINT)
+     ?DEFAULT_STAGE9_VALUE_V3_CHECKPOINT
+     :(existsSync(DEFAULT_STAGE9_VALUE_V2_CHECKPOINT)?DEFAULT_STAGE9_VALUE_V2_CHECKPOINT:DEFAULT_STAGE9_VALUE_V1_CHECKPOINT)))));
 export const LEGACY_STAGE6_PPO_CHECKPOINT=path.resolve(repoRoot,'models/ppo-stage6-all11-u1300-best.pt');
 export const LEGACY_STAGE1_PPO_CHECKPOINT=path.resolve(repoRoot,'models/ppo-stage1-best.pt');
 export const DEFAULT_PPO_PYTHON=path.resolve(repoRoot,'.runtime/ppo-venv/bin/python');
+export const DEFAULT_PPO_THREADS=Math.min(4,Math.max(1,typeof os.availableParallelism==='function'?os.availableParallelism():(os.cpus()?.length||1)));
 
 export const PPO_DECK_IDS=['preset-festival','preset-gholdengo'];
 const PPO_PRESET_DECKS=PPO_DECK_IDS.map(id=>DECKS.find(d=>d.id===id)).filter(Boolean);
@@ -171,12 +197,12 @@ export class PPOClient{
   valueCheckpoint=process.env.PPO_VALUE_CHECKPOINT||DEFAULT_STAGE9_VALUE_CHECKPOINT,
   python=process.env.PPO_PYTHON||DEFAULT_PPO_PYTHON,
   deterministic=process.env.PPO_STOCHASTIC==='1'?false:true,
-  allowAllDecks=process.env.PPO_ALLOW_ALL_DECKS==='1'||(process.env.PPO_ALLOW_ALL_DECKS!=='0'&&[DEFAULT_PPO_CHECKPOINT,LEGACY_STAGE6_PPO_CHECKPOINT].includes(path.resolve(checkpoint))),
-  allowExpandedCards=process.env.PPO_ALLOW_EXPANDED_CARDS==='1'||(process.env.PPO_ALLOW_EXPANDED_CARDS!=='0'&&path.resolve(checkpoint)===DEFAULT_PPO_CHECKPOINT),
+  allowAllDecks=process.env.PPO_ALLOW_ALL_DECKS==='1'||(process.env.PPO_ALLOW_ALL_DECKS!=='0'&&[DEFAULT_V23_PPO_CHECKPOINT,DEFAULT_V22_PPO_CHECKPOINT,DEFAULT_V2_B2_PPO_CHECKPOINT,DEFAULT_V2_PPO_CHECKPOINT,DEFAULT_PPO_CHECKPOINT,LEGACY_STAGE7_PPO_CHECKPOINT,LEGACY_STAGE6_PPO_CHECKPOINT].includes(path.resolve(checkpoint))),
+  allowExpandedCards=process.env.PPO_ALLOW_EXPANDED_CARDS==='1'||(process.env.PPO_ALLOW_EXPANDED_CARDS!=='0'&&[DEFAULT_V23_PPO_CHECKPOINT,DEFAULT_V22_PPO_CHECKPOINT,DEFAULT_V2_B2_PPO_CHECKPOINT,DEFAULT_V2_PPO_CHECKPOINT,DEFAULT_PPO_CHECKPOINT,LEGACY_STAGE7_PPO_CHECKPOINT].includes(path.resolve(checkpoint))),
   timeout=Number(process.env.PPO_TIMEOUT_MS||15000),
-  searchTimeout=Number(process.env.PPO_SEARCH_TIMEOUT_MS||30000),
+  searchTimeout=Number(process.env.PPO_SEARCH_TIMEOUT_MS||90000),
   initTimeout=Number(process.env.PPO_INIT_TIMEOUT_MS||20000),
-  threads=Number(process.env.PPO_THREADS||1),
+  threads=Number(process.env.PPO_THREADS||DEFAULT_PPO_THREADS),
   spawnImpl=spawn,
   existsImpl=existsSync,
  }={}){
@@ -345,6 +371,7 @@ export class PPOClient{
    const expanded=this.supportsExpandedCards();
    const arch=meta.architecture||'mlp';
    const name=meta.checkpointName||checkpointLabel(this.checkpoint);
+   const verPrefix=meta.modelVersion==='v2'?'v2 ':'';
    const stepsText=Number(meta.steps||0)>0?`，已训练 ${Number(meta.steps).toLocaleString('en-US')} 步`:'';
    const archText=arch!=='mlp'?` · ${arch}`:'';
    const searchText=process.env.PPO_SEARCH!=='0'?'，含战术护栏搜索':'';
@@ -352,6 +379,10 @@ export class PPOClient{
    return {
     available:true,
     model:meta.model||this.model,
+    modelVersion:meta.modelVersion||'v1',
+    encoderVersion:meta.encoderVersion??null,
+    tier:meta.tier||null,
+    trainableParams:meta.trainableParams??null,
     label:'PPO 模型',
     checkpointName:name,
     architecture:arch,
@@ -367,8 +398,8 @@ export class PPOClient{
     stage9ValueNetLoaded:Boolean(meta.stage9ValueNetLoaded),
     stage9ValueNetName:meta.stage9ValueNetName||null,
     message:allDecks
-     ?`PPO 模型已就绪（${name}${archText}${stepsText}，${vocabText}${searchText}）。`
-     :`PPO 模型已就绪（${name}${stepsText}，限定祭典乐舞／赛富豪${searchText}）。`,
+     ?`PPO 模型已就绪（${verPrefix}${name}${archText}${stepsText}，${vocabText}${searchText}）。`
+     :`PPO 模型已就绪（${verPrefix}${name}${stepsText}，限定祭典乐舞／赛富豪${searchText}）。`,
    };
   }catch(error){
    const diag=failureDiagnostics(error,{stage:'status'});

@@ -220,11 +220,38 @@ class SearchEnv:
             opts['customDeckFile'] = str(custom_deck_file)
         return self._call('configure', options=opts)
 
-    def belief_create(self, tracker_id, seat, own_deck_list=None):
-        return self._call('belief_create', trackerId=tracker_id, seat=int(seat), ownDeckList=own_deck_list)
+    def belief_create(self, tracker_id, seat, own_deck_list=None, initial_belief=None):
+        fields = {'trackerId': tracker_id, 'seat': int(seat), 'ownDeckList': own_deck_list}
+        if initial_belief is not None:
+            fields['initialBelief'] = initial_belief
+        return self._call('belief_create', **fields)
+
+    def reset_slot(self, slot_id, *, seed=1, decks=None, first=0):
+        fields = {'slotId': str(slot_id), 'seed': int(seed), 'first': int(first)}
+        if decks is not None:
+            fields['decks'] = list(decks)
+        return self._call('reset_slot', **fields)
+
+    def export_slot(self, slot_id):
+        return self._call('export_slot', slotId=str(slot_id))
+
+    def load_slot(self, slot_id, snapshot, *, rng_seed=None):
+        fields = {'slotId': str(slot_id), 'snapshot': snapshot}
+        if rng_seed is not None:
+            fields['rngSeed'] = int(rng_seed)
+        return self._call('load_slot', **fields)
+
+    def step_slot(self, slot_id, selection):
+        resp = self.batch_step([{'slotId': str(slot_id), 'selection': selection}])[0]
+        if 'error' in resp:
+            raise ValueError(resp['error']['message'])
+        return resp['transition']
 
     def belief_observe(self, tracker_id, packet):
         return self._call('belief_observe', trackerId=tracker_id, packet=packet)
+
+    def belief_export(self, tracker_id):
+        return self._call('belief_export', trackerId=tracker_id)
 
     def belief_release(self, tracker_ids):
         return self._call('belief_release', trackerIds=list(tracker_ids))
@@ -340,6 +367,16 @@ class SearchConfig:
     step_time_budget_ms: float = 0.0
     endgame_time_budget_ms: float = 0.0
     time_safety_margin_ms: float = 120.0
+    sequential_halving: bool = False
+    low_prior_explore_slots: int = 0
+    halving_phase1_worlds: int = 1
+    halving_phase1_turn_horizon: int = 1
+    halving_phase1_max_steps: int = 8
+    halving_keep_top_m: int = 3
+    halving_keep_raw_top1: bool = True
+    halving_phase1_budget_frac: float = 0.36
+    halving_min_phase2_ms: float = 180.0
+    blend_online_critic_weight: float = 0.0
 
     def __post_init__(self):
         if self.choice_scope not in ('all', 'board', 'board_hand', 'board_hand_deck', 'none'):
@@ -361,6 +398,79 @@ class SearchConfig:
         self.step_time_budget_ms = max(0.0, float(self.step_time_budget_ms))
         self.endgame_time_budget_ms = max(0.0, float(self.endgame_time_budget_ms))
         self.time_safety_margin_ms = max(0.0, float(self.time_safety_margin_ms))
+        self.low_prior_explore_slots = max(0, int(self.low_prior_explore_slots))
+        self.halving_phase1_worlds = max(1, int(self.halving_phase1_worlds))
+        self.halving_phase1_turn_horizon = max(1, int(self.halving_phase1_turn_horizon))
+        self.halving_phase1_max_steps = max(6, int(self.halving_phase1_max_steps))
+        self.halving_keep_top_m = max(2, int(self.halving_keep_top_m))
+        self.halving_phase1_budget_frac = max(0.15, min(0.85, float(self.halving_phase1_budget_frac)))
+        self.halving_min_phase2_ms = max(50.0, float(self.halving_min_phase2_ms))
+        self.blend_online_critic_weight = max(0.0, min(1.0, float(self.blend_online_critic_weight)))
+
+
+def make_v24_halving_search_config(
+    *,
+    step_time_budget_ms: float = 1600.0,
+    endgame_time_budget_ms: float = 3600.0,
+    blend_online_critic_weight: float = 0.0,
+) -> SearchConfig:
+    """V2.4 Stage-1 Sequential Halving search configuration (zero card-name hardcoding).
+
+    Auditions up to 8-10 candidates (including 2 low-prior exploration slots) on 1 common
+    world through the end of the current turn (Phase 1), then focuses full 3-world 2-turn
+    deep rollouts on the top-3 finalists (+ raw top-1 baseline) within wall-clock budget.
+    """
+    return SearchConfig(
+        worlds=3,
+        top_k=6,
+        turn_horizon=2,
+        max_sim_steps=64,
+        skip_prior_threshold=0.96,
+        always_include_attack_and_end=True,
+        always_include_retreat=False,
+        search_choices=True,
+        choice_scope='board_hand_deck',
+        choice_top_k=6,
+        choice_skip_prior_threshold=0.985,
+        deck_search_choice_top_k=8,
+        deck_search_skip_prior_threshold=0.995,
+        search_depth=3,
+        ply2_top_k=2,
+        ply2_skip_prior_threshold=0.70,
+        ply3_skip_prior_threshold=0.65,
+        ply2_include_attack=True,
+        ply2_on_choices=True,
+        deep_q_scale=1.0,
+        max_deep_splits_per_world=4,
+        search_opponent_turn_promotions=True,
+        q_scale=3.0,
+        jitter_slots=4,
+        posterior_temp=1.0,
+        cancel_penalty=0.15,
+        terminal_progress_tiebreak=0.12,
+        cvar_alpha=0.20,
+        endgame_cvar_alpha=0.35,
+        empty_search_penalty=0.12,
+        known_top_shuffle_penalty=0.10,
+        supporter_skip_prior_threshold=0.96,
+        ko_promotion_skip_prior_threshold=0.995,
+        hand_discard_skip_prior_threshold=0.995,
+        near_loss_threshold=-0.92,
+        forced_prior_mix=0.15,
+        step_time_budget_ms=float(step_time_budget_ms),
+        endgame_time_budget_ms=float(endgame_time_budget_ms),
+        time_safety_margin_ms=120.0,
+        sequential_halving=True,
+        low_prior_explore_slots=3,
+        halving_phase1_worlds=1,
+        halving_phase1_turn_horizon=1,
+        halving_phase1_max_steps=8,
+        halving_keep_top_m=3,
+        halving_keep_raw_top1=True,
+        halving_phase1_budget_frac=0.36,
+        halving_min_phase2_ms=180.0,
+        blend_online_critic_weight=float(blend_online_critic_weight),
+    )
 
 
 @dataclass
@@ -403,6 +513,9 @@ class SearchResult:
     timed_out: bool = False
     elapsed_ms: float = 0.0
     aborted_splits: int = 0
+    halving_rounds: int = 1
+    phase1_candidates: int = 0
+    phase2_candidates: int = 0
 
 
 def deterministic_argmax_probs(probs, mask, *, tol=1e-5):
@@ -564,6 +677,129 @@ def _cand_card_def(cand, own, cards_catalog):
     return (cards_catalog.get(key) or {}) if key else {}
 
 
+_EVO_INFO_CACHE: dict[int, tuple[object, dict[str, int], dict[str, str]]] = {}
+
+
+def _catalog_evolution_info(cards_catalog: dict) -> tuple[dict[str, int], dict[str, str]]:
+    """Derive generic `(max_evo_stage_by_key, root_base_name_by_key)` purely from catalog
+    `kind`, `stage`, `name`, `from`, and `basicFrom` metadata (zero hardcoded card names!)."""
+    if not isinstance(cards_catalog, dict) or not cards_catalog:
+        return {}, {}
+    cid = id(cards_catalog)
+    cached = _EVO_INFO_CACHE.get(cid)
+    if cached is not None and cached[0] is cards_catalog:
+        return cached[1], cached[2]
+
+    direct_evos_by_name: dict[str, list[str]] = {}
+    first_from_by_name: dict[str, str] = {}
+    for k, c in cards_catalog.items():
+        if not isinstance(c, dict) or c.get('kind') != 'pokemon':
+            continue
+        nm = str(c.get('name') or k)
+        for src_field in ('from', 'basicFrom'):
+            parent_nm = c.get(src_field)
+            if parent_nm:
+                p_str = str(parent_nm)
+                direct_evos_by_name.setdefault(p_str, []).append(k)
+                if src_field == 'from' and nm not in first_from_by_name:
+                    first_from_by_name[nm] = p_str
+                elif src_field == 'basicFrom':
+                    first_from_by_name[nm] = p_str
+
+    max_evo_stage: dict[str, int] = {}
+    root_base_name: dict[str, str] = {}
+    for k, c in cards_catalog.items():
+        if not isinstance(c, dict) or c.get('kind') != 'pokemon':
+            max_evo_stage[k] = 0
+            root_base_name[k] = str(k)
+            continue
+        nm = str(c.get('name') or k)
+        cur_s = int(c.get('stage', 0) or 0)
+        best = cur_s
+        for e1 in direct_evos_by_name.get(nm, ()):
+            c1 = cards_catalog.get(e1) or {}
+            s1 = int(c1.get('stage', cur_s + 1) or (cur_s + 1))
+            if s1 > best:
+                best = s1
+            nm1 = str(c1.get('name') or e1)
+            for e2 in direct_evos_by_name.get(nm1, ()):
+                c2 = cards_catalog.get(e2) or {}
+                s2 = int(c2.get('stage', s1 + 1) or (s1 + 1))
+                if s2 > best:
+                    best = s2
+        max_evo_stage[k] = min(2, best)
+
+        base_nm = nm
+        for _ in range(3):
+            prev_nm = first_from_by_name.get(base_nm)
+            if not prev_nm or prev_nm == base_nm:
+                break
+            base_nm = prev_nm
+        root_base_name[k] = base_nm
+
+    if len(_EVO_INFO_CACHE) >= 16:
+        _EVO_INFO_CACHE.clear()
+    _EVO_INFO_CACHE[cid] = (cards_catalog, max_evo_stage, root_base_name)
+    return max_evo_stage, root_base_name
+
+
+def _cand_displaces_own_active(cand_obj, own_obj, cards_catalog) -> bool:
+    """Generic zero-card-name detector for root actions whose immediate effect switches,
+    retreats, or bounces own Active Pokemon out of the Active spot."""
+    a_type = (cand_obj.get('action') or {}).get('type')
+    if a_type == 'retreat':
+        return True
+    has_bench = bool(isinstance(own_obj, dict) and (own_obj.get('bench') or []))
+    rf = (cand_obj.get('features') or {}).get('ruleFacts')
+    if isinstance(rf, dict):
+        rf_kind = rf.get('kind')
+        rf_opts = [o for o in (rf.get('options') or []) if isinstance(o, dict)]
+        if rf_kind == 'switch' and has_bench:
+            if any(not o.get('opponent') and o.get('mode') == 'switch' for o in rf_opts):
+                return True
+        elif rf_kind == 'return':
+            if any(o.get('active') for o in rf_opts):
+                return True
+        elif rf_kind == 'energy' and has_bench:
+            if any(not (o.get('before') or {}).get('active') and (o.get('after') or {}).get('active') for o in rf_opts):
+                return True
+
+    if not cards_catalog:
+        return False
+    cdef = _cand_card_def(cand_obj, own_obj, cards_catalog)
+    if not isinstance(cdef, dict):
+        return False
+    if a_type == 'play':
+        ckind = cdef.get('kind')
+        txt = str(cdef.get('text') or '')
+        if ckind in ('item', 'supporter'):
+            if (has_bench
+                    and any(p in txt for p in ('自己战斗宝可梦', '自己的战斗宝可梦', '己方战斗宝可梦', '己方的战斗宝可梦'))
+                    and any(v in txt for v in ('互换', '交换', '换入'))):
+                return True
+            if ('自己场上' in txt or '己方' in txt) and '宝可梦' in txt and '放回手牌' in txt:
+                return True
+        elif ckind == 'energy' and has_bench:
+            if '备战宝可梦' in txt and '战斗宝可梦' in txt and any(v in txt for v in ('交换', '互换', '换入')):
+                return True
+        elif ckind == 'pokemon' and int(cdef.get('stage', 1) or 0) == 0:
+            ab = cdef.get('ability') if isinstance(cdef.get('ability'), dict) else {}
+            ab_txt = str(ab.get('text') or '')
+            if (any(p in ab_txt for p in ('放入备战区时', '放置到备战区时', '放于备战区时'))
+                    and '战斗场' in ab_txt
+                    and any(v in ab_txt for v in ('换入', '互换', '交换'))):
+                return True
+    elif a_type == 'ability' and has_bench:
+        ab = cdef.get('ability') if isinstance(cdef.get('ability'), dict) else {}
+        ab_txt = str(ab.get('text') or '')
+        if ('备战' in ab_txt and '战斗' in ab_txt
+                and any(v in ab_txt for v in ('换入', '互换', '交换'))
+                and ('自己' in ab_txt or '己方' in ab_txt)
+                and '令对手选择' not in ab_txt):
+            return True
+    return False
+
+
 def _select_root_candidates(packet, encoded, prior_probs, cfg: SearchConfig, *, planned_action_sig=None, catalog=None, return_meta=False):
     """Select top-K legal non-concede root candidates, keeping BOTH best attack, legal tool
     attack (`index == 99`), best end, strategic retreat, and any persisted multi-step plan."""
@@ -616,6 +852,7 @@ def _select_root_candidates(packet, encoded, prior_probs, cfg: SearchConfig, *, 
 
     tactical_force = False
     plan_force = False
+    q_driven_force = False
     extra_must_include = []
 
     if cfg.always_include_attack_and_end and tool_atk_idx is not None and tool_atk_idx != ranked[0]:
@@ -662,6 +899,59 @@ def _select_root_candidates(packet, encoded, prior_probs, cfg: SearchConfig, *, 
         if draw_ab is not None:
             extra_must_include.append(draw_ab)
 
+    # Generic discard-to-deck recovery sequencing guard (0 card names!):
+    # When a legal discard-to-deck recycler (e.g. Super Rod / Energy Recycler) is in hand,
+    # do NOT let a 99%-prior deck-consuming play/evolution/attack (e.g. Infernal Reign evolution
+    # when deck has 0 Fire energies left, Rare Candy into it, or a deck-search/deck-attach move)
+    # skip search before comparing "recycle into deck first -> then evolve/search"!
+    if cards_catalog and isinstance(own, dict) and top0_prior < 0.9999:
+        def _is_discard_to_deck_recycler(cdef):
+            if not isinstance(cdef, dict) or cdef.get('kind') not in ('item', 'supporter'):
+                return False
+            txt = str(cdef.get('text') or '')
+            return '弃牌区' in txt and '牌库' in txt and any(t in txt for t in ('洗回', '放回', '重洗'))
+
+        def _top0_consumes_deck():
+            if top0_type == 'play':
+                ab = top0_def.get('ability') if isinstance(top0_def.get('ability'), dict) else {}
+                if top0_def.get('kind') == 'pokemon' and int(top0_def.get('stage', 0) or 0) >= 1 and '牌库' in str(ab.get('text') or ''):
+                    return True
+                t_txt = str(top0_def.get('text') or '')
+                if top0_def.get('kind') == 'item' and ('2阶进化' in t_txt and '跳过' in t_txt):
+                    for hc in (own.get('hand') or []):
+                        hdef = cards_catalog.get(hc.get('key')) if isinstance(hc, dict) else None
+                        hab = hdef.get('ability') if isinstance(hdef, dict) and isinstance(hdef.get('ability'), dict) else {}
+                        if isinstance(hdef, dict) and hdef.get('kind') == 'pokemon' and int(hdef.get('stage', 0) or 0) >= 2 and '牌库' in str(hab.get('text') or ''):
+                            return True
+                if _is_deck_shuffle_play(top0_def) and not _is_discard_to_deck_recycler(top0_def):
+                    return True
+            elif top0_type == 'ability':
+                ab = top0_def.get('ability') if isinstance(top0_def.get('ability'), dict) else {}
+                if '牌库' in str(ab.get('text') or ''):
+                    return True
+            elif top0_type == 'attack':
+                atk_idx = top0['action'].get('index', 0)
+                atks = top0_def.get('attacks') or []
+                if isinstance(atk_idx, int) and 0 <= atk_idx < len(atks):
+                    atext = str((atks[atk_idx] or {}).get('text') or '')
+                    aeff = str((atks[atk_idx] or {}).get('effect') or '')
+                    if '牌库' in atext or aeff in ('joltCharge', 'flareBringer'):
+                        return True
+            return False
+
+        if _top0_consumes_deck():
+            recycler_idx = next(
+                (
+                    i for i in ranked[1:]
+                    if cands[i]['action'].get('type') == 'play'
+                    and _is_discard_to_deck_recycler(_cand_card_def(cands[i], own, cards_catalog))
+                ),
+                None,
+            )
+            if recycler_idx is not None:
+                tactical_force = True
+                extra_must_include.append(recycler_idx)
+
     # Generic last-bench-slot conflict guard: stadium filling bench when a Basic Pokemon is playable from hand!
     if top0_type == 'stadium' and isinstance(own, dict) and cards_catalog:
         bench_len = len(own.get('bench') or [])
@@ -678,6 +968,17 @@ def _select_root_candidates(packet, encoded, prior_probs, cfg: SearchConfig, *, 
             if basic_play_idx is not None and top0_prior < 0.998:
                 tactical_force = True
                 extra_must_include.append(basic_play_idx)
+
+    # Generic active-can-attack self-switch / bounce guard (0 card rules!):
+    # When Active Pokemon ALREADY has a legal usable attack, never let a high-prior self-switch,
+    # manual retreat, own-board bounce, or bench-to-active swap skip root IS-MCTS without
+    # comparing against attacking directly!
+    best_attack_idx = next((i for i in ranked if cands[i]['action'].get('type') == 'attack'), None)
+    if best_attack_idx is not None and best_attack_idx != ranked[0]:
+        if _cand_displaces_own_active(top0, own, cards_catalog):
+            tactical_force = True
+            q_driven_force = True
+            extra_must_include.append(best_attack_idx)
 
     # Generic damaged-active / endgame retreat check (0 card rules!)
     include_retreat = bool(cfg.always_include_retreat)
@@ -753,7 +1054,7 @@ def _select_root_candidates(packet, encoded, prior_probs, cfg: SearchConfig, *, 
                 return False
             ab = cdef.get('ability') if isinstance(cdef.get('ability'), dict) else {}
             ab_txt = str(ab.get('text') or '')
-            if (any(tok in ab_txt for tok in ('放于备战区时', '放置到备战区时', '出场时'))
+            if (any(tok in ab_txt for tok in ('放入备战区时', '放于备战区时', '放置到备战区时', '出场时'))
                     and ('伤害指示物' in ab_txt or '伤害' in ab_txt)):
                 return True
             if '弱点' in ab_txt and '伤害' in ab_txt:
@@ -804,7 +1105,11 @@ def _select_root_candidates(packet, encoded, prior_probs, cfg: SearchConfig, *, 
                 tactical_force = True
 
     force_search = tactical_force or plan_force
-    meta = {'tactical_force': tactical_force, 'plan_only_force': (plan_force and not tactical_force)}
+    meta = {
+        'tactical_force': tactical_force,
+        'plan_only_force': (plan_force and not tactical_force),
+        'q_driven_force': q_driven_force,
+    }
     if top0_prior >= eff_skip and not force_search:
         return ([ranked[0]], meta) if return_meta else [ranked[0]]
 
@@ -838,6 +1143,47 @@ def _select_root_candidates(packet, encoded, prior_probs, cfg: SearchConfig, *, 
             extra_must_include.append(alt_active)
 
     chosen = list(top_k_window)
+    # Lightweight action-category diversity (+1 slot max, 0 card names!):
+    # When Top-K is filled by e.g. ability + supporter gust + search item, preserve at most ONE
+    # structurally distinct high-leverage play category (such as an item gust that preserves the
+    # Supporter slot, or a hand-disruption card) if its prior is non-trivial (>= 0.03).
+    if cards_catalog and len(ranked) > len(chosen):
+        def _functional_play_cat(cand_obj):
+            a_type = cand_obj['action'].get('type')
+            if a_type != 'play':
+                return a_type
+            cdef = _cand_card_def(cand_obj, own, cards_catalog)
+            ckind = str(cdef.get('kind') or 'play')
+            txt = str(cdef.get('text') or '')
+            if ckind in ('item', 'supporter'):
+                if ('对手' in txt or '对方' in txt) and '备战' in txt and '战斗' in txt and '互换' in txt:
+                    return f'{ckind}_gust'
+                if ('双方' in txt or '对手' in txt) and '手牌' in txt and any(t in txt for t in ('洗回', '放回', '重洗')):
+                    return f'{ckind}_disrupt'
+            return ckind
+
+        chosen_cats = {_functional_play_cat(cands[i]) for i in chosen}
+        has_supporter_in_chosen = any(
+            cands[i]['action'].get('type') == 'play'
+            and str(_cand_card_def(cands[i], own, cards_catalog).get('kind') or '') == 'supporter'
+            for i in chosen
+        )
+        high_leverage_cats = {'item_gust', 'item_disrupt', 'supporter_disrupt', 'supporter_gust'}
+        if has_supporter_in_chosen and 'item' not in chosen_cats:
+            high_leverage_cats.add('item')
+        div_cand = next(
+            (
+                i for i in ranked
+                if i not in chosen
+                and float(prior_probs[i]) >= 0.03
+                and _functional_play_cat(cands[i]) in high_leverage_cats
+                and _functional_play_cat(cands[i]) not in chosen_cats
+            ),
+            None,
+        )
+        if div_cand is not None:
+            chosen.append(div_cand)
+
     if len(ranked) > len(chosen):
         must_types = []
         if cfg.always_include_attack_and_end:
@@ -856,6 +1202,57 @@ def _select_root_candidates(packet, encoded, prior_probs, cfg: SearchConfig, *, 
         for ex_i in extra_must_include:
             if ex_i not in chosen:
                 chosen.append(ex_i)
+        if cfg.low_prior_explore_slots > 0 and len(ranked) > len(chosen):
+            board_species = set()
+            if cards_catalog and isinstance(own, dict):
+                for m in [own.get('active'), *(own.get('bench') or [])]:
+                    if isinstance(m, dict) and (m.get('stack') or []):
+                        mk = (m['stack'][-1] or {}).get('key')
+                        if mk:
+                            board_species.add(str((cards_catalog.get(mk) or {}).get('name') or mk))
+            seen_sem = {
+                (cands[i]['action'].get('type'), (cands[i].get('features') or {}).get('cardKey'))
+                for i in chosen
+            }
+            bench_space = (
+                len(own.get('bench') or []) < _own_bench_limit(state, own, cards_catalog)
+                if (cards_catalog and isinstance(own, dict)) else True
+            )
+            rem_root = []
+            for i in ranked:
+                if i in chosen:
+                    continue
+                at = cands[i]['action'].get('type')
+                if at in ('concede', 'end'):
+                    continue
+                ck = (cands[i].get('features') or {}).get('cardKey')
+                s_key = (at, ck)
+                if s_key in seen_sem:
+                    continue
+                cdef = _cand_card_def(cands[i], own, cards_catalog) if cards_catalog else {}
+                ckind = cdef.get('kind') if isinstance(cdef, dict) else None
+                unfielded_pok = (
+                    at == 'play' and ckind == 'pokemon' and bench_space
+                    and str(cdef.get('name') or ck) not in board_species
+                )
+                has_ab_or_atk = bool(
+                    isinstance(cdef, dict) and (isinstance(cdef.get('ability'), dict) or bool(cdef.get('attacks')))
+                )
+                prio_tier = (
+                    2 if (unfielded_pok and has_ab_or_atk)
+                    else (1 if (at in ('ability', 'attack') or ckind == 'pokemon') else 0)
+                )
+                rem_root.append((prio_tier, float(prior_probs[i]), -i, i, s_key))
+            rem_root.sort(reverse=True)
+            added_exp = 0
+            for _pt, _pv, _ni, idx_r, s_key in rem_root:
+                if added_exp >= cfg.low_prior_explore_slots:
+                    break
+                if s_key in seen_sem:
+                    continue
+                seen_sem.add(s_key)
+                chosen.append(idx_r)
+                added_exp += 1
     return (chosen, meta) if return_meta else chosen
 
 
@@ -1178,6 +1575,24 @@ def _revealed_coin_flips(before, after):
     return flips
 
 
+def _revealed_confusion_flips(before, after):
+    """Extract Confusion check coin outcomes (`混乱判定：正面/反面`) published since the root action."""
+    old = before.get('logs') or []
+    cur = after.get('logs') or []
+    overlap = min(len(old), len(cur))
+    while overlap and old[-overlap:] != cur[:overlap]:
+        overlap -= 1
+    if old and not overlap:
+        return []
+    flips = []
+    for row in cur[overlap:]:
+        text = row.get('text', '') if isinstance(row, dict) else str(row)
+        match = re.search(r'混乱判定[：:](正面|反面)', text)
+        if match:
+            flips.append(match[1] == '正面')
+    return flips
+
+
 def _extract_choice_replay_deck_constraints(packet, tx_root):
     """Extract legally visible `knownDeckTop` and `minOwnDeckCounts` for `choice_replay`.
 
@@ -1361,7 +1776,7 @@ def _endgame_deck_search_extras(packet, ranked, cards_catalog):
 
         # Slot B: Bench-entry damage/counter ability OR weakness-modifier ability
         is_etb_dmg = (
-            any(tok in ab_txt for tok in ('放于备战区时', '放置到备战区时', '出场时'))
+            any(tok in ab_txt for tok in ('放入备战区时', '放于备战区时', '放置到备战区时', '出场时'))
             and ('伤害指示物' in ab_txt or '伤害' in ab_txt)
         )
         is_weak_mod = ('弱点' in ab_txt and '伤害' in ab_txt)
@@ -1452,6 +1867,22 @@ def _select_choice_candidates(packet, controller, encoded, prior_probs, cfg: Sea
         and not is_numeric_choice
         and all(isinstance(o.get('card'), dict) and o['card'].get('key') for o in options)
     )
+    is_damage_amount = bool(
+        getattr(controller, 'plans', None) is not None
+        and getattr(controller, 'amount', None) is None
+    )
+    is_binary_confirm = (
+        len(options) == 2
+        and int(choice.get('min', 0)) == 1
+        and int(choice.get('max', 0)) == 1
+        and not is_own_hand
+        and not is_own_discard
+        and not is_board_mon
+        and not is_public_recovery
+        and not is_numeric_choice
+        and not is_deck_card_choice
+        and all(not isinstance(o.get('card'), dict) and not isinstance(o.get('mon'), dict) for o in options)
+    )
 
     cards_catalog = (catalog or {}).get('cards') if isinstance(catalog, dict) else None
     is_universal_tutor = False
@@ -1473,8 +1904,9 @@ def _select_choice_candidates(packet, controller, encoded, prior_probs, cfg: Sea
             is_board_mon
             or is_public_recovery
             or is_numeric_choice
+            or is_damage_amount
             or (cfg.choice_scope in ('board_hand', 'board_hand_deck') and (is_own_hand or is_universal_tutor))
-            or (cfg.choice_scope == 'board_hand_deck' and is_deck_card_choice)
+            or (cfg.choice_scope == 'board_hand_deck' and (is_deck_card_choice or is_binary_confirm))
         )
         if not allowed:
             return []
@@ -1482,17 +1914,109 @@ def _select_choice_candidates(packet, controller, encoded, prior_probs, cfg: Sea
     is_dmg_target_choice = _is_damage_counter_target_choice(packet)
     eff_skip = cfg.choice_skip_prior_threshold
     eff_top_k = int(cfg.choice_top_k)
-    if is_numeric_choice or is_dmg_target_choice:
-        # Damage-counter allocation menus (both bench target selection and 1..6 numeric count):
-        # NEVER skip on high raw prior (raw PPO reaches 99.3% on already-dead targets and 99.999%
-        # on overkill 6), and evaluate all bench targets / all 6 distinct counts!
+    if is_numeric_choice or is_dmg_target_choice or is_damage_amount:
+        # Damage-counter allocation menus (bench target + 1..6 numeric count) and damage-scaling
+        # resource amount menus (`plans` 0..N, e.g. hand/board energy discard for attack damage):
+        # NEVER skip on high raw prior (raw PPO can collapse onto 0-discard or overkill),
+        # and evaluate key distinct counts!
         eff_skip = 1.01
         eff_top_k = max(eff_top_k, len(options), 6)
+    elif is_binary_confirm and (cfg.sequential_halving or cfg.choice_skip_prior_threshold > 0.85):
+        # Optional 2-option ability confirmation (e.g. ETB trigger Yes vs No): only 2 branches,
+        # never let a collapsed 90% "Do not activate" prior skip testing ability activation!
+        eff_skip = max(eff_skip, 0.998)
     elif is_deck_card_choice and not is_universal_tutor and cfg.choice_scope in ('board_hand_deck', 'all'):
         eff_skip = float(cfg.deck_search_skip_prior_threshold)
         eff_top_k = int(cfg.deck_search_choice_top_k)
     if is_own_hand or opp_board_mode == 'bench_discard':
         eff_skip = max(eff_skip, cfg.hand_discard_skip_prior_threshold)
+
+    # Endgame retreat / switch-in prize-liability guard (0 card names!):
+    # When opponent has <=2 prizes left and we are choosing a bench Pokemon to switch into Active,
+    # if bench options differ in prize liability (`ex` vs non-`ex`) or damage (`damage > 0` vs full HP),
+    # NEVER skip search on high raw prior (e.g. 95% on a 70-HP 2-prize ex while a 1-prize mon sits on bench)
+    # and include all distinct bench targets so Tier-2 survival can catch immediate-KO suicides!
+    own_bench_ids = {m.get('id') for m in (own.get('bench') or []) if isinstance(m, dict) and m.get('id')}
+    own_active_id = (own.get('active') or {}).get('id') if isinstance(own, dict) else None
+    own_board_ids = set(own_bench_ids)
+    if own_active_id:
+        own_board_ids.add(own_active_id)
+    opp_obj = players[1 - seat] if (isinstance(seat, int) and len(players) >= 2 and 0 <= (1 - seat) < len(players)) else {}
+    opp_prizes_cnt = len(opp_obj.get('prizes') or []) if isinstance(opp_obj, dict) and isinstance(opp_obj.get('prizes'), list) else 6
+    opp_bench_ids = (
+        {m.get('id') for m in (opp_obj.get('bench') or []) if isinstance(m, dict) and m.get('id')}
+        if isinstance(opp_obj, dict) else set()
+    )
+    opp_active_id = (opp_obj.get('active') or {}).get('id') if isinstance(opp_obj, dict) else None
+    choice_title = str(choice.get('title') or '')
+    is_opp_bench_target = (
+        is_board_mon
+        and not is_ko_promotion
+        and not is_dmg_target_choice
+        and bool(opp_bench_ids)
+        and int(choice.get('min', 0)) == 1
+        and int(choice.get('max', 0)) == 1
+        and all((o.get('mon') or {}).get('id') in opp_bench_ids for o in options)
+        and (opp_active_id is None or all((o.get('mon') or {}).get('id') != opp_active_id for o in options))
+    )
+    if is_opp_bench_target and len(options) >= 2:
+        # Opponent-bench gust / switch-in target selection (0 card names!):
+        # Occurs at most 1-2 times per game with <=5 bench slots and directly decides
+        # 1-turn lethal vs non-KO (e.g. pulling a 110-HP 1-prizer for 200+60 double-KO lethal
+        # instead of a 93.3%-prior 320-HP 2-prizer). Never skip on high raw prior and include
+        # all distinct opponent bench targets!
+        eff_skip = 1.01
+        eff_top_k = max(eff_top_k, len(options))
+    is_energy_dest_choice = (
+        is_board_mon
+        and not is_ko_promotion
+        and bool(own_board_ids)
+        and int(choice.get('min', 0)) == 1
+        and int(choice.get('max', 0)) == 1
+        and all((o.get('mon') or {}).get('id') in own_board_ids for o in options)
+        and (
+            any(isinstance(o.get('ruleFacts'), dict) and o['ruleFacts'].get('kind') == 'energy' for o in options)
+            or (
+                any(tok in choice_title for tok in ('能量', '附着', '转附'))
+                and not any(tok in choice_title for tok in ('弃掉', '移出', '撤退'))
+            )
+        )
+    )
+    is_own_bench_switch = (
+        is_board_mon
+        and not is_ko_promotion
+        and not is_energy_dest_choice
+        and bool(own_bench_ids)
+        and int(choice.get('min', 0)) == 1
+        and int(choice.get('max', 0)) == 1
+        and all((o.get('mon') or {}).get('id') in own_bench_ids for o in options)
+        and (own_active_id is None or all((o.get('mon') or {}).get('id') != own_active_id for o in options))
+        and not any(
+            isinstance(o.get('ruleFacts'), dict)
+            and o['ruleFacts'].get('kind') in ('energy', 'evolve', 'tool', 'heal')
+            for o in options
+        )
+    )
+    if is_own_bench_switch and opp_prizes_cnt <= 2 and len(options) >= 2:
+        ex_flags = set()
+        dmg_flags = set()
+        for o in options:
+            m = o.get('mon') or {}
+            st = m.get('stack') or []
+            ck = (st[-1] or {}).get('key') if st and isinstance(st[-1], dict) else None
+            cdef = (cards_catalog or {}).get(ck) if (cards_catalog and ck) else None
+            ex_flags.add(bool((cdef or {}).get('ex')))
+            dmg_flags.add(int(m.get('damage', 0) or 0) > 0)
+        if len(ex_flags) >= 2 or len(dmg_flags) >= 2:
+            eff_skip = 1.01
+            eff_top_k = max(eff_top_k, len(options))
+    if is_energy_dest_choice and opp_prizes_cnt <= 2 and len(options) >= 2:
+        # Endgame energy-attach / energy-transfer guard (0 card names!):
+        # When opp has <=2 prizes left, do not skip search at 0.85 on energy destination menus
+        # (prevents 85.1% raw prior from dumping Energy Switch onto an already-damaged mon instead
+        # of a 1-energy endgame finisher on the bench!).
+        eff_skip = 1.01
+
     if is_ko_promotion and is_board_mon:
         # Raise threshold when bench options differ in identity, damage, exact energy types/special energies,
         # tool, status/lock flags, or usable attacks / retreat cost!
@@ -1533,6 +2057,98 @@ def _select_choice_candidates(packet, controller, encoded, prior_probs, cfg: Sea
     already_set = set(already_selected)
     already_sigs = [option_semantic_sig(options[i]) for i in already_selected]
 
+    # Variable-count damage-scaling resource menus (`choice['resource']['kind'] == 'damage'`,
+    # `Token('amount', 0..N)` via `ChoiceController.plans`, zero card names!):
+    # Evaluates representative subsets of size `count` across key counts (raw top-1, minimum KO count,
+    # max count when no KO is reachable, 0-discard baseline, and top-prior non-overkill counts).
+    if is_damage_amount:
+        plans = list(controller.plans or [])
+        amt_items = []
+        for tok_i, tok in enumerate(tokens):
+            if tok_i >= len(encoded.mask) or not bool(encoded.mask[tok_i]) or not bool(ctrl_mask[tok_i]):
+                continue
+            if tok.kind != 'amount':
+                continue
+            cnt = int(tok.index)
+            if cnt < 0 or cnt > len(options):
+                continue
+            plan = plans[cnt] if cnt < len(plans) and isinstance(plans[cnt], dict) else {}
+            amt_items.append({
+                'tok_i': tok_i,
+                'count': cnt,
+                'damage': int(plan.get('damage') or 0),
+                'knockOut': bool(plan.get('knockOut')),
+                'prior': float(prior_probs[tok_i]),
+            })
+        if len(amt_items) < 2:
+            return []
+        top1_tok = deterministic_argmax_probs(prior_probs, encoded.mask)
+        top1_item = next((it for it in amt_items if it['tok_i'] == top1_tok), None)
+        if top1_item is None:
+            return []
+
+        # Deterministic representative ordering of `options` for count-only damage previews:
+        # for board energies pull from bench/excess-energy mons first; for hand energies spend
+        # duplicated energy types first so type diversity is preserved in hand.
+        if any(isinstance(o.get('mon'), dict) for o in options):
+            active_id = (own.get('active') or {}).get('id') if isinstance(own, dict) else None
+            ordered_opt_indices = sorted(
+                range(len(options)),
+                key=lambda idx: (
+                    1 if ((options[idx].get('mon') or {}).get('id') == active_id) else 0,
+                    -len(((options[idx].get('mon') or {}).get('energies') or [])),
+                    idx,
+                ),
+            )
+        else:
+            dkey_counts = Counter(option_dedup_key(o) for o in options)
+            ordered_opt_indices = sorted(
+                range(len(options)),
+                key=lambda idx: (-dkey_counts[option_dedup_key(options[idx])], idx),
+            )
+        rep_sigs = [option_semantic_sig(options[idx]) for idx in ordered_opt_indices]
+
+        ko_items = [it for it in amt_items if it['knockOut']]
+        min_ko_item = min(ko_items, key=lambda it: it['count']) if ko_items else None
+        max_item = max(amt_items, key=lambda it: it['count'])
+        zero_item = next((it for it in amt_items if it['count'] == 0), None)
+        prev_max_item = (
+            next((it for it in amt_items if it['count'] == max_item['count'] - 1), None)
+            if max_item['count'] >= 2 else None
+        )
+
+        amt_budget = max(4, min(6, int(cfg.choice_top_k) + 2))
+        picked = []
+        seen_toks = set()
+
+        def _pick_amt(it):
+            if it is None or it['tok_i'] in seen_toks or len(picked) >= amt_budget:
+                return
+            seen_toks.add(it['tok_i'])
+            picked.append(it)
+
+        _pick_amt(top1_item)
+        _pick_amt(min_ko_item)
+        if min_ko_item is None:
+            _pick_amt(max_item)
+            _pick_amt(prev_max_item)
+        _pick_amt(zero_item)
+        for it in sorted(amt_items, key=lambda x: (-round(x['prior'], 6), x['count'])):
+            if len(picked) >= amt_budget:
+                break
+            if min_ko_item is not None and it['count'] > min_ko_item['count']:
+                continue
+            _pick_amt(it)
+        if len(picked) < 2:
+            for it in sorted(amt_items, key=lambda x: (-round(x['prior'], 6), x['count'])):
+                _pick_amt(it)
+        if len(picked) < 2:
+            return []
+        return [
+            (it['tok_i'], {'operation': 'select', 'optionSigs': rep_sigs[:it['count']]})
+            for it in picked
+        ]
+
     # Exact 2/3-card own-hand multi-pick lookahead (e.g. Ultra Ball / Superior Energy Retrieval / Secret Box discard):
     # enumerates unique unordered discard multisets so duplicate hand cards (e.g. [ralts, ralts, arven, nest])
     # still search distinct keep choices, and no two branches waste budget on the same discard set in different orders!
@@ -1559,8 +2175,9 @@ def _select_choice_candidates(packet, controller, encoded, prior_probs, cfg: Sea
             ranked_all_opts = sorted(legal_opt_tokens, key=lambda x: (-round(x[3], 5), x[0]))
             if ranked_all_opts[0][3] >= eff_skip:
                 return []
-            # Consider combinations over the top `rem_picks + 5` highest-prior options (bounded <= C(8,3)=56)
-            pool = ranked_all_opts[: min(len(ranked_all_opts), rem_picks + 5)]
+            # Consider combinations over the top `rem_picks + 5` (+ low_prior_explore_slots) options
+            pool_cap = rem_picks + 5 + int(cfg.low_prior_explore_slots)
+            pool = ranked_all_opts[: min(len(ranked_all_opts), pool_cap)]
             combo_map = {}  # sorted_dkeys_tuple -> (score, combo_tuple)
             for combo in itertools.combinations(pool, rem_picks):
                 mset = tuple(sorted(x[2] for x in combo))
@@ -1574,7 +2191,8 @@ def _select_choice_candidates(packet, controller, encoded, prior_probs, cfg: Sea
                     key=lambda item: (-round(item[0], 5), tuple(x[0] for x in item[1])),
                 )
                 # Always keep #1 highest-prior discard multiset, then prioritize distinct multisets
-                # that discard FEWER copies of `top_dkey` so search explicitly tests KEEPING the top-1 card!
+                # that discard FEWER copies of `top_dkey` (and fewer Pokemon when exploration is active)
+                # so search explicitly tests KEEPING key attackers/tech cards!
                 top_dkey = ranked_all_opts[0][2]
                 top_combo = ranked_combos[0]
                 top_dkey_cnt = sum(1 for x in top_combo[1] if x[2] == top_dkey)
@@ -1587,7 +2205,19 @@ def _select_choice_candidates(packet, controller, encoded, prior_probs, cfg: Sea
                     if sum(1 for x in it[1] if x[2] == top_dkey) >= top_dkey_cnt
                 ]
                 ordered_candidates = [top_combo, *keep_top_combos, *other_combos]
-                k = max(2, min(int(cfg.choice_top_k), len(ordered_candidates)))
+                k_lim = int(cfg.choice_top_k) + int(cfg.low_prior_explore_slots)
+                if cfg.low_prior_explore_slots > 0 and cards_catalog:
+                    def _pok_cnt(c_tup):
+                        return sum(
+                            1 for x in c_tup
+                            if (cards_catalog.get((x[4].get('card') or {}).get('key')) or {}).get('kind') == 'pokemon'
+                        )
+                    top_pok_n = _pok_cnt(top_combo[1])
+                    if top_pok_n > 0:
+                        low_pok = [it for it in ranked_combos[1:] if _pok_cnt(it[1]) < top_pok_n]
+                        if low_pok:
+                            ordered_candidates = [top_combo, *low_pok[:2], *[it for it in ordered_candidates[1:] if it not in low_pok[:2]]]
+                k = max(2, min(k_lim, len(ordered_candidates)))
                 used_lead_toks = set()
                 out = []
                 for _score, combo in ordered_candidates:
@@ -1865,6 +2495,212 @@ def _select_choice_candidates(packet, controller, encoded, prior_probs, cfg: Sea
             return out
         return []
 
+    # Variable-count optional deck-energy acceleration (`min == 0, 3 <= max <= 5`, all options energy;
+    # e.g. 0..5 or 0..3 deck-to-board energy acceleration abilities):
+    # Raw sequential flat policy greedily clicks every energy copy up to `max`, draining the deck of
+    # energy needed for later hand draws / secondary abilities and stranding excess energy on bench.
+    # Evaluate distinct count hypotheses (`avail`, `2`, `3`, `1`, and `0` when budget permits) via
+    # `finishAfter=True` so 2-turn rollout Q chooses the optimal energy count (0 card names!).
+    if (cfg.choice_scope in ('board_hand_deck', 'all')
+            and is_deck_card_choice
+            and int(choice.get('min', 0)) == 0
+            and 3 <= int(choice.get('max', 0)) <= 5
+            and len(already_selected) == 0
+            and getattr(controller, 'plans', None) is None
+            and choice.get('energyCost') is None
+            and bool(cards_catalog)
+            and all((cards_catalog.get((o.get('card') or {}).get('key')) or {}).get('kind') == 'energy' for o in options)):
+        finish_tok = None
+        legal_opt_tokens = []
+        for tok_i, tok in enumerate(tokens):
+            if tok_i >= len(encoded.mask) or not bool(encoded.mask[tok_i]) or not bool(ctrl_mask[tok_i]):
+                continue
+            if tok.kind == 'finish':
+                finish_tok = tok_i
+                continue
+            if tok.kind != 'option' or tok.index in already_set:
+                continue
+            opt = options[tok.index]
+            legal_opt_tokens.append((tok_i, tok.index, option_dedup_key(opt), float(prior_probs[tok_i]), opt))
+        if legal_opt_tokens:
+            ranked_en = sorted(legal_opt_tokens, key=lambda x: (-round(x[3], 5), x[0]))
+            avail = min(rem_picks, len(ranked_en))
+            top1_tok = deterministic_argmax_probs(prior_probs, encoded.mask)
+            if avail >= 2 or (avail == 1 and top1_tok == finish_tok):
+                out_en = []
+                used_leads = set()
+                used_counts = set()
+                max_branches = 4
+
+                def _add_en_finish():
+                    if (0 not in used_counts
+                            and finish_tok is not None
+                            and finish_tok not in used_leads
+                            and len(out_en) < max_branches):
+                        used_leads.add(finish_tok)
+                        used_counts.add(0)
+                        out_en.append((
+                            finish_tok,
+                            {'operation': 'select', 'optionSigs': list(already_sigs), 'qDrivenChoice': True},
+                        ))
+                        return True
+                    return False
+
+                def _add_en_count(cnt, *, prefer_tok=None):
+                    if cnt < 1 or cnt > avail or cnt in used_counts or len(out_en) >= max_branches:
+                        return False
+                    top_slice = ranked_en[:cnt]
+                    lead = None
+                    if prefer_tok is not None:
+                        lead = next((x for x in top_slice if x[0] == prefer_tok and x[0] not in used_leads), None)
+                    if lead is None:
+                        lead = next((x for x in top_slice if x[0] not in used_leads), None)
+                    if lead is None:
+                        lead = next((x for x in ranked_en if x[0] not in used_leads), None)
+                    if lead is None:
+                        return False
+                    others = [x for x in ranked_en if x[0] != lead[0]][:cnt - 1]
+                    if 1 + len(others) < cnt:
+                        return False
+                    used_leads.add(lead[0])
+                    used_counts.add(cnt)
+                    ordered_c = [lead] + others
+                    sem = {
+                        'operation': 'select',
+                        'optionSigs': [*already_sigs, *[option_semantic_sig(x[4]) for x in ordered_c]],
+                        'qDrivenChoice': True,
+                    }
+                    if len(already_selected) + cnt < target_max:
+                        sem['finishAfter'] = True
+                    out_en.append((lead[0], sem))
+                    return True
+
+                if top1_tok == finish_tok:
+                    _add_en_finish()
+                    for cnt_c in (2, 3, avail, 1):
+                        _add_en_count(cnt_c)
+                else:
+                    _add_en_count(avail, prefer_tok=top1_tok)
+                    for cnt_c in (2, 3, 1):
+                        _add_en_count(cnt_c)
+                    _add_en_finish()
+
+                if len(out_en) >= 2:
+                    return out_en
+        return []
+
+    # Variable-count public discard recovery (`min == 0, 2 <= rem_picks <= 4`, e.g. up-to-3/4 recovery
+    # trainers like Super Rod / Superior Energy Retrieval / Energy Retrieval / Lana's Aid):
+    # Without this block, `len(already_selected) + 1 < target_max` skips every `option` token on early
+    # substeps, leaving only `finish` and skipping search even when raw policy wants to pick 0 cards!
+    if (is_public_recovery
+            and int(choice.get('min', 0)) <= 1
+            and 2 <= rem_picks <= 4
+            and getattr(controller, 'plans', None) is None
+            and choice.get('energyCost') is None):
+        finish_tok = None
+        legal_opt_tokens = []
+        for tok_i, tok in enumerate(tokens):
+            if tok_i >= len(encoded.mask) or not bool(encoded.mask[tok_i]) or not bool(ctrl_mask[tok_i]):
+                continue
+            if tok.kind == 'finish':
+                finish_tok = tok_i
+                continue
+            if tok.kind != 'option' or tok.index in already_set:
+                continue
+            opt = options[tok.index]
+            legal_opt_tokens.append((tok_i, tok.index, option_dedup_key(opt), float(prior_probs[tok_i]), opt))
+        if legal_opt_tokens:
+            ranked_rec = sorted(legal_opt_tokens, key=lambda x: (-round(x[3], 5), x[0]))
+            top1_tok = deterministic_argmax_probs(prior_probs, encoded.mask)
+            # Never skip on high prior when raw top-1 wants `finish` (taking 0 cards while targets exist)!
+            if top1_tok != finish_tok and ranked_rec[0][3] >= eff_skip:
+                return []
+            fill_n = min(rem_picks, len(ranked_rec))
+            needs_finish_after = (len(already_selected) + fill_n < target_max)
+            distinct_keys = {x[2] for x in ranked_rec}
+            pool = []
+            if len(distinct_keys) == 1:
+                pool = ranked_rec[:fill_n]
+            else:
+                # Keep up to `fill_n` copies per key only if needed to reach `fill_n`, while ensuring
+                # distinct high-prior card keys aren't crowded out of the bounded combination pool.
+                max_pool = min(len(ranked_rec), fill_n + 4)
+                key_cnt = {}
+                per_key_cap = max(2, fill_n - len(distinct_keys) + 1)
+                for item in ranked_rec:
+                    dk = item[2]
+                    if key_cnt.get(dk, 0) >= per_key_cap:
+                        continue
+                    key_cnt[dk] = key_cnt.get(dk, 0) + 1
+                    pool.append(item)
+                    if len(pool) >= max_pool:
+                        break
+                if len(pool) < fill_n:
+                    pool = ranked_rec[:max_pool]
+
+            combo_map = {}
+            for combo in itertools.combinations(pool, fill_n):
+                mset = tuple(sorted(x[2] for x in combo))
+                score = sum(x[3] for x in combo)
+                prev = combo_map.get(mset)
+                if prev is None or score > prev[0] + 1e-6:
+                    combo_map[mset] = (score, combo)
+            ranked_combos = sorted(
+                combo_map.values(),
+                key=lambda item: (-round(item[0], 5), tuple(x[0] for x in item[1])),
+            )
+            out_rec = []
+            used_leads = set()
+            used_msets = set()
+
+            def _add_rec_finish():
+                if finish_tok is not None and finish_tok not in used_leads:
+                    used_leads.add(finish_tok)
+                    out_rec.append((finish_tok, {'operation': 'select', 'optionSigs': list(already_sigs)}))
+                    return True
+                return False
+
+            def _add_rec_combo(combo, *, prefer_tok=None):
+                mset = tuple(sorted(x[2] for x in combo))
+                if mset in used_msets:
+                    return False
+                lead = None
+                if prefer_tok is not None:
+                    lead = next((x for x in combo if x[0] == prefer_tok and x[0] not in used_leads), None)
+                if lead is None:
+                    lead = next((x for x in combo if x[0] not in used_leads), None)
+                if lead is None:
+                    return False
+                used_msets.add(mset)
+                used_leads.add(lead[0])
+                ordered_c = [lead] + [x for x in combo if x[0] != lead[0]]
+                sem = {
+                    'operation': 'select',
+                    'optionSigs': [*already_sigs, *[option_semantic_sig(x[4]) for x in ordered_c]],
+                }
+                if needs_finish_after:
+                    sem['finishAfter'] = True
+                out_rec.append((lead[0], sem))
+                return True
+
+            if top1_tok == finish_tok:
+                _add_rec_finish()
+            else:
+                top_c = next((c for _, c in ranked_combos if any(x[0] == top1_tok for x in c)), None)
+                if top_c is not None:
+                    _add_rec_combo(top_c, prefer_tok=top1_tok)
+            rec_budget = max(2, int(cfg.choice_top_k))
+            for _sc, combo in ranked_combos:
+                if len(out_rec) >= rec_budget:
+                    break
+                _add_rec_combo(combo)
+            if finish_tok is not None and finish_tok not in used_leads and len(out_rec) < rec_budget + 1:
+                _add_rec_finish()
+            if len(out_rec) >= 2:
+                return out_rec
+        return []
+
     # Collect legal complete-submission tokens, deduplicating identical deck copies
     groups = {}  # dedup_key -> {'best_idx': int, 'best_p': float, 'sum_p': float, 'sem': dict, 'opt': dict|None}
     for tok_i, tok in enumerate(tokens):
@@ -1939,6 +2775,69 @@ def _select_choice_candidates(packet, controller, encoded, prior_probs, cfg: Sea
         if active_cand is not None and has_ready_bench and active_cand['dkey'] != ranked[0]['dkey']:
             trapped_active_group = active_cand
 
+    # Generic energy-unlock high-damage attacker bypass (0 card rules!):
+    # On energy-attach / energy-transfer destination menus (`is_energy_dest_choice`), if attaching +1 energy
+    # to a non-top-1 Pokemon unlocks a high-damage attack (`damage >= 120`, e.g. 0->1 energy unlocking a
+    # prize-discounted finisher like Blood Moon, or completing an attacker's cost), NEVER skip search on
+    # high raw prior and ALWAYS include the best unlocking attacker in the searched candidate set!
+    energy_unlock_group = None
+    if is_energy_dest_choice and len(ranked) >= 2:
+        opp_prizes_taken = max(0, 6 - opp_prizes_cnt)
+        best_unlock = None  # ((dmg, is_zero_to_one, sum_p), grp)
+        for g in ranked[1:]:
+            opt = g.get('opt') or {}
+            rf = opt.get('ruleFacts') if isinstance(opt, dict) else None
+            unlocked_dmg = 0
+            is_zero_to_one = False
+            if isinstance(rf, dict) and rf.get('kind') == 'energy':
+                rf_opts = rf.get('options') or []
+                if rf_opts and isinstance(rf_opts[0], dict):
+                    bef = rf_opts[0].get('before') or {}
+                    aft = rf_opts[0].get('after') or {}
+                    bef_en = int(bef.get('energyCount', 0) or 0)
+                    bef_ok = {
+                        a.get('index') for a in (bef.get('attacks') or [])
+                        if a.get('usable') or a.get('usableIfActive')
+                    }
+                    for a in (aft.get('attacks') or []):
+                        if (a.get('usable') or a.get('usableIfActive')) and a.get('index') not in bef_ok:
+                            d_val = int(a.get('damage') or 0)
+                            if d_val >= 120:
+                                unlocked_dmg = max(unlocked_dmg, d_val)
+                                if bef_en == 0:
+                                    is_zero_to_one = True
+            elif cards_catalog:
+                mon = opt.get('mon') if isinstance(opt, dict) else None
+                if isinstance(mon, dict):
+                    st = mon.get('stack') or []
+                    ck = (st[-1] or {}).get('key') if st and isinstance(st[-1], dict) else None
+                    cdef = cards_catalog.get(ck) if ck else None
+                    if isinstance(cdef, dict):
+                        en_cnt = len(mon.get('energies') or [])
+                        ab = cdef.get('ability') if isinstance(cdef.get('ability'), dict) else {}
+                        ab_txt = f"{ab.get('name') or ''} {ab.get('text') or ''}"
+                        reduces_c = ('减少' in ab_txt and '奖赏卡' in ab_txt and ('无' in ab_txt or '能量' in ab_txt))
+                        for atk in (cdef.get('attacks') or []):
+                            if not isinstance(atk, dict):
+                                continue
+                            cost = str(atk.get('cost') or '')
+                            d_val = int(atk.get('damage') or 0)
+                            if d_val < 120 or not cost:
+                                continue
+                            c_cnt = cost.count('C')
+                            non_c = len(cost) - c_cnt
+                            eff_cost = non_c + max(0, c_cnt - (opp_prizes_taken if reduces_c else 0))
+                            if eff_cost >= 1 and en_cnt < eff_cost and en_cnt + 1 >= eff_cost:
+                                unlocked_dmg = max(unlocked_dmg, d_val)
+                                if en_cnt == 0 and eff_cost == 1:
+                                    is_zero_to_one = True
+            if unlocked_dmg >= 120:
+                sc = (1 if is_zero_to_one else 0, unlocked_dmg, float(g.get('sum_p', 0.0)))
+                if best_unlock is None or sc > best_unlock[0]:
+                    best_unlock = (sc, g)
+        if best_unlock is not None:
+            energy_unlock_group = best_unlock[1]
+
     # Stage 10.1 (2A): Endgame functional Basic slots on 1-card deck searches (0 card rules)
     endgame_deck_extras = []
     if (is_deck_card_choice
@@ -1947,16 +2846,95 @@ def _select_choice_candidates(packet, controller, encoded, prior_probs, cfg: Sea
         endgame_deck_extras = _endgame_deck_search_extras(packet, ranked, cards_catalog)
     has_non_top_endgame_extra = any(g['dkey'] != ranked[0]['dkey'] for g in endgame_deck_extras)
 
-    if ranked[0]['sum_p'] >= eff_skip and trapped_active_group is None and not has_non_top_endgame_extra:
+    # Generic duplicate non-evolving support Basic guard on 1-card deck tutors (0 card names!):
+    # When `ranked[0]` is a non-evolving Basic Pokemon (`stage == 0`, `max_evo_stage == 0`) that ALREADY
+    # has >=1 copy of its species in play on own board, while the menu offers at least one evolving-line
+    # Basic (`stage == 0`, `max_evo_stage >= 1`) whose evolution line currently has <=1 copy in play and
+    # bench has space, NEVER skip search on high prior and ALWAYS include up to 2 under-represented
+    # evolving Basics so search compares developing/backing up evolution lines vs stacking duplicates!
+    dup_support_evo_extras = []
+    if (is_deck_card_choice
+            and int(choice.get('max', 0)) == 1
+            and len(already_selected) == 0
+            and cards_catalog
+            and len(ranked) >= 2
+            and len(own.get('bench') or []) < _own_bench_limit(state, own, cards_catalog)):
+        top_sigs = (ranked[0].get('sem') or {}).get('optionSigs') or []
+        top_ck = top_sigs[-1].get('cardKey') if top_sigs and isinstance(top_sigs[-1], dict) else None
+        top_cdef = (cards_catalog.get(top_ck) or {}) if top_ck else {}
+        if top_cdef.get('kind') == 'pokemon' and int(top_cdef.get('stage', 1) or 0) == 0:
+            max_evo_by_key, root_base_by_key = _catalog_evolution_info(cards_catalog)
+            if max_evo_by_key.get(top_ck, 0) == 0:
+                species_in_play = Counter()
+                line_in_play = Counter()
+                for mon in [own.get('active'), *(own.get('bench') or [])]:
+                    if not isinstance(mon, dict):
+                        continue
+                    st = mon.get('stack') or []
+                    if not st:
+                        continue
+                    top_m_ck = (st[-1] or {}).get('key') if isinstance(st[-1], dict) else None
+                    base_m_ck = (st[0] or {}).get('key') if isinstance(st[0], dict) else None
+                    if top_m_ck:
+                        m_def = cards_catalog.get(top_m_ck) or {}
+                        species_in_play[str(m_def.get('name') or top_m_ck)] += 1
+                        line_in_play[root_base_by_key.get(top_m_ck, str(m_def.get('name') or top_m_ck))] += 1
+                    if base_m_ck and base_m_ck != top_m_ck:
+                        b_def = cards_catalog.get(base_m_ck) or {}
+                        b_nm = str(b_def.get('name') or base_m_ck)
+                        species_in_play[b_nm] += 1
+                top0_species = str(top_cdef.get('name') or top_ck)
+                if species_in_play.get(top0_species, 0) >= 1:
+                    evo_cands = []
+                    for g in ranked[1:]:
+                        g_sigs = (g.get('sem') or {}).get('optionSigs') or []
+                        g_ck = g_sigs[-1].get('cardKey') if g_sigs and isinstance(g_sigs[-1], dict) else None
+                        g_def = (cards_catalog.get(g_ck) or {}) if g_ck else {}
+                        if g_def.get('kind') != 'pokemon' or int(g_def.get('stage', 1) or 0) != 0:
+                            continue
+                        m_stage = max_evo_by_key.get(g_ck, 0)
+                        if m_stage < 1:
+                            continue
+                        base_nm = root_base_by_key.get(g_ck, str(g_def.get('name') or g_ck))
+                        l_cnt = int(line_in_play.get(base_nm, 0))
+                        if l_cnt <= 1:
+                            evo_cands.append((m_stage, l_cnt, g))
+                    if evo_cands:
+                        evo_cands.sort(key=lambda it: (-it[0], it[1], -round(float(it[2]['sum_p']), 5), it[2]['best_idx']))
+                        seen_evo_lines = set()
+                        for _ms, _lc, g in evo_cands:
+                            g_ck = ((g.get('sem') or {}).get('optionSigs') or [{}])[-1].get('cardKey')
+                            base_nm = root_base_by_key.get(g_ck, str(g_ck))
+                            if base_nm in seen_evo_lines:
+                                continue
+                            seen_evo_lines.add(base_nm)
+                            dup_support_evo_extras.append(g)
+                            if len(dup_support_evo_extras) >= 2:
+                                break
+
+    if (ranked[0]['sum_p'] >= eff_skip
+            and trapped_active_group is None
+            and energy_unlock_group is None
+            and not has_non_top_endgame_extra
+            and not dup_support_evo_extras):
         return []
 
     k = max(2, min(eff_top_k, len(ranked)))
     picked = list(ranked[:k])
     if trapped_active_group is not None and all(g['dkey'] != trapped_active_group['dkey'] for g in picked):
         picked.append(trapped_active_group)
+    if energy_unlock_group is not None and all(g['dkey'] != energy_unlock_group['dkey'] for g in picked):
+        picked.append(energy_unlock_group)
     for eg in endgame_deck_extras:
         if all(g['dkey'] != eg['dkey'] for g in picked):
             picked.append(eg)
+    for dg in dup_support_evo_extras:
+        if all(g['dkey'] != dg['dkey'] for g in picked):
+            picked.append(dg)
+    if dup_support_evo_extras:
+        for g in picked:
+            if isinstance(g.get('sem'), dict):
+                g['sem'] = {**g['sem'], 'qDrivenChoice': True}
     if is_universal_tutor and cards_catalog and len(ranked) > len(picked):
         # Always include the highest-prior energy card alongside top-K in cross-category 1-card tutors
         # so search can explicitly evaluate grabbing an energy to attack this turn (0 card rules!).
@@ -1969,6 +2947,79 @@ def _select_choice_candidates(packet, controller, encoded, prior_probs, cfg: Sea
             best_en = next((g for g in ranked[k:] if _is_energy_group(g) and g['sum_p'] >= 1e-4), None)
             if best_en is not None:
                 picked.append(best_en)
+    if cfg.low_prior_explore_slots > 0 and len(ranked) > len(picked):
+        picked_dkeys = {g['dkey'] for g in picked}
+        rem_groups = [g for g in ranked if g['dkey'] not in picked_dkeys and g['dkey'] != '__finish__']
+        if rem_groups:
+            if is_deck_card_choice and cards_catalog:
+                cur_t = int(state.get('turn', 0) or 0)
+                bench_ok = len(own.get('bench') or []) < _own_bench_limit(state, own, cards_catalog)
+                in_play_species = set()
+                evolvable_names = set()
+                for m in [own.get('active'), *(own.get('bench') or [])]:
+                    if not isinstance(m, dict) or not (m.get('stack') or []):
+                        continue
+                    mk = (m['stack'][-1] or {}).get('key')
+                    if not mk:
+                        continue
+                    nm = str((cards_catalog.get(mk) or {}).get('name') or mk)
+                    in_play_species.add(nm)
+                    if int(m.get('born', 999) or 0) < cur_t:
+                        evolvable_names.add(nm)
+
+                def _deck_explore_key(grp):
+                    sigs = (grp.get('sem') or {}).get('optionSigs') or []
+                    ck = sigs[-1].get('cardKey') if sigs and isinstance(sigs[-1], dict) else None
+                    cdef = (cards_catalog.get(ck) or {}) if ck else {}
+                    ckind = cdef.get('kind')
+                    if ckind == 'pokemon':
+                        stg = int(cdef.get('stage', 0) or 0)
+                        nm = str(cdef.get('name') or ck)
+                        playable = (stg == 0 and bench_ok) or (stg >= 1 and str(cdef.get('from') or '') in evolvable_names)
+                        unfielded = (nm not in in_play_species)
+                        ab_d = cdef.get('ability') if isinstance(cdef.get('ability'), dict) else {}
+                        ab_t = str(ab_d.get('text') or '')
+                        is_etb_or_weak = any(t in ab_t for t in ('放入备战区时', '放置到备战区时', '放于备战区时', '出场时', '弱点'))
+                        has_fn = bool(ab_d or (cdef.get('attacks') or []))
+                        max_d = max((int((a or {}).get('damage') or 0) for a in (cdef.get('attacks') or [])), default=0)
+                        return (
+                            1 if playable else 0,
+                            1 if unfielded else 0,
+                            1 if is_etb_or_weak else 0,
+                            1 if has_fn else 0,
+                            max_d // 60,
+                            float(grp['sum_p']),
+                        )
+                    return (1, 0, 1, 0, float(grp['sum_p']))
+
+                rem_groups.sort(key=_deck_explore_key, reverse=True)
+            elif is_own_hand and cards_catalog:
+                top_sigs = (ranked[0].get('sem') or {}).get('optionSigs') or []
+                top_ck = top_sigs[-1].get('cardKey') if top_sigs and isinstance(top_sigs[-1], dict) else None
+                top_kind = (cards_catalog.get(top_ck) or {}).get('kind') if top_ck else None
+
+                def _discard_explore_key(grp):
+                    sigs = (grp.get('sem') or {}).get('optionSigs') or []
+                    ck = sigs[-1].get('cardKey') if sigs and isinstance(sigs[-1], dict) else None
+                    ckind = (cards_catalog.get(ck) or {}).get('kind') if ck else None
+                    # Prefer keeping Pokemon by exploring discarding basic energy or distinct card kinds
+                    return (2 if ckind == 'energy' else (1 if ckind != 'pokemon' else 0), 1 if ckind != top_kind else 0, float(grp['sum_p']))
+
+                rem_groups.sort(key=_discard_explore_key, reverse=True)
+            for eg in rem_groups[: cfg.low_prior_explore_slots]:
+                picked.append(eg)
+    if is_own_hand and cards_catalog and len(picked) >= 2 and cfg.low_prior_explore_slots > 0:
+        top0_s = (ranked[0].get('sem') or {}).get('optionSigs') or []
+        top0_ck = top0_s[-1].get('cardKey') if top0_s and isinstance(top0_s[-1], dict) else None
+        if (cards_catalog.get(top0_ck) or {}).get('kind') == 'pokemon':
+            has_non_pok_alt = any(
+                (cards_catalog.get((((g.get('sem') or {}).get('optionSigs') or [{}])[-1]).get('cardKey')) or {}).get('kind') != 'pokemon'
+                for g in picked[1:]
+            )
+            if has_non_pok_alt:
+                for g in picked:
+                    if isinstance(g.get('sem'), dict):
+                        g['sem'] = {**g['sem'], 'qDrivenChoice': True}
     return [(g['best_idx'], g['sem']) for g in picked]
 
 
@@ -2104,7 +3155,17 @@ def _infer_promotion_advance_mode(packet):
     return 'none'
 
 
-def _select_ply2_candidates(packet, encoded, prior_probs, cfg: SearchConfig, *, skip_threshold=None, must_play_card_key=None):
+def _select_ply2_candidates(
+    packet,
+    encoded,
+    prior_probs,
+    cfg: SearchConfig,
+    *,
+    skip_threshold=None,
+    must_play_card_key=None,
+    etb_only=False,
+    force_include_attack=False,
+):
     """Select up to `ply2_top_k` (+ optional best legal attack, tool attack `index == 99`,
     and freshly-tutored `must_play_card_key`) candidates at a post-root same-turn `action` node
     for Stage 9.3/10.1 multi-ply combo tree expansion."""
@@ -2124,6 +3185,7 @@ def _select_ply2_candidates(packet, encoded, prior_probs, cfg: SearchConfig, *, 
         (i for i in ranked if cands[i]['action'].get('type') == 'attack' and cands[i]['action'].get('index') == 99),
         None,
     )
+    best_atk = next((i for i in ranked if cands[i]['action'].get('type') == 'attack'), None)
     must_play_idx = None
     if must_play_card_key:
         must_play_idx = next(
@@ -2134,6 +3196,18 @@ def _select_ply2_candidates(packet, encoded, prior_probs, cfg: SearchConfig, *, 
             ),
             None,
         )
+    if etb_only:
+        # Fast Phase-1 Sequential Halving screen: expand ONLY when a freshly-tutored card
+        # is playable from hand OR when a tutored/ETB chain unlocked an attack not at ranked[0]!
+        out_fast = [ranked[0]]
+        if must_play_idx is not None and must_play_idx not in out_fast:
+            out_fast.append(must_play_idx)
+        if cfg.ply2_include_attack and (must_play_idx is not None or force_include_attack):
+            if best_atk is not None and best_atk not in out_fast:
+                out_fast.append(best_atk)
+            if tool_atk_idx is not None and tool_atk_idx not in out_fast:
+                out_fast.append(tool_atk_idx)
+        return out_fast
     thresh = cfg.ply2_skip_prior_threshold if skip_threshold is None else float(skip_threshold)
     force_tool = bool(cfg.ply2_include_attack and tool_atk_idx is not None and tool_atk_idx != ranked[0])
     force_tutored = bool(must_play_idx is not None and must_play_idx != ranked[0])
@@ -2547,7 +3621,8 @@ class GumbelISSearcher:
                     return_meta=True,
                 )
                 plan_only_force = bool(root_meta.get('plan_only_force', False))
-                entries = [(c, None) for c in cands]
+                act_sem = {'qDrivenChoice': True} if root_meta.get('q_driven_force') else None
+                entries = [(c, act_sem) for c in cands]
             else:
                 # Detect KO promotion FIRST and route EVERY post-KO promotion (both own-turn self-KO
                 # like Dusclops/Dusknoir Cursed Blast where opponent took a prize in between, AND
@@ -2578,7 +3653,12 @@ class GumbelISSearcher:
                         and req.tx_root.get('rootActionSig')
                         and act_ctx.get('seat') == int(pkt['player'])):
                     branch_mode = 'choice_replay'
-                    is_num_choice = _is_pure_numeric_choice(pkt) or _is_damage_counter_target_choice(pkt)
+                    is_dmg_amt_req = bool(
+                        req.controller is not None
+                        and getattr(req.controller, 'plans', None) is not None
+                        and getattr(req.controller, 'amount', None) is None
+                    )
+                    is_num_choice = _is_pure_numeric_choice(pkt) or _is_damage_counter_target_choice(pkt) or is_dmg_amt_req
                     entries = _select_choice_candidates(
                         pkt, req.controller, req.encoded, req.prior_probs, cfg,
                         catalog=getattr(self.encoder, 'catalog', None),
@@ -2639,18 +3719,6 @@ class GumbelISSearcher:
             req_timed_out[req_idx] = False
             req_aborted_splits[req_idx] = 0
 
-        def _budget_exceeded(r_idx: int) -> bool:
-            b = req_budget_ms.get(r_idx, 0.0)
-            if b <= 0.0:
-                return False
-            return ((time.perf_counter() - t_search_start) * 1000.0) >= req_soft_ms[r_idx]
-
-        def _split_budget_exceeded(r_idx: int) -> bool:
-            b = req_budget_ms.get(r_idx, 0.0)
-            if b <= 0.0:
-                return False
-            return ((time.perf_counter() - t_search_start) * 1000.0) >= req_split_ms[r_idx]
-
         def _observe_branch_memory(bm_obj, pkt_obj):
             if not is_v9 or pkt_obj is None:
                 return
@@ -2661,8 +3729,197 @@ class GumbelISSearcher:
                 if mem is not None:
                     mem.observe(pkt_obj)
 
+        has_halving_reqs = bool(
+            cfg.sequential_halving
+            and cfg.worlds >= 2
+            and any(len(it[5]) > cfg.halving_keep_top_m for it in active_reqs)
+        )
+        direct_reqs = [it for it in active_reqs if not (has_halving_reqs and len(it[5]) > cfg.halving_keep_top_m)]
+        halving_reqs = [it for it in active_reqs if has_halving_reqs and len(it[5]) > cfg.halving_keep_top_m]
+        phase_plan = ['phase1', 'phase2'] if has_halving_reqs else ['full']
+        p1_saved = {}
+        phase2_reqs_from_p1 = []
+        precomputed_root_nodes = {}
+
+        for _phase_mode in phase_plan:
+            if _phase_mode == 'phase1':
+                phase_reqs = halving_reqs
+                cur_worlds = int(cfg.halving_phase1_worlds)
+                cur_horizon = int(cfg.halving_phase1_turn_horizon)
+                cur_max_steps = int(cfg.halving_phase1_max_steps)
+                cur_etb_only_ply2 = True
+                cur_count_soft_timeout = False
+                cur_precomputed = {}
+                cur_soft_ms = {
+                    ri: (
+                        min(req_soft_ms[ri], max(250.0, cfg.halving_phase1_budget_frac * req_budget_ms[ri]))
+                        if req_budget_ms[ri] > 0.0 else 0.0
+                    )
+                    for ri, *_ in phase_reqs
+                }
+                cur_split_ms = dict(cur_soft_ms)
+            else:
+                phase_reqs = (direct_reqs + phase2_reqs_from_p1) if _phase_mode == 'phase2' else active_reqs
+                if not phase_reqs:
+                    continue
+                cur_worlds = int(cfg.worlds)
+                cur_horizon = int(cfg.turn_horizon)
+                cur_max_steps = int(cfg.max_sim_steps)
+                cur_etb_only_ply2 = False
+                cur_count_soft_timeout = True
+                cur_precomputed = precomputed_root_nodes if _phase_mode == 'phase2' else {}
+                cur_soft_ms = req_soft_ms
+                cur_split_ms = req_split_ms
+
+            phase_cand_meta = self._run_search_phase(
+                phase_reqs=phase_reqs,
+                results=results,
+                t_search_start=t_search_start,
+                req_budget_ms=req_budget_ms,
+                req_soft_ms=req_soft_ms,
+                cur_soft_ms=cur_soft_ms,
+                cur_split_ms=cur_split_ms,
+                req_timed_out=req_timed_out,
+                req_aborted_splits=req_aborted_splits,
+                cur_worlds=cur_worlds,
+                cur_horizon=cur_horizon,
+                cur_max_steps=cur_max_steps,
+                cur_etb_only_ply2=cur_etb_only_ply2,
+                cur_count_soft_timeout=cur_count_soft_timeout,
+                precomputed_root_nodes=cur_precomputed,
+                is_v9=is_v9,
+                PublicMemoryTrackerCls=PublicMemoryTrackerCls,
+                _observe_branch_memory=_observe_branch_memory,
+            )
+
+            if _phase_mode == 'phase1':
+                for item in halving_reqs:
+                    req_idx, req, kind, branch_mode, promote_advance, entries, top1_idx, is_ko_promo, plan_only_force, is_num_choice = item
+                    p1_res = results[req_idx]
+                    p1_meta = phase_cand_meta.get(req_idx) or {}
+                    elapsed_now = (time.perf_counter() - t_search_start) * 1000.0
+                    b_ms = req_budget_ms.get(req_idx, 0.0)
+                    rem_ms = (req_soft_ms[req_idx] - elapsed_now) if b_ms > 0.0 else float('inf')
+                    if p1_res is None or not p1_res.searched:
+                        continue
+                    min_p2_need_ms = max(float(cfg.halving_min_phase2_ms), 0.85 * elapsed_now)
+                    if b_ms > 0.0 and rem_ms < min_p2_need_ms:
+                        p1_res.halving_rounds = 1
+                        p1_res.phase1_candidates = len(entries)
+                        p1_res.phase2_candidates = 0
+                        p1_res.timed_out = bool(elapsed_now >= req_soft_ms[req_idx])
+                        continue
+                    p1_q = p1_meta.get('cand_q') or {}
+                    p1_win = p1_meta.get('term_win') or set()
+                    p1_loss = p1_meta.get('term_loss') or set()
+                    p1_noop = p1_meta.get('noop_empty') or set()
+                    p1_w0_term = p1_meta.get('w0_terminal') or {}
+
+                    def _p1_score(ent):
+                        ci = int(ent[0])
+                        pv = float(req.prior_probs[ci]) if ci < len(req.prior_probs) else 0.0
+                        return (
+                            1 if ci in p1_q else 0,
+                            1 if ci in p1_win else 0,
+                            1 if ci not in p1_loss else 0,
+                            1 if ci not in p1_noop else 0,
+                            round(float(p1_q.get(ci, -2.0)), 5),
+                            round(pv, 6),
+                            -ci,
+                        )
+
+                    ranked_p1 = sorted(entries, key=_p1_score, reverse=True)
+                    keep_m = max(2, min(int(cfg.halving_keep_top_m), len(ranked_p1)))
+                    finalists = list(ranked_p1[:keep_m])
+                    if cfg.halving_keep_raw_top1 and int(top1_idx) not in p1_noop:
+                        top1_ent = next((e for e in entries if int(e[0]) == int(top1_idx)), None)
+                        if top1_ent is not None and all(int(e[0]) != int(top1_idx) for e in finalists):
+                            if rem_ms >= 1800.0:
+                                finalists.append(top1_ent)
+                            else:
+                                finalists[-1] = top1_ent
+                    for f_ent in finalists:
+                        f_ci = int(f_ent[0])
+                        if f_ci in p1_w0_term:
+                            precomputed_root_nodes[(req_idx, 0, f_ci)] = p1_w0_term[f_ci]
+                    p1_saved[req_idx] = {
+                        'res': p1_res,
+                        'n_p1': len(entries),
+                        'n_p2': len(finalists),
+                    }
+                    phase2_reqs_from_p1.append((
+                        req_idx, req, kind, branch_mode, promote_advance,
+                        finalists, top1_idx, is_ko_promo, plan_only_force, is_num_choice,
+                    ))
+            elif _phase_mode == 'phase2':
+                for req_idx, sv in p1_saved.items():
+                    p1_r = sv['res']
+                    p2_r = results[req_idx]
+                    if p2_r is None or not p2_r.searched:
+                        if p2_r is not None:
+                            p1_r.sim_steps += int(p2_r.sim_steps)
+                            p1_r.failed_branches += int(p2_r.failed_branches)
+                            p1_r.ply2_splits += int(p2_r.ply2_splits)
+                            p1_r.aborted_splits += int(p2_r.aborted_splits)
+                        p1_r.halving_rounds = 1
+                        p1_r.phase1_candidates = int(sv['n_p1'])
+                        p1_r.phase2_candidates = int(sv['n_p2'])
+                        p1_r.timed_out = bool(req_timed_out.get(req_idx, False))
+                        results[req_idx] = p1_r
+                    else:
+                        p2_r.sim_steps += int(p1_r.sim_steps)
+                        p2_r.failed_branches += int(p1_r.failed_branches)
+                        p2_r.ply2_splits += int(p1_r.ply2_splits)
+                        p2_r.aborted_splits += int(p1_r.aborted_splits)
+                        p2_r.halving_rounds = 2
+                        p2_r.phase1_candidates = int(sv['n_p1'])
+                        p2_r.phase2_candidates = int(sv['n_p2'])
+
+        elapsed_ms_total = (time.perf_counter() - t_search_start) * 1000.0
+        for res in results:
+            if res is not None:
+                res.elapsed_ms = elapsed_ms_total
+        return results
+
+    def _run_search_phase(
+        self,
+        *,
+        phase_reqs,
+        results,
+        t_search_start,
+        req_budget_ms,
+        req_soft_ms,
+        cur_soft_ms,
+        cur_split_ms,
+        req_timed_out,
+        req_aborted_splits,
+        cur_worlds,
+        cur_horizon,
+        cur_max_steps,
+        cur_etb_only_ply2,
+        cur_count_soft_timeout,
+        precomputed_root_nodes,
+        is_v9,
+        PublicMemoryTrackerCls,
+        _observe_branch_memory,
+    ):
+        cfg = self.config
+
+        def _budget_exceeded(r_idx: int) -> bool:
+            s_lim = cur_soft_ms.get(r_idx, 0.0)
+            if s_lim <= 0.0:
+                return False
+            return ((time.perf_counter() - t_search_start) * 1000.0) >= s_lim
+
+        def _split_budget_exceeded(r_idx: int) -> bool:
+            sp_lim = cur_split_ms.get(r_idx, 0.0)
+            if sp_lim <= 0.0:
+                return False
+            return ((time.perf_counter() - t_search_start) * 1000.0) >= sp_lim
+
         # Group spawned slot IDs by SearchEnv worker for guaranteed cleanup
         env_slots = {}  # id(search_env) -> (search_env, [slot_id, ...])
+        phase_cand_meta = {}
 
         def register_slot(senv, slot_id):
             key = id(senv)
@@ -2673,7 +3930,7 @@ class GumbelISSearcher:
         try:
             # 1. Determinize K closed-decklist parallel worlds per active request (pipelined across workers!)
             det_by_env = {}  # id(senv) -> (senv, [item, ...])
-            for req_idx, req, kind, branch_mode, _adv, entries, _, _is_ko, _plan_only, _is_num in active_reqs:
+            for req_idx, req, kind, branch_mode, _adv, entries, _, _is_ko, _plan_only, _is_num in phase_reqs:
                 key = id(req.search_env)
                 if key not in det_by_env:
                     det_by_env[key] = (req.search_env, [])
@@ -2686,7 +3943,9 @@ class GumbelISSearcher:
                 else:
                     det_state = req.packet['observation']['state']
                     known_top = req.packet['observation'].get('knownDeckTop')
-                for w in range(cfg.worlds):
+                for w in range(cur_worlds):
+                    if precomputed_root_nodes and all((req_idx, w, int(ci)) in precomputed_root_nodes for ci, _ in entries):
+                        continue
                     slot_id = f"r{req_idx}_w{w}"
                     register_slot(req.search_env, slot_id)
                     item = {
@@ -2705,7 +3964,7 @@ class GumbelISSearcher:
                         item['trackerId'] = req.tracker_id
                     det_by_env[key][1].append(item)
 
-            det_pending = [(senv, senv.send_determinize_many(items)) for senv, items in det_by_env.values()]
+            det_pending = [(senv, senv.send_determinize_many(items)) for senv, items in det_by_env.values() if items]
             for senv, rid in det_pending:
                 senv.recv(rid)
 
@@ -2715,7 +3974,7 @@ class GumbelISSearcher:
             clone_promote_by_env = {}   # id(senv) -> (senv, [item, ...])
             clone_opp_board_by_env = {} # id(senv) -> (senv, [item, ...])
             branch_meta = {}            # (id(senv), branch_slot_id) -> dict
-            for req_idx, req, kind, branch_mode, promote_advance, entries, _, _is_ko, _plan_only, _is_num in active_reqs:
+            for req_idx, req, kind, branch_mode, promote_advance, entries, _, _is_ko, _plan_only, _is_num in phase_reqs:
                 senv = req.search_env
                 key = id(senv)
                 raw_turn = int(req.packet['observation']['state']['turn'])
@@ -2742,10 +4001,14 @@ class GumbelISSearcher:
                 root_cands = req.packet['decision'].get('candidates') or []
                 revealed_flips = (_revealed_coin_flips(req.tx_root['visibleState'], req.packet['observation']['state'])
                                   if branch_mode == 'choice_replay' else [])
+                revealed_confusion_flips = (_revealed_confusion_flips(req.tx_root['visibleState'], req.packet['observation']['state'])
+                                            if branch_mode == 'choice_replay' else [])
                 cur_choice_title = (req.packet['decision'].get('choice') or {}).get('title')
-                for w in range(cfg.worlds):
+                for w in range(cur_worlds):
                     base_slot = f"r{req_idx}_w{w}"
                     for cand_idx, branch_sem in entries:
+                        if precomputed_root_nodes and (req_idx, w, int(cand_idx)) in precomputed_root_nodes:
+                            continue
                         branch_id = f"r{req_idx}_w{w}_c{cand_idx}"
                         register_slot(senv, branch_id)
                         rng_seed = int((req.seed + w * 7919 + cand_idx * 3571 + 17) & 0xffffffff)
@@ -2769,6 +4032,7 @@ class GumbelISSearcher:
                                 'prefixSelections': req.tx_root.get('prefixSelections') or [],
                                 'currentChoiceTitle': cur_choice_title,
                                 'revealedFlips': revealed_flips,
+                                'revealedConfusionFlips': revealed_confusion_flips,
                                 'branchSelection': branch_sem,
                                 'rngSeed': rng_seed,
                             })
@@ -2837,7 +4101,35 @@ class GumbelISSearcher:
                         if branch_mode == 'choice_replay' and isinstance(branch_sem, dict):
                             osigs = branch_sem.get('optionSigs') or []
                             if len(osigs) == 1 and isinstance(osigs[0], dict) and osigs[0].get('cardKey'):
-                                init_tutored_key = osigs[0]['cardKey']
+                                cand_ck = osigs[0]['cardKey']
+                                if cur_etb_only_ply2:
+                                    cards_cat_p1 = (getattr(self.encoder, 'catalog', None) or {}).get('cards') or {}
+                                    cd_p1 = (cards_cat_p1.get(cand_ck) or {}) if cards_cat_p1 else {}
+                                    if cards_cat_p1 and cd_p1.get('kind') == 'pokemon' and int(cd_p1.get('stage', 0) or 0) == 0:
+                                        ab_p1 = cd_p1.get('ability') if isinstance(cd_p1.get('ability'), dict) else {}
+                                        ab_t_p1 = str(ab_p1.get('text') or '')
+                                        has_imm_ab = any(t in ab_t_p1 for t in ('备战区时', '出场时', '弱点', '每回合1次'))
+                                        opp_p_b = (
+                                            req_players_b[1 - root_seat]
+                                            if len(req_players_b) >= 2 and isinstance(req_players_b[1 - root_seat], dict)
+                                            else {}
+                                        )
+                                        opp_prz_l = opp_p_b.get('prizes')
+                                        opp_taken_p1 = max(0, 6 - (len(opp_prz_l) if isinstance(opp_prz_l, list) else 6))
+                                        reduces_c_p1 = ('减少' in ab_t_p1 and '奖赏' in ab_t_p1)
+                                        has_fast_atk = any(
+                                            (len(str(a.get('cost') or '')) - str(a.get('cost') or '').count('C'))
+                                            + max(0, str(a.get('cost') or '').count('C') - (opp_taken_p1 if reduces_c_p1 else 0)) <= 1
+                                            and int(a.get('damage') or 0) >= 80
+                                            for a in (cd_p1.get('attacks') or [])
+                                            if isinstance(a, dict)
+                                        )
+                                        if has_imm_ab or has_fast_atk:
+                                            init_tutored_key = cand_ck
+                                    else:
+                                        init_tutored_key = cand_ck
+                                else:
+                                    init_tutored_key = cand_ck
                         branch_meta[(key, branch_id)] = {
                             'req_idx': req_idx,
                             'req': req,
@@ -2851,8 +4143,12 @@ class GumbelISSearcher:
                             'edge_sig': None,
                             'depth': 1,
                             'ply2_eligible': ply2_eligible,
+                            'etb_only_ply2': cur_etb_only_ply2,
+                            'turn_horizon': cur_horizon,
+                            'max_sim_steps': cur_max_steps,
                             'used_choice_split': False,
                             'just_tutored_key': init_tutored_key,
+                            'had_tutored_chain': bool(init_tutored_key),
                             'tx_from_slot': base_slot if branch_mode == 'action' else None,
                             'tx_root_state': req.packet['observation']['state'] if branch_mode == 'action' else None,
                             'tx_root_sig': canonical_action_signature(root_cands[cand_idx]['action']) if branch_mode == 'action' and cand_idx < len(root_cands) else None,
@@ -2930,16 +4226,18 @@ class GumbelISSearcher:
                         self._check_branch_terminal_or_horizon(bm)
 
             # 3. Lockstep batched rollout across ALL unfinished branches (with optional Stage 9.3 2/3-ply combo tree!)
-            req_sim_steps = {req_idx: 0 for req_idx, *_ in active_reqs}
-            req_ply2_splits = {req_idx: 0 for req_idx, *_ in active_reqs}
+            req_sim_steps = {req_idx: 0 for req_idx, *_ in phase_reqs}
+            req_ply2_splits = {req_idx: 0 for req_idx, *_ in phase_reqs}
             world_split_counts = {}  # (req_idx, world_idx) -> int
+            cand_split_counts = {}   # (req_idx, world_idx, cand_idx) -> int
             tree_nodes = {}          # node_id -> {'prior_probs', 'mask', 'depth', 'parent_node_id', 'edge_action', 'edge_sig'}
 
             while True:
                 need_model = []        # (bm, seat, encoded)
                 step_by_env = {}       # id(senv) -> (senv, [(bm, selection, pending_info), ...])
+                pre_clones_by_env = {}  # id(senv) -> (senv, [clone_item_dict, ...])
                 ply2_clones_by_env = {}  # id(senv) -> (senv, [(bm_child, from_slot, sig, rng_seed, pending_info), ...])
-                ply2_choice_clones_by_env = {}  # id(senv) -> (senv, [(bm_child, from_slot, root_sig, prefix_sels, title, revealed_flips, branch_sem, rng_seed, pending_info), ...])
+                ply2_choice_clones_by_env = {}  # id(senv) -> (senv, [(bm_child, from_slot, root_sig, prefix_sels, title, revealed_flips, revealed_conf_flips, branch_sem, rng_seed, pending_info), ...])
 
                 def queue_step(bm, selection, pending_info):
                     ek = id(bm['senv'])
@@ -2951,12 +4249,61 @@ class GumbelISSearcher:
                 for bm in list(branch_meta.values()):
                     if bm['done']:
                         continue
-                    if _budget_exceeded(bm['req_idx']):
+                    bm['_finishing_choice'] = False
+                    elapsed_now_b = (time.perf_counter() - t_search_start) * 1000.0
+                    hard_soft_hit = (req_soft_ms.get(bm['req_idx'], 0.0) > 0.0 and elapsed_now_b >= req_soft_ms[bm['req_idx']])
+                    is_active_etb_chain = bool(bm.get('used_choice_split') or bm.get('allow_etb_choice_split'))
+                    own_turn_step_cap = 9 if is_active_etb_chain else 6
+                    phase1_min_done = (cur_count_soft_timeout or int(bm.get('steps', 0)) >= own_turn_step_cap or hard_soft_hit)
+                    if phase1_min_done and _budget_exceeded(bm['req_idx']):
                         # Two-stage anytime safety: stop rolling out and route cleanly to ValueNet leaf eval
-                        # (NEVER mark failed or terminal loss!)
-                        req_timed_out[bm['req_idx']] = True
-                        bm['done'] = True
-                        continue
+                        # (NEVER mark failed or terminal loss!).
+                        # CRITICAL:
+                        # 1) Avoid feeding mid-transaction `choice` states into ValueNet (only trained on `action`
+                        #    states): allow up to 4 fast no-split raw-policy steps to finish the open `choice`.
+                        # 2) Avoid mid-opponent-turn horizon cutoffs (e.g. cutting right between Festival Lead's
+                        #    1st and 2nd attack, making a 2-prize ex look alive while a 1-prize mon already died):
+                        #    allow up to 12 fast no-split raw-policy steps (within +700ms hard cap) so the
+                        #    opponent finishes their turn before leaf ValueNet evaluation!
+                        elapsed_now_ms = (time.perf_counter() - t_search_start) * 1000.0
+                        if cur_count_soft_timeout or (req_soft_ms.get(bm['req_idx'], 0.0) > 0.0 and elapsed_now_ms >= req_soft_ms[bm['req_idx']]):
+                            req_timed_out[bm['req_idx']] = True
+                        pkt_b = bm.get('packet') or {}
+                        cur_dk = (pkt_b.get('decision') or {}).get('kind')
+                        cur_st_b = (pkt_b.get('observation') or {}).get('state') or {}
+                        cur_owner = cur_st_b.get('current')
+                        cur_turn_b = int(cur_st_b.get('turn', 0) or 0)
+                        b_ms = req_budget_ms.get(bm['req_idx'], 0.0)
+                        if (cur_dk == 'choice'
+                                and b_ms >= 300.0
+                                and bm.get('finish_choice_steps', 0) < 4):
+                            bm['finish_choice_steps'] = bm.get('finish_choice_steps', 0) + 1
+                            keep_etb_split = bool(
+                                bm.get('allow_etb_choice_split')
+                                and not bm.get('used_choice_split')
+                                and elapsed_now_ms < b_ms + 450.0
+                            )
+                            bm['_finishing_choice'] = not keep_etb_split
+                        elif (cur_owner is not None
+                                and int(cur_owner) == int(bm['root_seat'])
+                                and cur_turn_b == int(bm['root_turn'])
+                                and int(bm.get('steps', 0)) < own_turn_step_cap
+                                and b_ms >= 300.0
+                                and elapsed_now_ms < b_ms + 550.0):
+                            # Never guillotine learner's own current turn 1 step before clicking ATTACK
+                            # or taking KO prize cards after completing a tutored/ETB energy transfer!
+                            bm['finish_own_turn_steps'] = bm.get('finish_own_turn_steps', 0) + 1
+                            bm['_finishing_choice'] = not bool(bm.get('had_tutored_chain'))
+                        elif (cur_owner is not None
+                                and int(cur_owner) != int(bm['root_seat'])
+                                and b_ms >= 300.0
+                                and elapsed_now_ms < b_ms + 700.0
+                                and bm.get('finish_opp_turn_steps', 0) < 12):
+                            bm['finish_opp_turn_steps'] = bm.get('finish_opp_turn_steps', 0) + 1
+                            bm['_finishing_choice'] = True
+                        else:
+                            bm['done'] = True
+                            continue
                     any_active = True
                     pkt = bm['packet']
                     seat = int(pkt['player'])
@@ -2986,16 +4333,23 @@ class GumbelISSearcher:
                         d_kind = (pkt.get('decision') or {}).get('kind')
                         cur_turn = int(pkt['observation']['state']['turn'])
                         w_key = (bm['req_idx'], bm['world_idx'])
+                        c_key = (bm['req_idx'], bm['world_idx'], bm['cand_idx'])
                         eff_depth_cap = cfg.search_depth + (1 if bm.get('used_choice_split') else 0)
                         has_tutored_play = bool(bm.get('just_tutored_key'))
-                        split_cap = cfg.max_deep_splits_per_world + (2 if has_tutored_play else 0)
+                        has_post_etb_action = bool(bm.get('had_tutored_chain') and bm.get('used_choice_split'))
+                        is_tutored_action_split = bool(has_tutored_play or has_post_etb_action)
+                        within_action_split_cap = (
+                            cand_split_counts.get(c_key, 0) < 3
+                            if is_tutored_action_split
+                            else world_split_counts.get(w_key, 0) < cfg.max_deep_splits_per_world
+                        )
                         can_expand = (
                             bm['ply2_eligible']
                             and bm['depth'] < eff_depth_cap
                             and d_kind == 'action'
                             and seat == bm['root_seat']
                             and cur_turn == bm['root_turn']
-                            and world_split_counts.get(w_key, 0) < split_cap
+                            and within_action_split_cap
                         )
                         # Stage 10.1 (2B-2): Controlled depth-1 choice branching inside endgame deck searches
                         # (e.g. Ultra Ball -> Hawlucha / Bloodmoon) using existing `clone_and_replay_choice_many`!
@@ -3006,33 +4360,79 @@ class GumbelISSearcher:
                             else 6
                         )
                         sim_choice = (pkt.get('decision') or {}).get('choice') or {} if d_kind == 'choice' else {}
+                        sim_opts_c = sim_choice.get('options') or []
+                        is_binary_opt_c = (
+                            len(sim_opts_c) == 2
+                            and int(sim_choice.get('min', 0)) == 1
+                            and int(sim_choice.get('max', 0)) == 1
+                            and all(not isinstance(o.get('card'), dict) and not isinstance(o.get('mon'), dict) for o in sim_opts_c)
+                        )
+                        is_etb_2opt_split = (
+                            (bool(bm.get('allow_etb_choice_split')) and bm['depth'] == 2 and is_binary_opt_c)
+                            or (bm['depth'] == 1 and is_binary_opt_c)
+                        )
+                        within_choice_split_cap = (
+                            cand_split_counts.get(c_key, 0) < 3
+                            if is_etb_2opt_split
+                            else world_split_counts.get(w_key, 0) < cfg.max_deep_splits_per_world + 1
+                        )
                         can_expand_choice = (
                             bm['ply2_eligible']
-                            and bm['depth'] == 1
+                            and (is_etb_2opt_split if bm.get('etb_only_ply2') else (bm['depth'] == 1 or is_etb_2opt_split))
                             and not bm.get('used_choice_split')
                             and bm.get('tx_from_slot') is not None
                             and bm.get('tx_root_sig') is not None
                             and d_kind == 'choice'
                             and seat == bm['root_seat']
                             and cur_turn == bm['root_turn']
-                            and sim_own_prizes <= 2
+                            and (sim_own_prizes <= 2 or is_etb_2opt_split)
                             and not sim_choice.get('view')
                             and int(sim_choice.get('max', 0)) == 1
-                            and world_split_counts.get(w_key, 0) < cfg.max_deep_splits_per_world + 1
+                            and within_choice_split_cap
                         )
-                        if (can_expand or can_expand_choice) and _split_budget_exceeded(bm['req_idx']):
+                        is_essential_tutored_split = bool(
+                            has_tutored_play or is_etb_2opt_split or bm.get('had_tutored_chain')
+                        )
+                        force_etb_only_budget = False
+                        if bm.get('_finishing_choice'):
                             can_expand = False
                             can_expand_choice = False
+                        elif (can_expand or can_expand_choice) and cur_count_soft_timeout and _split_budget_exceeded(bm['req_idx']):
                             req_timed_out[bm['req_idx']] = True
-                            req_aborted_splits[bm['req_idx']] += 1
+                            if is_essential_tutored_split:
+                                # Preserve 2-option ETB confirmation & unlocked attack on freshly-tutored
+                                # cards even past 75% split budget, while suppressing unrelated generic splits!
+                                force_etb_only_budget = True
+                                if not is_etb_2opt_split:
+                                    can_expand_choice = False
+                            else:
+                                can_expand = False
+                                can_expand_choice = False
+                                req_aborted_splits[bm['req_idx']] += 1
                         if can_expand:
                             parent_depth = bm['depth']
                             skip_t = cfg.ply2_skip_prior_threshold if parent_depth == 1 else cfg.ply3_skip_prior_threshold
                             tutored_k = bm.get('just_tutored_key')
                             bm['just_tutored_key'] = None
+                            force_atk_p1 = bool(bm.get('had_tutored_chain') or bm.get('used_choice_split'))
                             deep_cands = _select_ply2_candidates(
-                                pkt, enc_sim, probs_np[row_i], cfg, skip_threshold=skip_t, must_play_card_key=tutored_k,
+                                pkt, enc_sim, probs_np[row_i], cfg,
+                                skip_threshold=skip_t,
+                                must_play_card_key=tutored_k,
+                                etb_only=bool(bm.get('etb_only_ply2') or force_etb_only_budget),
+                                force_include_attack=force_atk_p1,
                             )
+                            cat_etb = (getattr(self.encoder, 'catalog', None) or {}).get('cards') or {}
+                            def _needs_etb_snap(cand_dict):
+                                if not tutored_k or parent_depth != 1:
+                                    return False
+                                if (cand_dict.get('action') or {}).get('type') != 'play':
+                                    return False
+                                ck = (cand_dict.get('features') or {}).get('cardKey')
+                                if ck != tutored_k:
+                                    return False
+                                cd = cat_etb.get(ck) or {}
+                                return bool(cd.get('kind') == 'pokemon' and int(cd.get('stage', 1) or 0) == 0 and isinstance(cd.get('ability'), dict))
                             if len(deep_cands) >= 2:
                                 parent_nid = bm['node_id']
                                 tree_nodes[parent_nid] = {
@@ -3042,11 +4442,27 @@ class GumbelISSearcher:
                                     'parent_node_id': bm['parent_node_id'],
                                     'edge_action': bm['edge_action'],
                                     'edge_sig': bm['edge_sig'],
+                                    'tactical_split': bool(is_tutored_action_split),
                                 }
                                 req_ply2_splits[bm['req_idx']] += 1
-                                world_split_counts[w_key] = world_split_counts.get(w_key, 0) + 1
+                                if is_tutored_action_split:
+                                    cand_split_counts[c_key] = cand_split_counts.get(c_key, 0) + 1
+                                else:
+                                    world_split_counts[w_key] = world_split_counts.get(w_key, 0) + 1
                                 cands_list = pkt['decision'].get('candidates') or []
                                 next_depth = parent_depth + 1
+                                etb_snap_slot = None
+                                if any(_needs_etb_snap(cands_list[int(ci)]) for ci in deep_cands if int(ci) < len(cands_list)):
+                                    etb_snap_slot = f"{bm['slot_id']}_pre{next_depth}"
+                                    register_slot(bm['senv'], etb_snap_slot)
+                                    ek_pre = id(bm['senv'])
+                                    if ek_pre not in pre_clones_by_env:
+                                        pre_clones_by_env[ek_pre] = (bm['senv'], [])
+                                    pre_clones_by_env[ek_pre][1].append({
+                                        'fromSlotId': bm['slot_id'],
+                                        'toSlotId': etb_snap_slot,
+                                        'rngSeed': int((bm['req'].seed + bm['world_idx'] * 7919 + next_depth * 313 + 7) & 0xffffffff),
+                                    })
                                 # Spawn sibling clones BEFORE mutating parent `bm` via Child 0!
                                 for c_next in deep_cands[1:]:
                                     c_int = int(c_next)
@@ -3067,6 +4483,7 @@ class GumbelISSearcher:
                                         + c_int * 1013
                                         + 31
                                     ) & 0xffffffff)
+                                    has_etb_c = bool(etb_snap_slot and c_int < len(cands_list) and _needs_etb_snap(cands_list[c_int]))
                                     bm_child = {
                                         'req_idx': bm['req_idx'],
                                         'req': bm['req'],
@@ -3080,11 +4497,16 @@ class GumbelISSearcher:
                                         'edge_sig': sig_next,
                                         'depth': next_depth,
                                         'ply2_eligible': bm['ply2_eligible'],
+                                        'etb_only_ply2': bm.get('etb_only_ply2', False),
+                                        'turn_horizon': bm.get('turn_horizon', cur_horizon),
+                                        'max_sim_steps': bm.get('max_sim_steps', cur_max_steps),
                                         'used_choice_split': bm.get('used_choice_split', False),
                                         'just_tutored_key': None,
-                                        'tx_from_slot': None,
-                                        'tx_root_state': None,
-                                        'tx_root_sig': None,
+                                        'had_tutored_chain': bool(bm.get('had_tutored_chain') or tutored_k),
+                                        'allow_etb_choice_split': has_etb_c,
+                                        'tx_from_slot': etb_snap_slot if has_etb_c else None,
+                                        'tx_root_state': pkt['observation']['state'] if has_etb_c else None,
+                                        'tx_root_sig': sig_next if has_etb_c else None,
                                         'tx_prefix_sels': [],
                                         'senv': bm['senv'],
                                         'slot_id': child_slot_id,
@@ -3124,21 +4546,65 @@ class GumbelISSearcher:
                                         (bm_child, bm['slot_id'], sig_next, child_seed, (seat, pkt, ctrl2, tok2, sel2, tr2))
                                     )
                                 d0 = int(deep_cands[0])
+                                sig0 = canonical_action_signature(cands_list[d0]['action'])
+                                has_etb_0 = bool(etb_snap_slot and d0 < len(cands_list) and _needs_etb_snap(cands_list[d0]))
                                 bm['parent_node_id'] = parent_nid
                                 bm['node_id'] = parent_nid + (d0,)
                                 bm['edge_action'] = d0
-                                bm['edge_sig'] = canonical_action_signature(cands_list[d0]['action'])
+                                bm['edge_sig'] = sig0
                                 bm['depth'] = next_depth
+                                bm['allow_etb_choice_split'] = has_etb_0
+                                if has_etb_0:
+                                    bm['tx_from_slot'] = etb_snap_slot
+                                    bm['tx_root_state'] = pkt['observation']['state']
+                                    bm['tx_root_sig'] = sig0
+                                    bm['tx_prefix_sels'] = []
                                 act_i = d0
                             else:
-                                bm['depth'] = parent_depth + 1
-                                act_i = int(deep_cands[0]) if deep_cands else deterministic_argmax_probs(probs_np[row_i], enc_sim.mask)
+                                cands_list_1 = pkt['decision'].get('candidates') or []
+                                next_depth_1 = parent_depth + 1
+                                d0_1 = int(deep_cands[0]) if deep_cands else deterministic_argmax_probs(probs_np[row_i], enc_sim.mask)
+                                bm['depth'] = next_depth_1
+                                bm['had_tutored_chain'] = bool(bm.get('had_tutored_chain') or tutored_k)
+                                if 0 <= d0_1 < len(cands_list_1) and _needs_etb_snap(cands_list_1[d0_1]):
+                                    etb_snap_1 = f"{bm['slot_id']}_pre{next_depth_1}"
+                                    register_slot(bm['senv'], etb_snap_1)
+                                    ek_pre_1 = id(bm['senv'])
+                                    if ek_pre_1 not in pre_clones_by_env:
+                                        pre_clones_by_env[ek_pre_1] = (bm['senv'], [])
+                                    pre_clones_by_env[ek_pre_1][1].append({
+                                        'fromSlotId': bm['slot_id'],
+                                        'toSlotId': etb_snap_1,
+                                        'rngSeed': int((bm['req'].seed + bm['world_idx'] * 7919 + next_depth_1 * 313 + 7) & 0xffffffff),
+                                    })
+                                    bm['allow_etb_choice_split'] = True
+                                    bm['tx_from_slot'] = etb_snap_1
+                                    bm['tx_root_state'] = pkt['observation']['state']
+                                    bm['tx_root_sig'] = canonical_action_signature(cands_list_1[d0_1]['action'])
+                                    bm['tx_prefix_sels'] = []
+                                act_i = d0_1
                         elif can_expand_choice:
                             sess_c = bm['sessions'][seat]
                             cat_obj = getattr(self.encoder, 'catalog', None)
-                            c_entries = _select_choice_candidates(
-                                pkt, sess_c.controller, enc_sim, probs_np[row_i], cfg, catalog=cat_obj,
-                            )
+                            if is_etb_2opt_split:
+                                # Expand BOTH options of a 2-option optional ETB ability confirmation
+                                # (e.g. decline vs trigger Flying Entry) regardless of raw prior skew!
+                                toks_etb, mask_etb = sess_c.controller.menu()
+                                legal_etb = [
+                                    ti for ti in range(min(len(toks_etb), len(enc_sim.mask), len(mask_etb)))
+                                    if bool(enc_sim.mask[ti]) and bool(mask_etb[ti]) and toks_etb[ti].kind == 'option'
+                                ]
+                                legal_etb.sort(key=lambda ti: -float(probs_np[row_i][ti]))
+                                c_entries = []
+                                for ti in legal_etb:
+                                    o_etb = (sim_choice.get('options') or [])[toks_etb[ti].index]
+                                    sem_etb = semantic_choice_selection(pkt, {'decisionId': pkt['decision']['id'], 'operation': 'select', 'ids': [o_etb['id']]})
+                                    if sem_etb is not None:
+                                        c_entries.append((ti, sem_etb))
+                            else:
+                                c_entries = _select_choice_candidates(
+                                    pkt, sess_c.controller, enc_sim, probs_np[row_i], cfg, catalog=cat_obj,
+                                )
                             # Keep at most 4 choice branches (top-2 + up to 2 endgame functional slots) to bound latency
                             if len(c_entries) >= 2:
                                 if len(c_entries) > 4:
@@ -3158,9 +4624,13 @@ class GumbelISSearcher:
                                     'parent_node_id': bm['parent_node_id'],
                                     'edge_action': bm['edge_action'],
                                     'edge_sig': bm['edge_sig'],
+                                    'tactical_split': True,
                                 }
                                 req_ply2_splits[bm['req_idx']] += 1
-                                world_split_counts[w_key] = world_split_counts.get(w_key, 0) + 1
+                                if is_etb_2opt_split:
+                                    cand_split_counts[c_key] = cand_split_counts.get(c_key, 0) + 1
+                                else:
+                                    world_split_counts[w_key] = world_split_counts.get(w_key, 0) + 1
                                 next_depth = parent_depth + 1
                                 cur_c_title = sim_choice.get('title')
                                 prefix_snap = list(bm.get('tx_prefix_sels') or [])
@@ -3168,6 +4638,11 @@ class GumbelISSearcher:
                                 tx_rsig = bm['tx_root_sig']
                                 tx_flips = (
                                     _revealed_coin_flips(bm['tx_root_state'], pkt['observation']['state'])
+                                    if bm.get('tx_root_state') is not None
+                                    else []
+                                )
+                                tx_conf_flips = (
+                                    _revealed_confusion_flips(bm['tx_root_state'], pkt['observation']['state'])
                                     if bm.get('tx_root_state') is not None
                                     else []
                                 )
@@ -3205,8 +4680,12 @@ class GumbelISSearcher:
                                         'edge_sig': None,
                                         'depth': next_depth,
                                         'ply2_eligible': bm['ply2_eligible'],
+                                        'etb_only_ply2': bm.get('etb_only_ply2', False),
+                                        'turn_horizon': bm.get('turn_horizon', cur_horizon),
+                                        'max_sim_steps': bm.get('max_sim_steps', cur_max_steps),
                                         'used_choice_split': True,
                                         'just_tutored_key': c_tut_key,
+                                        'had_tutored_chain': bool(bm.get('had_tutored_chain') or c_tut_key or is_etb_2opt_split),
                                         'tx_from_slot': None,
                                         'tx_root_state': None,
                                         'tx_root_sig': None,
@@ -3246,7 +4725,7 @@ class GumbelISSearcher:
                                     if ek not in ply2_choice_clones_by_env:
                                         ply2_choice_clones_by_env[ek] = (bm['senv'], [])
                                     ply2_choice_clones_by_env[ek][1].append((
-                                        bm_child, tx_from, tx_rsig, prefix_snap, cur_c_title, tx_flips, c_sem, child_seed,
+                                        bm_child, tx_from, tx_rsig, prefix_snap, cur_c_title, tx_flips, tx_conf_flips, c_sem, child_seed,
                                         (seat, pkt, ctrl2, tok2, sel2, tr2),
                                     ))
                                 c0_tok, c0_sem = c_entries[0]
@@ -3258,6 +4737,8 @@ class GumbelISSearcher:
                                 bm['edge_sig'] = None
                                 bm['depth'] = next_depth
                                 bm['used_choice_split'] = True
+                                bm['allow_etb_choice_split'] = False
+                                bm['had_tutored_chain'] = bool(bm.get('had_tutored_chain') or is_etb_2opt_split)
                                 bm['just_tutored_key'] = c0_osigs[-1].get('cardKey') if c0_osigs and isinstance(c0_osigs[-1], dict) else None
                                 bm['tx_from_slot'] = None
                                 bm['tx_root_state'] = None
@@ -3281,7 +4762,15 @@ class GumbelISSearcher:
                         else:
                             queue_step(bm, sel, (seat, pkt, ctrl, tok, tr))
 
-                # CRITICAL ORDERING: Execute deep clones BEFORE Child 0's `batch_step` mutates parent slots!
+                # CRITICAL ORDERING: Execute pre-action snapshots and deep clones BEFORE Child 0's `batch_step` mutates parent slots!
+                if pre_clones_by_env:
+                    pre_pending = [
+                        (senv, senv.send_clone_and_step_many(items))
+                        for senv, items in pre_clones_by_env.values()
+                    ]
+                    for senv, rid in pre_pending:
+                        senv.recv(rid)
+
                 if ply2_clones_by_env:
                     p2_pending = [
                         (ek, senv, items, senv.send_clone_and_step_many([
@@ -3331,17 +4820,18 @@ class GumbelISSearcher:
                                 'prefixSelections': pref_sels,
                                 'currentChoiceTitle': c_title,
                                 'revealedFlips': c_flips,
+                                'revealedConfusionFlips': c_conf_flips,
                                 'branchSelection': c_sem,
                                 'rngSeed': c_seed,
                             }
-                            for bm_c, tx_from, tx_rsig, pref_sels, c_title, c_flips, c_sem, c_seed, _ in items
+                            for bm_c, tx_from, tx_rsig, pref_sels, c_title, c_flips, c_conf_flips, c_sem, c_seed, _ in items
                         ]))
                         for ek, (senv, items) in ply2_choice_clones_by_env.items()
                     ]
                     for ek, senv, items, rid in p2c_pending:
                         resp_list = senv.recv(rid)
                         by_id = {r['slotId']: r for r in resp_list}
-                        for bm_c, _f, _rs, _ps, _ct, _cf, _cs, _sd, (seat, p_before, ctrl2, tok2, sel2, tr2) in items:
+                        for bm_c, _f, _rs, _ps, _ct, _cf, _ccf, _cs, _sd, (seat, p_before, ctrl2, tok2, sel2, tr2) in items:
                             branch_meta[(ek, bm_c['slot_id'])] = bm_c
                             r = by_id.get(bm_c['slot_id'])
                             if r is None or 'error' in r:
@@ -3447,8 +4937,14 @@ class GumbelISSearcher:
             if need_leaf_eval:
                 batch = _collate_for_encoder(self.encoder, [row[1] for row in need_leaf_eval], self.device)
                 with torch.no_grad():
+                    w_online = float(getattr(cfg, 'blend_online_critic_weight', 0.0) or 0.0)
                     if self.value_eval_fn is not None:
-                        leaf_values = self.value_eval_fn(batch)
+                        v_ext = self.value_eval_fn(batch)
+                        if w_online > 0.0:
+                            _, v_on = self.model(batch)
+                            leaf_values = (1.0 - w_online) * v_ext + w_online * v_on
+                        else:
+                            leaf_values = v_ext
                     else:
                         _, leaf_values = self.model(batch)
                     leaf_vals = leaf_values.detach().cpu().tolist()
@@ -3485,6 +4981,20 @@ class GumbelISSearcher:
             root_empty_worlds = {}          # (req_idx, w_idx, c_idx) -> bool
             root_noop_empty_worlds = {}     # (req_idx, w_idx, c_idx) -> bool
             root_shuffled_top_worlds = {}   # (req_idx, w_idx, c_idx) -> bool
+            if precomputed_root_nodes:
+                for rwc, pre_m in precomputed_root_nodes.items():
+                    node_values[rwc] = float(pre_m['value'])
+                    node_tiebreaks[rwc] = float(pre_m.get('tiebreak', 0.0))
+                    node_term_win[rwc] = bool(pre_m.get('term_win', False))
+                    node_term_loss[rwc] = bool(pre_m.get('term_loss', False))
+                    node_win_steps[rwc] = int(pre_m.get('win_steps', 0))
+                    node_opp_prizes[rwc] = int(pre_m.get('opp_prizes', 0))
+                    if pre_m.get('empty_search'):
+                        root_empty_worlds[rwc] = True
+                    if pre_m.get('noop_empty'):
+                        root_noop_empty_worlds[rwc] = True
+                    if pre_m.get('shuffled_top'):
+                        root_shuffled_top_worlds[rwc] = True
             for bm in branch_meta.values():
                 if bm['failed'] or bm['value'] is None:
                     continue
@@ -3538,15 +5048,22 @@ class GumbelISSearcher:
                             node_term_loss[nid] = True
                             node_tiebreaks[nid] = max(node_tiebreaks.get(cid, 0.0) for cid in valid_cids)
                         else:
+                            is_tac_node = bool(meta.get('tactical_split'))
+                            eff_dq = max(float(cfg.deep_q_scale), 6.0) if is_tac_node else float(cfg.deep_q_scale)
+                            eff_dmix = 0.05 if is_tac_node else 1.0
                             if len(surv_cids) < len(valid_cids):
                                 surv_mask = np.asarray(meta['mask'], dtype=bool).copy()
                                 for cid in valid_cids:
                                     if cid not in surv_cids:
                                         surv_mask[node_edge_action[cid]] = False
                                 surv_q = {node_edge_action[cid]: node_values[cid] for cid in surv_cids}
-                                _, v_node = _gumbel_improved_policy(meta['prior_probs'], surv_mask, surv_q, cfg.deep_q_scale)
+                                _, v_node = _gumbel_improved_policy(
+                                    meta['prior_probs'], surv_mask, surv_q, eff_dq, prior_mix=eff_dmix,
+                                )
                             else:
-                                _, v_node = _gumbel_improved_policy(meta['prior_probs'], meta['mask'], child_q, cfg.deep_q_scale)
+                                _, v_node = _gumbel_improved_policy(
+                                    meta['prior_probs'], meta['mask'], child_q, eff_dq, prior_mix=eff_dmix,
+                                )
                             node_values[nid] = float(max(-0.999, min(0.999, v_node)))
                             node_term_win[nid] = False
                             node_term_loss[nid] = False
@@ -3564,7 +5081,7 @@ class GumbelISSearcher:
                         node_opp_prizes[nid] = int(node_opp_prizes.get(only_cid, 0))
                         node_tiebreaks[nid] = float(node_tiebreaks.get(only_cid, 0.0))
 
-            for req_idx, req, kind, branch_mode, _adv, entries, top1_idx, is_ko_promo, plan_only_force, is_num_choice in active_reqs:
+            for req_idx, req, kind, branch_mode, _adv, entries, top1_idx, is_ko_promo, plan_only_force, is_num_choice in phase_reqs:
                 cands = [c for c, _ in entries]
                 failed_count = sum(
                     1 for bm in branch_meta.values()
@@ -3580,7 +5097,7 @@ class GumbelISSearcher:
                 noop_empty_counts = {c: 0 for c in cands}
                 shuffled_top_counts = {c: 0 for c in cands}
                 for c_idx in cands:
-                    for w_idx in range(cfg.worlds):
+                    for w_idx in range(cur_worlds):
                         root_nid = (req_idx, w_idx, c_idx)
                         if root_nid in node_values:
                             q_buckets[c_idx].append(float(node_values[root_nid]))
@@ -3609,14 +5126,14 @@ class GumbelISSearcher:
                     else 6
                 )
                 cvar_a = cfg.endgame_cvar_alpha if opp_prizes <= 2 else cfg.cvar_alpha
-                min_req_worlds = max(2, (cfg.worlds + 1) // 2) if cfg.worlds >= 2 else 1
+                min_req_worlds = max(2, (cur_worlds + 1) // 2) if cur_worlds >= 2 else 1
                 candidate_q = {}
                 for c, vs in q_buckets.items():
                     if len(vs) < min_req_worlds:
                         continue
-                    if len(vs) < cfg.worlds:
+                    if len(vs) < cur_worlds:
                         fill_v = min(0.0, float(req.root_value), float(min(vs)))
-                        padded = list(vs) + [fill_v] * (cfg.worlds - len(vs))
+                        padded = list(vs) + [fill_v] * (cur_worlds - len(vs))
                     else:
                         padded = vs
                     candidate_q[c] = (1.0 - cvar_a) * (sum(padded) / len(padded)) + cvar_a * min(padded)
@@ -3627,8 +5144,8 @@ class GumbelISSearcher:
                     if c in candidate_q and len(tbs) > 0
                 }
                 # Only ALL planned worlds succeeding AND terminating in win/loss qualify for Tier 1 / Tier 2!
-                term_win_cands = {c for c in candidate_q if term_win_counts[c] == cfg.worlds}
-                term_loss_cands = {c for c in candidate_q if term_loss_counts[c] == cfg.worlds}
+                term_win_cands = {c for c in candidate_q if term_win_counts[c] == cur_worlds}
+                term_loss_cands = {c for c in candidate_q if term_loss_counts[c] == cur_worlds}
                 # Apply generic avoidable-overkill / saturated-target penalty on non-terminal damage-counter
                 # allocation menus (both count menus AND bench target menus; never overrides Tier-1/Tier-2!).
                 ok_pens = {}
@@ -3656,16 +5173,36 @@ class GumbelISSearcher:
                 # on top1 while a clean alternative exists!
                 base_skip = cfg.skip_prior_threshold if kind == 'action' else cfg.choice_skip_prior_threshold
                 top1_p = float(req.prior_probs[top1_idx]) if top1_idx < len(req.prior_probs) else 0.0
+                top1_eff_p = top1_p
+                is_q_driven_choice = any(isinstance(sem, dict) and sem.get('qDrivenChoice') for _, sem in entries)
                 # Never treat deck-search `finish` / `finishAfter` early-stop tokens as low-prior tactical
                 # injections that flatten all choice candidates toward uniform!
                 choice_finish_cands = set()
                 if kind == 'choice' and req.controller is not None:
-                    toks_req, _ = req.controller.menu()
+                    toks_req, ctrl_mask_req = req.controller.menu()
                     for c_i, sem in entries:
                         if isinstance(sem, dict) and sem.get('finishAfter'):
                             choice_finish_cands.add(int(c_i))
                         elif 0 <= int(c_i) < len(toks_req) and toks_req[int(c_i)].kind == 'finish':
                             choice_finish_cands.add(int(c_i))
+                    # Sum duplicate-copy deck option mass (e.g. 2x 48% = 96% or 3x 33.3% = 99.9%) when
+                    # deciding whether `top1_idx` dominated raw prior (`top1_eff_p >= base_skip / 0.50`).
+                    opts_req = ((req.packet.get('decision') or {}).get('choice') or {}).get('options') or []
+                    if (0 <= int(top1_idx) < len(toks_req)
+                            and toks_req[int(top1_idx)].kind == 'option'
+                            and 0 <= toks_req[int(top1_idx)].index < len(opts_req)):
+                        top1_dkey = option_dedup_key(opts_req[toks_req[int(top1_idx)].index])
+                        top1_eff_p = sum(
+                            float(req.prior_probs[ti])
+                            for ti, tk in enumerate(toks_req)
+                            if ti < len(req.prior_probs)
+                            and ti < len(req.encoded.mask)
+                            and bool(req.encoded.mask[ti])
+                            and bool(ctrl_mask_req[ti])
+                            and tk.kind == 'option'
+                            and 0 <= tk.index < len(opts_req)
+                            and option_dedup_key(opts_req[tk.index]) == top1_dkey
+                        )
                 has_injected_low = any(
                     c != top1_idx and c not in choice_finish_cands
                     and c < len(req.prior_probs) and float(req.prior_probs[c]) < 0.02
@@ -3685,11 +5222,12 @@ class GumbelISSearcher:
                     and any(shuffled_top_counts.get(c, 0) == 0 for c in candidate_q if c != int(top1_idx))
                 )
                 use_forced_mix = (
-                    (top1_p >= base_skip)
-                    or (top1_p >= 0.50 and has_injected_low)
+                    (top1_eff_p >= base_skip)
+                    or (top1_eff_p >= 0.50 and has_injected_low)
                     or top1_all_empty
                     or top1_all_shuffled_top
                     or is_num_choice
+                    or is_q_driven_choice
                     or (branch_mode == 'opp_board' and promote_advance == 'bench_discard')
                 )
                 if plan_only_force and not top1_all_empty and not top1_all_shuffled_top:
@@ -3697,9 +5235,10 @@ class GumbelISSearcher:
                     # (Tier-1 confirmed lethal and Tier-2 forced-loss avoidance still override unconditionally.)
                     use_forced_mix = False
                 eff_prior_mix = cfg.forced_prior_mix if use_forced_mix else 1.0
-                if top1_all_empty or top1_all_shuffled_top or is_num_choice:
+                if top1_all_empty or top1_all_shuffled_top or is_num_choice or is_q_driven_choice:
                     # Keep penalties gentle while tempering extreme 99.999% raw prior down to 0.05
-                    # so empty searches, topdeck shuffles, and numeric counter splits flip cleanly on Q!
+                    # so empty searches, topdeck shuffles, numeric/energy counter splits, and duplicate
+                    # support-Basic overrides flip cleanly on Q!
                     eff_prior_mix = min(eff_prior_mix, 0.05)
 
                 mask = np.asarray(req.encoded.mask, dtype=bool)
@@ -3746,7 +5285,11 @@ class GumbelISSearcher:
                 # raw prior means "pick this card as card #1", NOT "stop after 1 card and refuse card #2".
                 # Scale its prior by `max(finish_prior, 0.08)` and transfer the freed duplicate-copy mass
                 # strictly onto the searched 2-card pairs (preferring pairs containing the same cardKey).
-                if branch_mode == 'choice_replay' and req.controller is not None and candidate_q:
+                if (branch_mode == 'choice_replay'
+                        and req.controller is not None
+                        and candidate_q
+                        and not is_q_driven_choice
+                        and int(((req.packet.get('decision') or {}).get('choice') or {}).get('max', 0)) <= 2):
                     pair_entries = [
                         (int(c_i), sem) for c_i, sem in entries
                         if int(c_i) in candidate_q and isinstance(sem, dict)
@@ -3872,7 +5415,7 @@ class GumbelISSearcher:
                     int(top1_idx),
                     node_values,
                     req_idx,
-                    cfg.worlds,
+                    cur_worlds,
                     cfg.q_scale,
                     cfg.terminal_progress_tiebreak,
                     cfg.near_loss_threshold,
@@ -3888,7 +5431,7 @@ class GumbelISSearcher:
                 planned_next_sig = None
                 if branch_mode in ('action', 'choice_replay'):
                     sig_vals = {}
-                    for w_idx in range(cfg.worlds):
+                    for w_idx in range(cur_worlds):
                         root_nid = (req_idx, w_idx, best_cand)
                         for cid in children_by_parent.get(root_nid, []):
                             if cid not in node_values:
@@ -3904,19 +5447,51 @@ class GumbelISSearcher:
                         )
 
                 # Persist remaining optionSigs of a searched multi-pick choice combo (e.g. Secret Box / Ultra Ball
-                # 2/3-card discard, or optional 1-card deck search ending with `finishAfter`) so sequential substeps
-                # execute the exact winning combination!
+                # 2/3-card discard, public recovery, or optional 1-card deck search ending with `finishAfter`)
+                # so sequential substeps execute the exact winning combination!
+                # NOTE: For `Token('amount', k)` damage-resource menus (`plans is not None, amount is None`),
+                # advancing the `amount` token locks `controller.amount = k` without selecting any physical card yet,
+                # so `planned_choice_sigs` MUST stay `None` to let subsequent substeps pick which `k` cards to spend.
                 planned_choice_sigs = None
-                if branch_mode in ('choice_replay', 'opp_board'):
+                is_chosen_dmg_amt = bool(
+                    req.controller is not None
+                    and getattr(req.controller, 'plans', None) is not None
+                    and getattr(req.controller, 'amount', None) is None
+                )
+                if branch_mode in ('choice_replay', 'opp_board') and not is_chosen_dmg_amt:
                     chosen_sem = next((sem for c_i, sem in entries if int(c_i) == int(best_cand)), None)
                     already_len = len(req.controller.selected) if req.controller is not None else 0
                     if isinstance(chosen_sem, dict) and chosen_sem.get('operation') == 'select':
                         opt_sigs = chosen_sem.get('optionSigs') or []
                         if len(opt_sigs) > already_len + 1:
                             planned_choice_sigs = list(opt_sigs[already_len + 1:])
+                            if chosen_sem.get('finishAfter'):
+                                planned_choice_sigs.append({'kind': 'finish'})
                         elif chosen_sem.get('finishAfter') and len(opt_sigs) == already_len + 1:
                             planned_choice_sigs = [{'kind': 'finish'}]
 
+                w0_term_map = {}
+                for c_idx in cands:
+                    rw0 = (req_idx, 0, c_idx)
+                    if rw0 in node_values and (node_term_win.get(rw0, False) or node_term_loss.get(rw0, False)):
+                        w0_term_map[c_idx] = {
+                            'value': float(node_values[rw0]),
+                            'tiebreak': float(node_tiebreaks.get(rw0, 0.0)),
+                            'term_win': bool(node_term_win.get(rw0, False)),
+                            'term_loss': bool(node_term_loss.get(rw0, False)),
+                            'win_steps': int(node_win_steps.get(rw0, 0)),
+                            'opp_prizes': int(node_opp_prizes.get(rw0, 0)),
+                            'empty_search': bool(root_empty_worlds.get(rw0, False)),
+                            'noop_empty': bool(root_noop_empty_worlds.get(rw0, False)),
+                            'shuffled_top': bool(root_shuffled_top_worlds.get(rw0, False)),
+                        }
+                phase_cand_meta[req_idx] = {
+                    'cand_q': dict(candidate_q),
+                    'term_win': set(term_win_cands),
+                    'term_loss': set(term_loss_cands),
+                    'noop_empty': set(noop_empty_cands),
+                    'w0_terminal': w0_term_map,
+                }
                 results[req_idx] = SearchResult(
                     action_index=int(best_cand),
                     improved_probs=improved,
@@ -3938,20 +5513,18 @@ class GumbelISSearcher:
                     tiebreak_flip=bool(is_tb_flip),
                     timed_out=bool(req_timed_out.get(req_idx, False)),
                     aborted_splits=int(req_aborted_splits.get(req_idx, 0)),
+                    halving_rounds=1,
+                    phase1_candidates=len(entries),
+                    phase2_candidates=len(entries),
                 )
         finally:
-            rel_pending = [(senv, senv.send_release_slots(sids)) for senv, sids in env_slots.values()]
+            rel_pending = [(senv, senv.send_release_slots(sids)) for senv, sids in env_slots.values() if sids]
             for senv, rid in rel_pending:
                 try:
                     senv.recv(rid)
                 except Exception:
                     pass
-
-        elapsed_ms_total = (time.perf_counter() - t_search_start) * 1000.0
-        for res in results:
-            if res is not None:
-                res.elapsed_ms = elapsed_ms_total
-        return results
+        return phase_cand_meta
 
     @staticmethod
     def _update_root_tx_state(bm, prev_pkt, sel_made, after_pkt, *, cards_catalog=None):
@@ -4062,27 +5635,29 @@ class GumbelISSearcher:
         cur_actor = int(pkt['player'])
         kind = pkt['decision']['kind']
         cfg = self.config
+        eff_max_steps = max(int(bm.get('max_sim_steps') or cfg.max_sim_steps), 9 if bm.get('used_choice_split') else 0)
+        eff_horizon = int(bm.get('turn_horizon') or cfg.turn_horizon)
         # Allow up to +6 grace micro-steps to finish an open choice transaction cleanly back to an `action` node
-        if bm['steps'] >= cfg.max_sim_steps and (kind == 'action' or bm['steps'] >= cfg.max_sim_steps + 6):
+        if bm['steps'] >= eff_max_steps and (kind == 'action' or bm['steps'] >= eff_max_steps + 6):
             bm['done'] = True
             return
         if kind == 'action':
-            if cfg.turn_horizon <= 1:
+            if eff_horizon <= 1:
                 if cur_turn > bm['root_turn'] or cur_actor != bm['root_seat']:
                     bm['done'] = True
-            elif cfg.turn_horizon % 2 == 1:
+            elif eff_horizon % 2 == 1:
                 # Odd horizon (e.g. 3 = own T + opp T+1 + own T+2 -> stop at start of opp T+3;
                 # on opp-turn KO promotion root T_opp, own T+1 + opp T+2 + own T+3 -> stop at opp T+4).
-                if cur_turn >= bm['root_turn'] + cfg.turn_horizon and cur_actor != bm['root_seat']:
+                if cur_turn >= bm['root_turn'] + eff_horizon and cur_actor != bm['root_seat']:
                     bm['done'] = True
-                elif cur_turn > bm['root_turn'] + cfg.turn_horizon:
+                elif cur_turn > bm['root_turn'] + eff_horizon:
                     bm['done'] = True
             else:
                 # Even horizon (e.g. 2 = own T + opp T+1 -> stop at start of own T+2;
                 # on opp-turn KO promotion root T_opp, own T+1 + opp T+2 -> stop at own T+3).
-                if cur_turn >= bm['root_turn'] + cfg.turn_horizon and cur_actor == bm['root_seat']:
+                if cur_turn >= bm['root_turn'] + eff_horizon and cur_actor == bm['root_seat']:
                     bm['done'] = True
-                elif cur_turn > bm['root_turn'] + cfg.turn_horizon:
+                elif cur_turn > bm['root_turn'] + eff_horizon:
                     bm['done'] = True
 
     @staticmethod

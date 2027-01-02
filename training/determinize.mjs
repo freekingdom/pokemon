@@ -723,6 +723,30 @@ const META_JITTER_STAPLES = [
   {key: 'jamming', min: 0, max: 2, weight: 0.8},
 ].filter(s => Boolean(CARDS[s.key]));
 
+// Generic full-catalog evolution & basic-energy indexes (0 hardcoded card names!)
+// Allows determinization to anticipate unseen Stage-1/Stage-2 evolutions and matching
+// attack energies even when facing a brand-new custom/rogue human decklist.
+const PRESET_USED_KEYS = new Set(DECKS.flatMap(d => Object.keys(d?.list || {})));
+const DIRECT_EVOS_BY_NAME = new Map();
+const BASIC_ENERGY_BY_SYMBOL = new Map();
+const STAGE2_SKIP_ITEM_KEYS = [];
+for (const [k, def] of Object.entries(CARDS)) {
+  if (!def) continue;
+  if (def.kind === 'pokemon' && def.from) {
+    const parentName = String(def.from);
+    if (!DIRECT_EVOS_BY_NAME.has(parentName)) DIRECT_EVOS_BY_NAME.set(parentName, []);
+    DIRECT_EVOS_BY_NAME.get(parentName).push(k);
+  } else if (def.kind === 'energy' && def.basic && def.energy) {
+    if (!BASIC_ENERGY_BY_SYMBOL.has(def.energy)) BASIC_ENERGY_BY_SYMBOL.set(def.energy, k);
+  } else if (def.kind === 'item' && !def.ace) {
+    const txt = String(def.text || '');
+    if (txt.includes('2阶进化') && txt.includes('跳过')) STAGE2_SKIP_ITEM_KEYS.push(k);
+  }
+}
+for (const list of DIRECT_EVOS_BY_NAME.values()) {
+  list.sort((a, b) => (Number(PRESET_USED_KEYS.has(b)) - Number(PRESET_USED_KEYS.has(a))) || a.localeCompare(b));
+}
+
 function maxCopiesAllowed(key) {
   const d = CARDS[key];
   if (!d) return 0;
@@ -913,6 +937,75 @@ export function sampleClosedOpponentDeck(oppPublic, knownOppHand, totalCards, ar
     }
   }
 
+  // Step A2: Generic full-catalog evolution & attack-energy completion for novel / custom opponent lines
+  // Whenever opponent reveals a Basic or Stage-1 Pokemon whose higher evolution is absent from `deckList`
+  // (e.g. off-meta splash or full `homebrew_fallback`), sample its catalog evolution line (+ Stage-2 skip
+  // item & required basic attack energy) so search anticipates next-turn evolutions!
+  const trackedLineKeys = new Set(Object.keys(required).filter(k => CARDS[k]?.kind === 'pokemon'));
+  for (const [reqKey, reqN] of Object.entries(required)) {
+    const def = CARDS[reqKey];
+    if (!def || def.kind !== 'pokemon' || reqN <= 0) continue;
+    const evos1 = DIRECT_EVOS_BY_NAME.get(def.name) || [];
+    if (!evos1.length) continue;
+    const hasHigherInDeck = evos1.some(e1 => {
+      if ((deckList[e1] || 0) > 0 || printedNameCount(deckList, CARDS[e1]?.name) > 0) return true;
+      const evos2 = DIRECT_EVOS_BY_NAME.get(CARDS[e1]?.name) || [];
+      return evos2.some(e2 => (deckList[e2] || 0) > 0 || printedNameCount(deckList, CARDS[e2]?.name) > 0);
+    });
+    if (hasHigherInDeck) continue;
+    const completeProb = useHomebrewFallback ? 0.92 : 0.78;
+    if (rng() >= completeProb) continue;
+
+    const e1Key = evos1[Math.floor(rng() * Math.min(evos1.length, 2))];
+    const e1Def = CARDS[e1Key];
+    const evos2 = e1Def ? (DIRECT_EVOS_BY_NAME.get(e1Def.name) || []) : [];
+    const wantCopies = Math.min(2, Math.max(1, reqN));
+    if (evos2.length > 0) {
+      const e2Key = evos2[Math.floor(rng() * Math.min(evos2.length, 2))];
+      for (let c = 0; c < wantCopies; c++) {
+        if (canAddCopy(deckList, e2Key, 3)) {
+          addCount(deckList, e2Key, 1);
+          trackedLineKeys.add(e2Key);
+        }
+      }
+      if (canAddCopy(deckList, e1Key, 2)) {
+        addCount(deckList, e1Key, 1);
+        trackedLineKeys.add(e1Key);
+      }
+      if (STAGE2_SKIP_ITEM_KEYS.length > 0) {
+        const skipKey = STAGE2_SKIP_ITEM_KEYS[0];
+        while ((deckList[skipKey] || 0) < 2 && canAddCopy(deckList, skipKey, 4)) {
+          addCount(deckList, skipKey, 1);
+        }
+      }
+    } else {
+      for (let c = 0; c < wantCopies; c++) {
+        if (canAddCopy(deckList, e1Key, 3)) {
+          addCount(deckList, e1Key, 1);
+          trackedLineKeys.add(e1Key);
+        }
+      }
+    }
+  }
+
+  const neededEnergyKeys = new Set();
+  for (const pk of trackedLineKeys) {
+    const pDef = CARDS[pk];
+    if (!pDef || pDef.kind !== 'pokemon') continue;
+    for (const atk of (pDef.attacks || [])) {
+      for (const ch of String(atk?.cost || '')) {
+        if (ch !== 'C' && BASIC_ENERGY_BY_SYMBOL.has(ch)) {
+          neededEnergyKeys.add(BASIC_ENERGY_BY_SYMBOL.get(ch));
+        }
+      }
+    }
+  }
+  for (const bKey of neededEnergyKeys) {
+    if ((deckList[bKey] || 0) === 0) {
+      addCount(deckList, bKey, useHomebrewFallback ? 4 : 2);
+    }
+  }
+
   // Enforce ACE SPEC <= 1 (never drop a required ACE SPEC)
   const aceKeys = Object.keys(deckList).filter(k => deckList[k] > 0 && CARDS[k]?.ace);
   if (aceKeys.length > 1) {
@@ -983,8 +1076,13 @@ export function sampleClosedOpponentDeck(oppPublic, knownOppHand, totalCards, ar
     addCount(deckList, 'fez', 1);
     total++;
   }
-  // Fill deficit (e.g. homebrew fallback) using observed basic energy types + meta staples
-  const observedBasicEnergies = Object.keys(required).filter(k => isBasicEnergy(CARDS[k]));
+  // Fill deficit (e.g. homebrew fallback) using observed/inferred basic energy types + meta staples
+  const observedBasicEnergies = [
+    ...new Set([
+      ...Object.keys(required).filter(k => isBasicEnergy(CARDS[k])),
+      ...neededEnergyKeys,
+    ]),
+  ];
   const fallbackFillers = [
     ...META_JITTER_STAPLES.map(s => s.key),
     ...(observedBasicEnergies.length ? observedBasicEnergies : ['fire', 'psychic', 'lightning']),

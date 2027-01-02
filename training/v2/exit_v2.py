@@ -57,6 +57,7 @@ from training.v2.common import (
     atomic_write_json,
     load_deck_pool,
     make_grad_scaler,
+    parse_deck_weights,
     resolve_amp_dtype,
     resolve_device,
     sample_deck_pair,
@@ -79,6 +80,29 @@ def _legal_kl(target_p: torch.Tensor, student_logits: torch.Tensor, mask: torch.
     return torch.where(p > 1e-12, p * (log_p - log_q), torch.zeros_like(p)).sum(dim=-1)
 
 
+def build_default_exit_search_config(
+    *,
+    step_time_budget_ms: float = 0.0,
+    endgame_time_budget_ms: float = 0.0,
+) -> SearchConfig:
+    """Canonical full-strength ExIt v2 search config (NEVER silently downgraded when timed!)."""
+    end_b = float(endgame_time_budget_ms) if endgame_time_budget_ms > 0.0 else float(step_time_budget_ms)
+    margin = min(120.0, 0.25 * float(step_time_budget_ms)) if step_time_budget_ms > 0.0 else 120.0
+    return SearchConfig(
+        worlds=3, top_k=3, turn_horizon=2, max_sim_steps=64,
+        skip_prior_threshold=0.85, always_include_attack_and_end=True,
+        search_choices=True, choice_scope='board_hand_deck',
+        choice_top_k=3, choice_skip_prior_threshold=0.85,
+        deck_search_choice_top_k=3, deck_search_skip_prior_threshold=0.85,
+        search_depth=3, ply2_top_k=2, ply2_skip_prior_threshold=0.70,
+        ply3_skip_prior_threshold=0.65, ply2_include_attack=True, ply2_on_choices=True,
+        max_deep_splits_per_world=4, q_scale=3.0,
+        step_time_budget_ms=float(step_time_budget_ms),
+        endgame_time_budget_ms=end_b,
+        time_safety_margin_ms=margin,
+    )
+
+
 def collect_exit_v2_dataset(
     *,
     policy_checkpoint: Path | str,
@@ -86,6 +110,8 @@ def collect_exit_v2_dataset(
     games: int = 800,
     envs: int = 8,
     deck_spec: str = 'all11',
+    deck_weights: str | dict | None = None,
+    mirror_prob: float = 0.20,
     custom_deck_file: Path | str | None = DEFAULT_CUSTOM_DECK_FILE,
     search_cfg: SearchConfig | None = None,
     beta_normal: float = 0.03,
@@ -104,18 +130,26 @@ def collect_exit_v2_dataset(
     amp_dtype = resolve_amp_dtype(dev)
     n_envs = max(1, min(int(envs), int(games)))
     deck_ids, deck_specs = load_deck_pool(deck_spec, custom_deck_file=custom_deck_file)
+    parsed_weights = parse_deck_weights(deck_weights, deck_ids)
     rng_py = random.Random(seed)
 
-    scfg = search_cfg or SearchConfig(
-        worlds=3, top_k=3, turn_horizon=2, max_sim_steps=64,
-        skip_prior_threshold=0.85, always_include_attack_and_end=True,
-        search_choices=True, choice_scope='board_hand_deck',
-        choice_top_k=3, choice_skip_prior_threshold=0.85,
-        deck_search_choice_top_k=3, deck_search_skip_prior_threshold=0.85,
-        search_depth=3, ply2_top_k=2, ply2_skip_prior_threshold=0.70,
-        ply3_skip_prior_threshold=0.65, ply2_include_attack=True, ply2_on_choices=True,
-        max_deep_splits_per_world=4, q_scale=3.0,
-    )
+    scfg = search_cfg or build_default_exit_search_config()
+    print(json.dumps({
+        'mode': 'b4_exit_worker_config',
+        'shard': shard_label or '1/1',
+        'games': int(games),
+        'envs': n_envs,
+        'decks': len(deck_ids),
+        'weighted': bool(parsed_weights),
+        'mirrorProb': float(mirror_prob),
+        'worlds': scfg.worlds,
+        'topK': scfg.top_k,
+        'searchDepth': scfg.search_depth,
+        'turnHorizon': scfg.turn_horizon,
+        'maxSimSteps': scfg.max_sim_steps,
+        'stepTimeBudgetMs': scfg.step_time_budget_ms,
+        'endgameTimeBudgetMs': scfg.endgame_time_budget_ms,
+    }, ensure_ascii=False), flush=True)
 
     t0 = time.perf_counter()
     exit_samples: list[ExItV2Sample] = []
@@ -154,7 +188,7 @@ def collect_exit_v2_dataset(
                 ep_id = next_ep_id
                 next_ep_id += 1
                 started_games += 1
-                d0, d1 = sample_deck_pair(rng_py, deck_ids, mirror_prob=0.25)
+                d0, d1 = sample_deck_pair(rng_py, deck_ids, mirror_prob=mirror_prob, deck_weights=parsed_weights)
                 ep_seed = int((seed * 1013 + ep_id * 7919 + 53) & 0x7fffffff)
                 pkt = env.reset(seed=ep_seed, decks=[deck_specs[d0], deck_specs[d1]], first=rng_py.randrange(2), env_id=slot_i)
                 dl0 = pkt['observation']['state']['players'][0].get('deckList')
@@ -250,7 +284,7 @@ def collect_exit_v2_dataset(
                     forced = sess.forced_request(pkt)
                     if forced is not None:
                         step_cmds.append((i, forced))
-                        pending_meta[i] = ('forced', seat, pkt, None)
+                        pending_meta[i] = ('forced', seat, pkt, None, forced)
                         continue
 
                     enc_v9, fb = sess.prepare(pkt)
@@ -394,25 +428,56 @@ def collect_exit_v2_dataset(
                         sl = slots[slot_i]
                         meta = pending_meta[slot_i]
                         if meta[0] == 'forced':
-                            _, seat, p_before, a_type = meta
+                            _, seat, p_before, a_type, forced_sel = meta
                             sl['recorder'].record_transition(p_before, after, seat, a_type)
                             sl['pkt'] = after
                             for s in sl['sessions']:
                                 s.result(after)
+                            # Keep tx_root synchronized across forced choice/action steps too!
+                            after_d = (after.get('decision') or {})
+                            if after_d.get('kind') != 'choice' or after.get('player') != seat:
+                                sl['tx_root'][seat] = None
+                            else:
+                                prev_d = (p_before.get('decision') or {})
+                                if prev_d.get('kind') == 'action':
+                                    phase_b = ((p_before.get('observation') or {}).get('state') or {}).get('phase')
+                                    cand_f = next((c for c in (prev_d.get('candidates') or []) if c['id'] == forced_sel.get('actionId')), None) if isinstance(forced_sel, dict) else None
+                                    sl['tx_root'][seat] = (
+                                        {
+                                            'visibleState': p_before['observation']['state'],
+                                            'knownDeckTop': p_before['observation'].get('knownDeckTop'),
+                                            'rootActionSig': canonical_action_signature(cand_f['action']),
+                                            'prefixSelections': [],
+                                        }
+                                        if (phase_b == 'play' and cand_f is not None) else None
+                                    )
+                                elif sl['tx_root'][seat] is not None and prev_d.get('kind') == 'choice':
+                                    if (prev_d.get('choice') or {}).get('view'):
+                                        sl['tx_root'][seat] = None
+                                    else:
+                                        sem_f = semantic_choice_selection(p_before, forced_sel)
+                                        if sem_f is None:
+                                            sl['tx_root'][seat] = None
+                                        else:
+                                            sl['tx_root'][seat]['prefixSelections'].append(sem_f)
                         else:
                             _, seat, p_before, a_type, ctrl, tok, sel, tr = meta
                             sl['recorder'].record_transition(p_before, after, seat, a_type)
                             sl['pkt'], _ = sl['sessions'][seat].finish_step(p_before, ctrl, tok, sel, after, tr)
                             sl['sessions'][1 - seat].result(sl['pkt'])
                             # Update tx_root for choice replay
-                            if (sl['pkt'].get('decision') or {}).get('kind') != 'choice':
+                            after_d = (sl['pkt'].get('decision') or {})
+                            if after_d.get('kind') != 'choice' or sl['pkt'].get('player') != seat:
                                 sl['tx_root'][seat] = None
                             elif sl['tx_root'][seat] is not None and (p_before.get('decision') or {}).get('kind') == 'choice':
-                                sem_s = semantic_choice_selection(p_before, sel)
-                                if sem_s is None:
+                                if ((p_before.get('decision') or {}).get('choice') or {}).get('view'):
                                     sl['tx_root'][seat] = None
                                 else:
-                                    sl['tx_root'][seat]['prefixSelections'].append(sem_s)
+                                    sem_s = semantic_choice_selection(p_before, sel)
+                                    if sem_s is None:
+                                        sl['tx_root'][seat] = None
+                                    else:
+                                        sl['tx_root'][seat]['prefixSelections'].append(sem_s)
         finally:
             for se in senvs:
                 se.close()
@@ -741,12 +806,15 @@ def collect_exit_v2_dataset_parallel(
     workers: int = 4,
     envs_per_worker: int = 2,
     deck_spec: str = 'all11',
+    deck_weights: str | dict | None = None,
+    mirror_prob: float = 0.20,
     val_ratio: float = 0.10,
     device: str = 'auto',
     seed: int = 202604,
     max_steps: int = 550,
     max_turns: int = 100,
     step_time_budget_ms: float = 0.0,
+    endgame_time_budget_ms: float = 0.0,
     work_dir: Path | str | None = None,
 ) -> dict:
     """Break the 1-core Python GIL `EncoderV9.encode` bottleneck via `workers` independent shard processes.
@@ -756,12 +824,19 @@ def collect_exit_v2_dataset_parallel(
     """
     n_workers = max(1, min(int(workers), int(games)))
     if n_workers <= 1:
+        scfg_single = build_default_exit_search_config(
+            step_time_budget_ms=step_time_budget_ms,
+            endgame_time_budget_ms=endgame_time_budget_ms,
+        )
         return collect_exit_v2_dataset(
             policy_checkpoint=policy_checkpoint,
             value_checkpoint=value_checkpoint,
             games=games,
             envs=envs_per_worker,
             deck_spec=deck_spec,
+            deck_weights=deck_weights,
+            mirror_prob=mirror_prob,
+            search_cfg=scfg_single,
             max_steps=max_steps,
             max_turns=max_turns,
             val_ratio=val_ratio,
@@ -813,6 +888,7 @@ def collect_exit_v2_dataset_parallel(
             rem_g = remaining_games % active_workers
             next_seed = (max(used_seeds) + 100_003) if used_seeds else int(seed)
             name_prefix = 'shard_r' if reused_games > 0 else 'shard_'
+            dw_arg = json.dumps(deck_weights, ensure_ascii=False) if isinstance(deck_weights, dict) else (str(deck_weights) if deck_weights else '')
             for wi in range(active_workers):
                 g_i = base_g + (1 if wi < rem_g else 0)
                 suffix = wi
@@ -832,17 +908,21 @@ def collect_exit_v2_dataset_parallel(
                     '--value', str(value_checkpoint),
                     '--output', str(shard_dir),
                     '--decks', str(deck_spec),
+                    '--mirror-prob', str(mirror_prob),
                     '--games', str(g_i),
                     '--envs', str(envs_per_worker),
                     '--max-steps', str(max_steps),
                     '--max-turns', str(max_turns),
                     '--step-time-budget-ms', str(step_time_budget_ms),
+                    '--endgame-time-budget-ms', str(endgame_time_budget_ms),
                     '--device', str(device),
                     '--seed', str(worker_seed),
                     '--shard-only',
                     '--shard-label', f'{wi + 1}/{active_workers}',
                     '--shard-out', str(s_path),
                 ]
+                if dw_arg:
+                    cmd.extend(['--deck-weights', dw_arg])
                 procs.append((wi, subprocess.Popen(cmd, env=env_vars)))
 
             for wi, p in procs:
@@ -934,17 +1014,21 @@ def main():
     ap.add_argument('--value', type=str, required=True)
     ap.add_argument('--output', type=str, required=True)
     ap.add_argument('--decks', type=str, default='all11')
+    ap.add_argument('--deck-weights', type=str, default='', help='Optional deck sampling weights (e.g. preset-gholdengo=2.0,preset-froslass=2.0)')
+    ap.add_argument('--mirror-prob', type=float, default=0.20)
     ap.add_argument('--games', type=int, default=800)
     ap.add_argument('--workers', type=int, default=1)
     ap.add_argument('--envs', type=int, default=2)
     ap.add_argument('--max-steps', type=int, default=550)
     ap.add_argument('--max-turns', type=int, default=100)
     ap.add_argument('--step-time-budget-ms', type=float, default=0.0)
+    ap.add_argument('--endgame-time-budget-ms', type=float, default=0.0)
     ap.add_argument('--epochs', type=int, default=8)
     ap.add_argument('--batch-size', type=int, default=256)
     ap.add_argument('--lr', type=float, default=4e-5)
     ap.add_argument('--lr-end', type=float, default=5e-6)
     ap.add_argument('--dataset-cache', type=str, default='')
+    ap.add_argument('--force-collect', action='store_true', help='Ignore existing --dataset-cache and collect fresh shards')
     ap.add_argument('--export-value-dataset', type=str, default='')
     ap.add_argument('--device', type=str, default='auto')
     ap.add_argument('--seed', type=int, default=202604)
@@ -954,21 +1038,19 @@ def main():
     args = ap.parse_args()
 
     if args.shard_only:
-        scfg_sh = None
-        if args.step_time_budget_ms > 0.0:
-            scfg_sh = SearchConfig(
-                worlds=2, top_k=2, search_depth=1, turn_horizon=1, max_sim_steps=12,
-                skip_prior_threshold=0.90,
-                step_time_budget_ms=args.step_time_budget_ms,
-                endgame_time_budget_ms=args.step_time_budget_ms,
-                time_safety_margin_ms=min(40.0, 0.25 * args.step_time_budget_ms),
-            )
+        # Always use the canonical full-strength ExIt search config (NEVER downgrade to depth=1/worlds=2!)
+        scfg_sh = build_default_exit_search_config(
+            step_time_budget_ms=args.step_time_budget_ms,
+            endgame_time_budget_ms=args.endgame_time_budget_ms,
+        )
         sh = collect_exit_v2_dataset(
             policy_checkpoint=args.policy,
             value_checkpoint=args.value,
             games=args.games,
             envs=args.envs,
             deck_spec=args.decks,
+            deck_weights=(args.deck_weights or None),
+            mirror_prob=args.mirror_prob,
             search_cfg=scfg_sh,
             max_steps=args.max_steps,
             max_turns=args.max_turns,
@@ -985,9 +1067,16 @@ def main():
         return
 
     cache_p = Path(args.dataset_cache) if args.dataset_cache else None
-    if cache_p and cache_p.exists():
-        dataset = torch.load(cache_p, map_location='cpu', weights_only=False)
-    else:
+    dataset = None
+    if cache_p and cache_p.exists() and not args.force_collect:
+        loaded_ds = torch.load(cache_p, map_location='cpu', weights_only=False)
+        cached_g = int((loaded_ds.get('stats') or {}).get('games', 0))
+        if cached_g >= int(args.games):
+            dataset = loaded_ds
+            print(json.dumps({'mode': 'b4_exit_cache_hit', 'cache': str(cache_p), 'cachedGames': cached_g}, ensure_ascii=False), flush=True)
+        else:
+            print(json.dumps({'mode': 'b4_exit_cache_too_small', 'cache': str(cache_p), 'cachedGames': cached_g, 'requestedGames': int(args.games)}, ensure_ascii=False), flush=True)
+    if dataset is None:
         dataset = collect_exit_v2_dataset_parallel(
             policy_checkpoint=args.policy,
             value_checkpoint=args.value,
@@ -995,9 +1084,12 @@ def main():
             workers=args.workers,
             envs_per_worker=args.envs,
             deck_spec=args.decks,
+            deck_weights=(args.deck_weights or None),
+            mirror_prob=args.mirror_prob,
             max_steps=args.max_steps,
             max_turns=args.max_turns,
             step_time_budget_ms=args.step_time_budget_ms,
+            endgame_time_budget_ms=args.endgame_time_budget_ms,
             device=args.device,
             seed=args.seed,
             work_dir=args.output,
